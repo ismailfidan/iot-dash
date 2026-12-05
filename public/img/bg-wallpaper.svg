@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- Yumuşak ipek blur filtreleri (statik görsel olarak tek seferde rasterize edilir) -->
+    <filter id="deepBlur" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="95"/>
+    </filter>
+    <filter id="silkBlur" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="46"/>
+    </filter>
+
+    <!-- Derin gece mavisi temel tuval -->
+    <linearGradient id="baseBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050b1d"/>
+      <stop offset="50%" stop-color="#0a1638"/>
+      <stop offset="100%" stop-color="#061229"/>
+    </linearGradient>
+
+    <!-- Üst kobalt-safir yumuşak şerit -->
+    <linearGradient id="waveCobalt" x1="12%" y1="0%" x2="94%" y2="62%">
+      <stop offset="0%" stop-color="#10255c" stop-opacity="0.85"/>
+      <stop offset="40%" stop-color="#2251c9" stop-opacity="0.78"/>
+      <stop offset="78%" stop-color="#3877f5" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#1b3e96" stop-opacity="0.5"/>
+    </linearGradient>
+
+    <!-- Sol-orta periwinkle-indigo kadife kavis -->
+    <linearGradient id="wavePeriwinkle" x1="0%" y1="30%" x2="78%" y2="88%">
+      <stop offset="0%" stop-color="#537ce0" stop-opacity="0.58"/>
+      <stop offset="45%" stop-color="#284ca6" stop-opacity="0.62"/>
+      <stop offset="85%" stop-color="#0e2052" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#060f28" stop-opacity="0.25"/>
+    </linearGradient>
+
+    <!-- 3B derinlik gölge vadisi -->
+    <linearGradient id="valleyShadow" x1="25%" y1="15%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#040919" stop-opacity="0.86"/>
+      <stop offset="55%" stop-color="#061029" stop-opacity="0.76"/>
+      <stop offset="100%" stop-color="#040c1f" stop-opacity="0.45"/>
+    </linearGradient>
+
+    <!-- Sağ alt imza zümrüt-teal ipek dalga -->
+    <linearGradient id="waveTealMain" x1="94%" y1="22%" x2="46%" y2="100%">
+      <stop offset="0%" stop-color="#3bd4b5" stop-opacity="0.72"/>
+      <stop offset="35%" stop-color="#1d9e87" stop-opacity="0.8"/>
+      <stop offset="70%" stop-color="#106663" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#072638" stop-opacity="0.85"/>
+    </linearGradient>
+
+    <!-- Zümrüt dalga yumuşak tepe parıltısı -->
+    <linearGradient id="waveTealGlow" x1="88%" y1="30%" x2="52%" y2="95%">
+      <stop offset="0%" stop-color="#5eead4" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#2dd4bf" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f5a58" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Yumuşak dış kenar vinyeti -->
+    <radialGradient id="softVignette" cx="52%" cy="50%" r="76%">
+      <stop offset="58%" stop-color="#040918" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#040918" stop-opacity="0.34"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 1. Temel Gece Mavisi Tuval -->
+  <rect width="1920" height="1080" fill="url(#baseBg)"/>
+
+  <!-- 2. Geniş Atmosferik Blur Katmanı -->
+  <g filter="url(#deepBlur)">
+    <ellipse cx="1620" cy="140" rx="680" ry="380" fill="#2563eb" opacity="0.46"/>
+    <ellipse cx="420" cy="560" rx="640" ry="420" fill="#4f74d8" opacity="0.34"/>
+    <ellipse cx="1650" cy="880" rx="700" ry="440" fill="#14b8a6" opacity="0.42"/>
+  </g>
+
+  <!-- 3. Yumuşak Blur'lu İpek Dalga Katmanları (Keskin Çizgi Yok) -->
+  <g filter="url(#silkBlur)">
+    <!-- Üst Kobalt-Safir Şerit -->
+    <path
+      d="M -220,-180 L 2140,-180 L 2140,460 C 1740,320 1350,165 860,155 C 430,145 120,245 -220,360 Z"
+      fill="url(#waveCobalt)"
+    />
+
+    <!-- Sol-Orta Periwinkle-İndigo Kadife Kavis -->
+    <path
+      d="M -220,300 C 190,195 570,210 910,355 C 1170,465 1280,660 1170,890 C 1070,1095 790,1220 440,1240 L -220,1240 Z"
+      fill="url(#wavePeriwinkle)"
+    />
+
+    <!-- Orta-Alt Derin Gölge Vadisi -->
+    <path
+      d="M 420,1240 C 650,960 885,735 1195,565 C 1495,405 1760,320 2140,260 L 2140,1240 Z"
+      fill="url(#valleyShadow)"
+    />
+
+    <!-- Sağ Alttan Yükselen Zümrüt-Teal İpek Dalga -->
+    <path
+      d="M 1010,1240 C 1130,900 1295,675 1555,490 C 1715,375 1890,300 2140,245 L 2140,1240 Z"
+      fill="url(#waveTealMain)"
+    />
+    <path
+      d="M 1180,1240 C 1285,945 1435,750 1665,580 C 1800,480 1945,415 2140,365 L 2140,1240 Z"
+      fill="url(#waveTealGlow)"
+    />
+  </g>
+
+  <!-- 4. Yumuşak Kenar Vinyeti -->
+  <rect width="1920" height="1080" fill="url(#softVignette)"/>
+</svg>

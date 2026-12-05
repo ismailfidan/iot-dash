@@ -4,6 +4,375 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-05 16:18] — Duvar Kağıdı Saydamlığının Yumuşatılması (`opacity: 0.58`)
+- **Özet:**
+  1. `body::before` duvar kağıdı katmanına `opacity: 0.58` eklenerek koyu gece mavisi zemin (`#060d22`) üzerinde daha sakin, gözü yormayan ve yarı saydam bir görünüm elde edildi.
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css` (`body::before` `opacity: 0.58`)
+  - `public/sw.js` (`tekfikir-iot-v53`)
+- **Geri Alma (Rollback):** `public/css/base.css` içinde `body::before` üzerinden `opacity: 0.58;` kaldırılabilir.
+
+---
+
+## [2026-12-05 16:17] — Duvar Kağıdında Keskin Çizgilerin Kaldırılması & Yumuşak İpek Blur Efekti
+- **Özet:**
+  1. `public/img/bg-wallpaper.svg` içindeki tüm keskin kenar çizgileri (`stroke`) kaldırıldı; atmosferik ışık katmanına `feGaussianBlur (95)`, kobalt/periwinkle/zümrüt-teal dalga katmanlarına ise yumuşak ipek `feGaussianBlur (46)` uygulanarak akıcı, organik ve keskin hatsız geçiş elde edildi (kenar taşmasını önlemek için yollar tuval dışına uzatıldı).
+- **Etkilenen Dosyalar:**
+  - `public/img/bg-wallpaper.svg` (keskin `stroke` kaldırıldı, `deepBlur` ve `silkBlur` katmanları eklendi)
+  - `public/sw.js` (`tekfikir-iot-v52`)
+- **Geri Alma (Rollback):** `public/img/bg-wallpaper.svg` önceki keskin hatlı sürüme döndürülebilir.
+
+---
+
+## [2026-12-05 16:16] — Duvar Kağıdı Z-Index Katman Düzeltmesi (`body` Şeffaflaştırma) & Renk Derinliği Ayarı
+- **Özet:**
+  1. `html, body` üzerindeki opak `background-color` kuralının `z-index: -1` konumundaki `body::before` duvar kağıdını tamamen örtmesi giderildi: `body` şeffaf (`background: transparent`), `body::before` `z-index: 0` ve `.app-shell` `position: relative; z-index: 1;` olarak düzenlendi.
+  2. `public/img/bg-wallpaper.svg` içindeki kobalt-mavi, periwinkle ve zümrüt-teal dalga katmanlarının görünürlüğü dengeli biçimde artırıldı.
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css` (`html`, `body`, `body::before`, `.app-shell` katman düzeni)
+  - `public/img/bg-wallpaper.svg` (dalga renk/opaklık dengesi)
+  - `public/sw.js` (`tekfikir-iot-v51`)
+- **Geri Alma (Rollback):** `base.css` içinde `body::before` `z-index: -1` ve `body` opak arka plana döndürülebilir.
+
+---
+
+## [2026-12-05 16:14] — Kiosk Paneline Kobalt Mavi, Periwinkle ve Zümrüt Teal Katmanlı Dalga Duvar Kağıdı
+- **Özet:**
+  1. Sistemin renk paletiyle uyumlu, abartısız ve 3B derinlik hissi veren yerel vektör duvar kağıdı (`public/img/bg-wallpaper.svg`, ~3 KB, harici CDN yok) oluşturuldu: gece mavisi temel üzerinde üst kobalt-safir kavis, sol-orta periwinkle-indigo katman, derin gölge vadisi ve sağ alttan yükselen zümrüt-teal ipek dalga + yumuşak kenar vinyeti.
+  2. `public/css/base.css` içinde `body::before` bu duvar kağıdını tek seferlik sabit katman olarak kullanacak şekilde güncellendi; mobil/tablet görünümde de aynı duvar kağıdının görünmesi için `body::before` korundu ve `.sidebar`/`.topbar` hafif yarı saydam koyu cam (`rgba(9, 17, 38, 0.84)`) tonuna alındı.
+- **Etkilenen Dosyalar:**
+  - `public/img/bg-wallpaper.svg` (yeni yerel vektör duvar kağıdı)
+  - `public/css/base.css` (`body::before` ve mobil duvar kağıdı/panel arka planı)
+  - `public/sw.js` (`/img/bg-wallpaper.svg` önbelleğe eklendi, `tekfikir-iot-v50`)
+- **Geri Alma (Rollback):** `public/img/bg-wallpaper.svg` silinip `public/css/base.css` içindeki `body::before` önceki `radial-gradient` / `linear-gradient` kurallarına geri döndürülebilir.
+
+---
+
+## [2026-12-05 15:11] — Tablet/Mobil WebSocket Çift Yönlü Canlı Senkronizasyon ve Bağlantı Dayanıklılığı İyileştirmesi
+- **Özet:**
+  1. **Sunucu Tarafı (`wsHandler.js` & `auth.js`):** `/ws/client` soketlerinde `TCP_NODELAY` (`socket.setNoDelay(true)`) aktif edildi, istemciden gelen uygulama düzeyi `{ type: 'ping' }` mesajlarına anında `{ type: 'pong' }` yanıtı eklendi, sunucu heartbeat süresi `30sn` → `15sn` yapıldı, `isOriginAllowed` büyük/küçük harf ve proxy `x-forwarded-host` için sağlamlaştırıldı ve `/ws/client` bağlantı/ayrılma/red logları eklendi.
+  2. **İstemci Tarafı (`public/js/state.js`):** Tablet/mobil Wi-Fi uyku ve yarı-açık (zombie) soket kopmalarını önlemek için `10sn` uygulama düzeyi `ping` + `4.5sn` `pong` bekçisi (watchdog), `visibilitychange` / `focus` / `pageshow` / `online` uyanma doğrulaması, tekil `reconnectTimer` + `error` işleyici ve WebSocket geçici koptuğunda titreşimsiz fark yaması (`syncSnapshotDiff`) uygulayan `2.5sn` HTTP yedek senkronizasyonu eklendi.
+- **Etkilenen Dosyalar:**
+  - `src/security/auth.js` (`isOriginAllowed`)
+  - `src/ws/wsHandler.js` (`setNoDelay`, `ping`/`pong`, `15s` heartbeat, bağlantı/red logları)
+  - `public/js/state.js` (istemci `ping`/`pong` watchdog, ekran uyanma senkronizasyonu, `syncSnapshotDiff`, yedek poll)
+  - `public/sw.js` (`tekfikir-iot-v49`)
+- **Geri Alma (Rollback):** `wsHandler.js` ve `state.js` içindeki `ping`/`pong`, `syncSnapshotDiff` ve `bindLifecycleListeners` eklemeleri önceki sürüme döndürülebilir.
+
+---
+
+## [2026-12-05 15:05] — Cihaz İsim Fontunun `2px` Küçültülmesi & İkon–Metin Aralığının Daraltılması
+- **Özet:**
+  1. `.device-name` yazı boyutu `1.12rem` (`~18px`) → `1rem` (`16px`), küçük `S` kartlarda `0.92rem` → `0.82rem` ve dar `@container` kartlarda `0.86rem` → `0.8rem` olarak küçültüldü.
+  2. Sol `.device-icon` kutusu ile cihaz ismi/durum bloğu (`.device-info`) arasındaki `.device-identity` boşluğu `14px` → `10px` olarak daraltıldı.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-identity`, `.device-name` ve `S` / `@container` karşılıkları)
+  - `public/sw.js` (`tekfikir-iot-v48`)
+- **Geri Alma (Rollback):** `.device-identity` `gap: 14px` ve `.device-name` `1.12rem` değerlerine geri döndürülebilir.
+
+---
+
+## [2026-12-05 15:04] — Cihaz Kartı İsim Font Ağırlığının İnceltilmesi (`400` Regular)
+- **Özet:**
+  1. Cihaz kartlarındaki `.device-name` yazı ağırlığı `700` (Bold) → `400` (Regular) olarak inceltildi.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-name` `font-weight: 400`)
+  - `public/sw.js` (`tekfikir-iot-v47`)
+- **Geri Alma (Rollback):** `public/css/components.css` içinde `.device-name` `font-weight: 700` değerine geri döndürülebilir.
+
+---
+
+## [2026-12-05 15:02] — Cihaza Özgü Izgara (Grid) & Kart Düzeni Ayarları Paneli (Dikey/Yatay Sütun + Yerel Düzen + Sıfırlama)
+- **Özet:**
+  1. **Cihaza Özel Depolama (`public/js/devicePrefs.js`):** Her cihazın kendi tarayıcısında (`localStorage` — `tfr_device_grid_prefs_v1`) Dikey (Portrait) ve Yatay (Landscape) ekran yönleri için ayrı sütun sayısı (`Otomatik` veya `1–6` yan yana standart kart) ile oda bazlı kart sıralaması, `S/M/L` boyutları ve sağ kontrol stillerini saklayan modül oluşturuldu; `/admin` değişiklikleriyle akıllı birleştirme (`resolveSpaceDevices`) eklendi.
+  2. **Header Ayarlar Paneli (`#topbar-settings-btn`):** Üst çubuktaki Ayarlar (dişli) butonuna canlı önizlemeli **Cihaz Görünüm Ayarları** paneli bağlandı (aktif ekran yönü göstergesi, Dikey/Yatay `Oto | 1–6` seçiciler, **Sütunları Sıfırla**, **Tüm Düzeni Sıfırla** ve **Bu Düzeni Tüm Cihazlara Varsayılan Yap** aksiyonları + aktif özel ayar göstergesi).
+  3. **Düzenleme Modu (Kalem) İzolasyonu:** Kart sıralama ve `S/M/L` düzenlemeleri artık kaydedildiğinde yalnızca ilgili cihaza (`localStorage`) yazılır; sunucu varsayılanı (`data/layout.json`) yalnızca Ayarlar panelindeki varsayılan yapma butonuyla güncellenir.
+  4. **Dar Kart Otomatik Adaptasyonu (`@container`):** `.device-card` öğesine `container-type: inline-size` eklenerek telefonda 2 sütun (`~145px`) veya tablette 5 sütun (`~185px`) gibi dar sütunlarda kartların otomatik kompakt/dikey karo düzenine geçmesi sağlandı; çok dar izlerde `S` kartların ezilmemesi için `data-collapse-small` koruması eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/js/devicePrefs.js` (yeni modül)
+  - `public/js/icons.js` (`smartphone`, `tablet`, `rotateCcw`, `upload` monokrom SVG ikonları)
+  - `public/index.html` (`#device-settings-backdrop`, `#device-settings-popover`)
+  - `public/css/base.css` (Cihaz Görünüm Ayarları paneli stilleri ve `.has-custom-badge`)
+  - `public/css/components.css` (`container-type: inline-size`, `html[data-custom-grid="true"]` ızgara kuralları ve `@container device-card (max-width: 205px)` kompakt düzen)
+  - `public/js/components.js` (`resolveSpaceDevices` entegrasyonu)
+  - `public/js/app.js` (Ayarlar paneli yaşam döngüsü, ekran döndürme dinleyicisi, yerel `btnSaveEdit`)
+  - `public/sw.js` (`/js/devicePrefs.js` önbelleğe eklendi, `tekfikir-iot-v46`)
+- **Geri Alma (Rollback):** `public/js/devicePrefs.js` silinip `app.js`, `components.js`, `index.html`, `base.css` ve `components.css` dosyalarındaki `device-settings-*`, `data-custom-grid` ve `devicePrefs` referansları geri alınarak önceki ortak düzen davranışına dönülebilir.
+
+---
+
+## [2026-12-05 14:52] — Açık Cihaz Kartlarında Sağ Güç İkonunun Beyaz ve Hafif Koyu Gölgeli Yapılması
+- **Özet:**
+  1. Açık (`.device-card.is-on`) cihaz kartlarının sağındaki güç butonu (`.card-power-btn`) ikonu `#0b1120` yerine `#ffffff` beyaz renge geçirildi ve SVG ikona hafif koyu gölge (`filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45))` + `text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45)`) eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-card.is-on .card-power-btn` ve `.card-power-btn svg`)
+  - `public/sw.js` (`tekfikir-iot-v45`)
+- **Geri Alma (Rollback):** `public/css/components.css` içinde `.device-card.is-on .card-power-btn` rengi `#0b1120` yapılıp `text-shadow` ve `svg` `drop-shadow` kuralı kaldırılabilir.
+
+---
+
+## [2026-12-05 14:51] — Cihaz Kartı Satır Yüksekliğinin Hafifçe Azaltılması (`86px` / `82px`)
+- **Özet:**
+  1. `.devices-grid` satır yüksekliği masaüstünde `96px` → `86px`, mobilde (`361px–640px`) `92px` → `82px` olarak kontrollü biçimde azaltıldı; `/admin` canlı önizleme kartı da `86px` olarak eşitlendi.
+  2. Küçük (`S`) kartların yeni satır yüksekliğine taşmadan oturması için iç boşluk (`6px 9px`), boşluk (`4px`) ve ikon kutusu (`32px`) ince ayarlandı.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.devices-grid` `grid-auto-rows` ve `[data-size="s"]` iç boşlukları)
+  - `public/css/admin.css` (`.safety-preview-wrap .device-card` `height: 86px`)
+  - `public/sw.js` (`tekfikir-iot-v44`)
+- **Geri Alma (Rollback):** `grid-auto-rows` değerleri `96px` / `92px` ve `admin.css` kart yüksekliği `96px` değerine geri alınabilir.
+
+---
+
+## [2026-12-05 14:49] — Dimmer/Fan/Slider Kapatma Geri Sayımında Arka Plan Seviye Barı Renk Uyumu
+- **Özet:**
+  1. Dimmer, fan ve slider kartlarında kapatma geri sayımı (`.device-card.is-pending`) sürerken arka plandaki seviye barının (`.card-surface-fill`) ve büyük kartlardaki alt slider çubuğunun (`.touch-slider`) eski amber/teal/mavi renkte kalıp kırmızı kartla çakışması giderildi; seviye barı kapanış tonuna uyumlu yumuşak kırmızı cam geçişine (`rgba(239, 68, 68, 0.10 → 0.28)`, kenar `rgba(248, 113, 113, 0.78)`) ve durum alt metni `#fca5a5` tonuna geçirildi.
+  2. Açılış geri sayımı (`.is-pending-on`) için aynı uyum yeşil tonda (`#22c55e` / `#86efac`) tanımlandı.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-card.is-pending` ve `.is-pending-on` içinde `.card-surface-fill`, `.touch-slider`, `.device-state-text`)
+  - `public/sw.js` (`tekfikir-iot-v43`)
+- **Geri Alma (Rollback):** `public/css/components.css` içinde `.is-pending` altındaki `.card-surface-fill`, `.touch-slider` ve `.device-state-text` kuralları kaldırılabilir.
+
+---
+
+## [2026-12-05 14:43] — Cihaz Kartlarının Eski Koyu Palete Döndürülmesi & Sadece İnce Üst Parıltı Eklenmesi
+- **Özet:**
+  1. `v41` ile eklenen yoğun renkli frosted-glass ve dolgulu aktif ikon kutusu değişiklikleri geri alınarak önceki dengeli koyu lacivert kart paletine ve koyu merkezli ikon tasarımına dönüldü.
+  2. Mevcut koyu palet korunarak yalnızca ince bir üst-sol saten yüzey parıltısı (`rgba(255, 255, 255, 0.08–0.12)`) ve belirginleştirilmiş üst kenar çizgisi (`border-top-color` + `inset 0 1px 0`) ile kontrollü parlaklık kazandırıldı.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-card`, `.device-card.is-on`, `.device-icon`, `.card-surface-fill`, `.card-power-btn`, `.is-pending*`)
+  - `public/sw.js` (`tekfikir-iot-v42`)
+- **Geri Alma (Rollback):** `public/css/components.css` içindeki ince `linear-gradient` üst yansıma katmanı kaldırılarak tam `v40` haline dönülebilir.
+
+---
+
+## [2026-12-05 14:39] — Cihaz Kartlarında Canlı Frosted Glass Yüzey, Cam Parlaklığı & Arkadan Aydınlatmalı Aktif İkon Tasarımı
+- **Özet:**
+  1. Opak koyu lacivert kart arka planı yerine yarı saydam frosted-glass yüzeye (`backdrop-filter: blur(10px) saturate(135%)`, mobilde hafif `blur(6px) saturate(125%)`), üst-sol diyagonal cam yansımasına ve ince üst cam kenar parıltısına geçildi; kapalı kartlarda dahi oda/cihaz renk tonu hafifçe hissedilir.
+  2. Aktif (`.device-card.is-on`) kartlar `--card-accent` renginde canlı ışıltılı radial glass yüzeye, parlak cam kenarlığa ve içten aydınlatmalı (backlit) renkli cam ikon kutusu + beyaz ikona geçirildi; yüzey slider dolgu renkleri (`.card-surface-fill`) ve pasif güç butonu (`.card-power-btn`) aynı cam diline uyarlandı.
+  3. Kapatma/açma güvenlik geri sayım kartları (`.is-pending` / `.is-pending-on`) mevcut kırmızı/yeşil ayrımlarını koruyarak yarı saydam cam parıltısıyla bütünleştirildi; hover `translateY` ve ağır dış gölge kullanılmadı.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-card`, `.device-card.is-on`, `.device-icon`, `.card-surface-fill`, `.card-power-btn`, `.is-pending*`)
+  - `public/sw.js` (`tekfikir-iot-v41`)
+- **Geri Alma (Rollback):** `public/css/components.css` içindeki `.device-card`, `.device-card.is-on`, `.device-icon` ve `.card-power-btn` kuralları önceki opak lacivert sürüme döndürülebilir.
+
+---
+
+## [2026-12-05 14:37] — Mobilde Tek Logo Kaldığında Sağ Butonlarla Birebir Eşit Boyut (`34px` / `32px`)
+- **Özet:**
+  1. Dikey mobil görünümde marka yazısı gizlendiğinde (`<= 480px`) `.topbar-brand .brand-logo-img` boyutu sağdaki `.topbar-action-btn` butonlarıyla birebir aynı olacak şekilde `34px × 34px` (çok dar `<= 360px` ekranlarda `32px × 32px`) olarak eşitlendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css` (`@media (max-width: 480px)` ve `@media (max-width: 360px)` içinde `.topbar-brand .brand-logo-img`)
+  - `public/sw.js` (`tekfikir-iot-v40`)
+- **Geri Alma (Rollback):** `public/css/base.css` içinde `.topbar-brand .brand-logo-img` boyutu `38px` (`<= 360px`: `36px`) değerine geri döndürülebilir.
+
+---
+
+## [2026-12-05 14:35] — Mobil Header Sağ Butonları ile Marka Metni Çakışma Düzeltmesi
+- **Özet:**
+  1. `.brand` ve `.brand-text` bloklarına `overflow: hidden`, `.brand-title` ve `.brand-sub` satırlarına `max-width: 100%; overflow: hidden; text-overflow: ellipsis;` eklenerek marka yazısının hiçbir genişlikte sağdaki buton grubunun altına taşması engellendi.
+  2. Mobil görünümde (`<= 640px`) `.topbar-right` boşluğu `6px` olarak sıkılaştırıldı; dar dikey mobil ekranlarda (`<= 480px`) `.topbar-brand .brand-text` gizlenip solda yalnızca `38px` kare logo bırakılarak (sol menü ikonlarıyla hizalı) sağdaki 6 butonun ve düzenleme modu (`Vazgeç`/`Kaydet`) butonlarının çakışmadan rahatça sığması sağlandı (`<= 360px` için ek `32px` kompakt ölçü eklendi).
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css` (`.brand*` taşma koruması, `@media (max-width: 640px)`, `@media (max-width: 480px)` ve `@media (max-width: 360px)` header kuralları)
+  - `public/sw.js` (`tekfikir-iot-v39`)
+- **Geri Alma (Rollback):** `public/css/base.css` içindeki `@media (max-width: 480px)` / `@media (max-width: 360px)` blokları ve `.brand*` taşma kuralları kaldırılabilir.
+
+---
+
+## [2026-12-05 14:32] — Cihaz Kartı İsim Fontunun Büyütülmesi & Sol İkon Kutusu Yükseklik Sınırı
+- **Özet:**
+  1. Cihaz kartlarındaki `.device-name` yazı boyutu `0.98rem` → `1.12rem` (küçük `S` kartlarda `0.84rem` → `0.92rem`) olarak büyütüldü.
+  2. `.device-info` bloğu `height: 48px; max-height: 48px; gap: 3px;` (sol `.device-icon` kutusuyla birebir eşit) sınırına bağlandı ve `.device-state-text` tek satır (`line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;`) olarak kilitlendi; böylece cihaz ismi + alt satır (veya `24px` fan/klima mod butonları) toplam yüksekliği hiçbir durumda soldaki `48px` ikon kutusunu aşmaz (`S` kartlarda `max-height: 34px`).
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-info`, `.device-name`, `.device-state-text` ve `[data-size="s"]` karşılıkları)
+  - `public/sw.js` (`tekfikir-iot-v38`)
+- **Geri Alma (Rollback):** `public/css/components.css` içinde `.device-name` `0.98rem` (`S`: `0.84rem`) ve `.device-info` `min-height: 48px; gap: 5px;` değerlerine geri döndürülebilir.
+
+---
+
+## [2026-12-05 14:26] — Açılış Geri Sayımında Sağdaki İptal (X) Butonunun Kırmızı Korunması
+- **Özet:**
+  1. Açılış geri sayımında (`.device-card.is-pending.is-pending-on`) sağdaki iptal (`X`) dairesi (`.card-pending-ring-btn`) için eklenen yeşil arka plan override'ı kaldırıldı; böylece iptal butonu açılış ve kapanışta tutarlı biçimde kırmızı (`#ef4444`) kalırken kart çerçevesi, arka plan parıltısı ve sol ikon yeşil tonlarda kalır.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-card.is-pending.is-pending-on .card-pending-ring-btn` kuralı kaldırıldı)
+  - `public/sw.js` (`tekfikir-iot-v37`)
+- **Geri Alma (Rollback):** `public/css/components.css` içine `.device-card.is-pending.is-pending-on .card-pending-ring-btn { background: #16a34a; }` kuralı yeniden eklenebilir.
+
+---
+
+## [2026-12-05 14:25] — Güvenlik Geri Sayımında Açılış İçin Yeşil, Kapanış İçin Kırmızı Kart Tonları
+- **Özet:**
+  1. Cihaz açma (`targetOn = true`) güvenlik geri sayımında karta `.is-pending-on` sınıfı eklenerek kart çerçevesi, üst köşe radial arka planı, sol ikon kutusu ve sağ geri sayım dairesi yeşil tonlara (`#22c55e` / `#4ade80` / `#16a34a`) geçirildi; kapatma (`targetOn = false`) geri sayımındaki mevcut kırmızı tonlar ve diğer tüm davranışlar aynen korundu.
+  2. Hem tekil cihaz kartları hem sıralı toplu aç/kapa akışı hem de `/admin` canlı güvenlik süresi önizleme kartı aynı yeşil/kırmızı açılış-kapanış ayrımını kullanacak şekilde güncellendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.device-card.is-pending.is-pending-on` kart, ikon ve `.card-pending-ring-btn` yeşil ton kuralları)
+  - `public/js/components.js` (`startPendingCountdown`, `cancelPendingToggle`, `cancelAllPendingToggles` içinde `is-pending-on` yönetimi)
+  - `public/js/admin.js` (`/admin` örnek cihaz önizleme kartında `is-pending-on` yönetimi)
+  - `public/sw.js` (`tekfikir-iot-v36`)
+- **Geri Alma (Rollback):** `public/css/components.css` içindeki `.is-pending-on` kuralları ile `components.js` ve `admin.js` dosyalarındaki `is-pending-on` sınıf eklemeleri kaldırılarak tüm geri sayımlar yeniden kırmızı tona döndürülebilir.
+
+---
+
+## [2026-12-02 00:18] — Sensör Kutucukları ve Toplu Butonlarda Ortak Tipografi/İkon Ölçüsü & Masaüstü Boşluk Düzeltmesi
+- **Özet:**
+  1. `.space-bulk-btn > span` üzerindeki `display: inline-flex` kuralının `"Tümünü Aç"` / `"Tümünü Kapat"` kelimeleri arasındaki boşluğu yutması ve `translateY(-1px)` kaymasının masaüstünde metni yukarı çekmesi giderildi (`display: inline-block; line-height: 1;`).
+  2. `.sensor-pill`, `.node-pill` ve `.space-bulk-btn` tek ortak kuralda birleştirilerek yazı boyutu (`0.76rem` masaüstü / `0.66rem` mobil), font ağırlığı (`600`), satır yüksekliği (`1`), yükseklik (`30px` / `28px`) ve ikon boyutu (`15px` / `12px`) birebir eşitlendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (ortak `.sensor-pill, .node-pill, .space-bulk-btn` ölçü ve hizalama kuralları)
+  - `public/sw.js` (`tekfikir-iot-v35`)
+- **Geri Alma (Rollback):** `public/css/components.css` içindeki ortak kural eski haline döndürülebilir.
+
+---
+
+## [2026-12-02 00:12] — Sensör Kutucukları ve Toplu Aç/Kapa Butonlarında Optik Dikey Metin Hizalama
+- **Özet:**
+  1. `.sensor-pill`, `.node-pill` ve `.space-bulk-btn` öğelerine sabit yükseklik (`30px` masaüstü / `28px` mobil), `padding-top/bottom: 0`, `line-height: 1` ve SVG'lere `display: block` uygulandı.
+  2. Plus Jakarta Sans fontunun üst boşluk asimetrisini dengelemek için `.sensor-pill strong`, `.node-pill > span` ve `.space-bulk-btn > span` metin öğeleri `transform: translateY(-1px)` ile hem kutucuk çerçevesine hem de solundaki ikona dikey olarak tam ortalandı.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.sensor-pill`, `.node-pill`, `.space-bulk-btn` dikey hizalama kuralları)
+  - `public/js/app.js`, `public/js/components.js` (`.node-pill` RSSI metni `<span>` sarmalaması)
+  - `public/sw.js` (`tekfikir-iot-v34`)
+- **Geri Alma (Rollback):** İlgili dosyalardaki `line-height: 1` ve `translateY(-1px)` kuralları kaldırılabilir.
+
+---
+
+## [2026-12-02 00:09] — Mobilde Sensör Rozetleri ve Toplu Aç/Kapa Butonlarının Tek Satıra Sığdırılması
+- **Özet:**
+  1. Mobil görünümde (`<= 640px`) `.space-telemetry` alanı tek satır (`flex-wrap: nowrap; width: 100%`) olacak şekilde düzenlendi; sıcaklık, nem ve sinyal rozetleri solda, **Aç / Kapat** butonları sağa yaslı (`margin-left: auto`) şekilde tek şeritte hizalandı.
+  2. Dar mobil ekranlarda taşma olmaması için sensör/buton iç boşluk ve font boyutları (`0.66rem`, `28px` yükseklik, `12px` ikon) sıkılaştırıldı ve mobilde `.bulk-label-ext` gizlenerek buton etiketleri kompakt **`Aç`** / **`Kapat`** / **`İptal (X/Y)`** biçimine geçirildi (masaüstünde tam `Tümünü Aç` / `Tümünü Kapat` korunur).
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js` (`.bulk-label-ext` esnek etiket sarmalayıcısı)
+  - `public/css/components.css` (`@media (max-width: 640px)` tek satır `.space-telemetry` ve kompakt rozet/buton stilleri)
+  - `public/sw.js` (`tekfikir-iot-v33`)
+- **Geri Alma (Rollback):** İlgili dosyalardaki mobil `@media (max-width: 640px)` kuralları ve `.bulk-label-ext` sarmalayıcısı geri alınabilir.
+
+---
+
+## [2026-12-01 23:26] — Toplu Aç/Kapa Butonlarında Akıllı Pasif Durum & Sensör Kutucuklarıyla Eşit Radius
+- **Özet:**
+  1. Odadaki tüm cihazlar açıkken **Tümünü Aç** butonu, tüm cihazlar kapalıyken **Tümünü Kapat** butonu otomatik olarak pasif (`disabled`) duruma geçecek şekilde güncellendi; tekil cihaz veya toplu durum değişimlerinde anında senkronize olur (`syncBulkButtonsUI`).
+  2. `.space-bulk-btn` köşe yuvarlatması solundaki sıcaklık/nem/sinyal kutucuklarıyla birebir aynı olacak şekilde `calc(var(--radius-card) - 2px)` olarak ayarlandı.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js` (`buildBulkButtonsInnerHTML`, `syncBulkButtonsUI` dışa aktarımı)
+  - `public/js/app.js` (`device:updated` ve `space:toggled` olaylarında `syncBulkButtonsUI` çağrısı)
+  - `public/css/components.css` (`.space-bulk-btn` `border-radius: calc(var(--radius-card) - 2px)`)
+  - `public/sw.js` (`tekfikir-iot-v32`)
+- **Geri Alma (Rollback):** İlgili dosyalardaki `allOn`/`allOff` `disabled` kontrolü ve `border-radius` değişikliği geri alınabilir.
+
+---
+
+## [2026-12-01 23:23] — Sıralı (Kademeli) "Tümünü Aç / Kapat" Kuyruğu ve Canlı İptal Mekanizması
+- **Özet:**
+  1. Oda başlıklarındaki **Tümünü Aç** ve **Tümünü Kapat** butonları, durumu değişecek tüm cihazları aynı anda tetiklemek yerine sırasıyla tek tek (kademeli kuyruk ile) açıp kapatacak şekilde yeniden yapılandırıldı.
+  2. Her cihaz kendi güvenlik süresi (0→100 beyaz halka + kırmızı `X`) dolduğunda açılır/kapanır ve hemen ardından sıradaki cihaza geçilir (`0 sn` ayarlı cihazlarda da sıralı kalması için `220ms` güvenli röle adımı uygulanır). Sırada bekleyen kartlar kesikli amber çerçeve (`.is-queued`) ile ayırt edilir.
+  3. İşlem sürerken aktif toplu buton **`✕ İptal Et (X/Y)`** durumuna dönüşür; tıklandığında o ana kadar tamamlanmış cihazların durumuna **dokunulmaz**, yalnızca o an saymakta olan ve sırada bekleyen tüm cihazlar anında durdurulur. Ayrıca tek bir kartın kırmızı `X` butonuna veya sırada bekleyen bir karta dokunarak yalnızca o cihaz sıradan çıkarılabilir.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js` (`bulkQueues`, `processNextInBulkQueue`, `cancelSpaceBulkQueue`, `syncBulkButtonsUI`)
+  - `public/css/components.css` (`.space-bulk-btn.is-running-cancel`, `:disabled`, `.device-card.is-queued`)
+  - `public/sw.js` (`tekfikir-iot-v31`)
+- **Geri Alma (Rollback):** `public/js/components.js` içindeki `bulkQueues` kuyruk akışı önceki eşzamanlı toplu tetikleme sürümüne döndürülebilir.
+
+---
+
+## [2026-12-01 22:42] — `/admin` Tam Genişlik İçerik Alanı & Dashboard ile Birebir Uyumlu Örnek Cihaz Önizleme Kartı
+- **Özet:**
+  1. `.admin-main` üzerindeki `max-width: 1280px` sınırı kaldırılarak `/admin` içerik alanının sağda boşluk bırakmadan tam genişliğe (`100%`) oturması sağlandı.
+  2. `/admin` sayfasına `/css/components.css` dahil edilerek "Örnek Cihaz" canlı animasyon önizleme kartı, dashboard'daki `.device-card`, `.device-icon`, `.card-power-btn` ve `.card-pending-ring-btn` sınıflarıyla birebir aynı hizalama, stil ve aç/kapa + geri sayım davranışına geçirildi.
+- **Etkilenen Dosyalar:**
+  - `public/admin.html` (`/css/components.css` bağlantısı)
+  - `public/css/admin.css` (`.admin-main` tam genişlik, `.safety-preview-wrap`)
+  - `public/js/admin.js` (dashboard `.device-card` tabanlı önizleme kartı)
+- **Geri Alma (Rollback):** İlgili dosyalardaki `max-width` ve önizleme kartı kuralları önceki sürüme döndürülebilir.
+
+---
+
+## [2026-12-01 22:13] — Bağımsız `/admin` Yönetim Paneli (Oda/Cihaz CRUD, Tür & İkon Seçici) ve Yanlış Dokunma Korumalı Güvenlik Sayacı
+- **Özet:**
+  1. **Bağımsız `/admin` Kimlik Doğrulaması & Erişim:** Dashboard oturumundan (`iot_session`) tamamen ayrılmış, `.env` üzerinden okunan (`ADMIN_PANEL_USER` / `ADMIN_PANEL_PASSWORD`) ve rol izolasyonlu `iot_admin_session` (`HttpOnly`, `HMAC-SHA256`, `scryptSync` + `timingSafeEqual`, rate-limit) çerezi ile korunan `/admin` rotası oluşturuldu. `/admin` adresine yalnızca doğrudan URL üzerinden erişilir.
+  2. **Oda & Cihaz Yönetimi (CRUD) + Canlı Yayın:** `/admin` arayüzünde odaların ad, alt başlık, tema rengi (`--space-accent`) ve ikonlarını düzenleme, yeni oda ekleme/silme; cihazların adını, türünü (`switch`, `dimmer`, `fan`, `slider`, `climate`), ikonunu (30 yerel monokrom SVG ikon seçici), kart boyutunu (`S/M/L`), sağ kontrol stilini (`⏻`/`%`) düzenleme ve ekleme/silme eklendi. Tüm değişiklikler `data/admin-config.json` dosyasına kalıcı olarak kaydedilir ve bağlı tüm dashboard ekranlarına WebSocket (`state:snapshot`) ile anlık yansır.
+  3. **Güvenlik Süresi Ayarları & 0→100 Dönen Çerçeve Sayacı:**
+     - `/admin` içinde genel sistem güvenlik süresi (`0–10 sn`, `0.5 sn` adımlı, canlı test kartı ile) ve cihaz bazında özel süre / `0 sn` anlık muafiyet ayarı eklendi.
+     - Dashboard kartlarına aç/kapa için tıklandığında kart bekleme (`.is-pending`) durumuna geçer: kırmızı çerçeve, kırmızı ikon ve sağda kırmızı `X` (İptal) dairesi etrafında saat 12 yönünden 0→100 dönen beyaz SVG halka sayacı başlar; süre tamamlandığında işlem aktif olur, süre dolmadan tekrar dokunulursa iptal edilir.
+     - Sağında `%`/`°C` gösteren kartlarda aç/kapa tıklamasında geçici olarak aynı kırmızı `X` + dönen sayaç görünür; dimmer/fan yüzey kaydırma işlemleri anlık ve akıcı çalışır.
+     - Oda başlığındaki **Tümünü Aç / Tümünü Kapat** butonları odada durumu değişecek tüm kartlarda sayacı aynı anda başlatır; tekil kart `X` ile hariç tutulabilir veya toplu butona tekrar basılarak tüm oda iptal edilebilir.
+  4. **Service Worker (`public/sw.js`):** Önbellek sürümü `tekfikir-iot-v30` olarak güncellendi ve `/admin` istekleri önbellek dışı bırakıldı.
+- **Etkilenen Dosyalar:**
+  - `.env.example`, `.env` (`ADMIN_PANEL_USER`, `ADMIN_PANEL_PASSWORD`)
+  - `src/security/auth.js` (`ADMIN_COOKIE_NAME`, `verifyAdminPanelCredentials`, rol bazlı `createSessionToken`/`verifySessionToken`, `requireAdminAuth`)
+  - `src/state/stateManager.js` (`data/admin-config.json` kalıcılığı, `settings.safetyDelaySec`, oda & cihaz CRUD, tür normalizasyonu)
+  - `server.js` (`/admin` sayfası, `/api/admin/*` kimlik doğrulama ve yönetim uçları)
+  - `public/admin.html`, `public/css/admin.css`, `public/js/admin.js` (bağımsız yönetim paneli)
+  - `public/js/icons.js` (`ICON_CATALOG` dışa aktarımı)
+  - `public/js/components.js`, `public/js/app.js`, `public/css/components.css` (güvenlik geri sayım motoru, kırmızı `X` + 0→100 dönen beyaz SVG çerçeve animasyonu, canlı oda meta güncellemesi)
+  - `public/sw.js` (`tekfikir-iot-v30`, `/admin` bypass)
+- **Geri Alma (Rollback):** `public/admin.html`, `public/css/admin.css`, `public/js/admin.js` ve `data/admin-config.json` silinip diğer dosyalardaki `/admin` ve `is-pending` değişiklikleri geri alınabilir.
+
+---
+
+## [2026-12-01 21:47] — Oda Başlıklarına "Tümünü Aç" ve "Tümünü Kapat" Toplu Kontrol Butonları
+- **Özet:**
+  1. Tüm odaların başlık kartlarına (hem tekil oda görünümündeki `#page-heading` hem de "Aktif Cihazlar" görünümündeki her oda başlığına) sensör rozetlerinin yanına **Tümünü Aç** (zümrüt yeşili çapraz gradient) ve **Tümünü Kapat** (mercan kırmızısı çapraz gradient) butonları eklendi.
+  2. Sunucu tarafında atomik `stateManager.toggleSpaceDevices(spaceId, on)` metodu, WebSocket `space:toggle_all` olayı ve HTTP REST yedek ucu `POST /api/spaces/toggle-all` oluşturuldu; dimmer, fan, slider, klima ve switch cihazlarının son değerleri korunarak tek seferde açılıp kapatılması sağlandı.
+  3. İstemcide `0ms` Optimistic UI (`store.sendSpaceToggleAll`) ve `space:toggled` canlı senkronizasyon desteği bağlandı; kartlar tam DOM yenilemesi olmadan anlık yama (`patchDeviceCard`) ile güncellenir.
+- **Etkilenen Dosyalar:**
+  - `src/state/stateManager.js` (`toggleSpaceDevices`)
+  - `src/ws/wsHandler.js` (`space:toggle_all` WS işleyici)
+  - `server.js` (`POST /api/spaces/toggle-all`)
+  - `public/js/state.js` (`applyOptimisticSpaceToggle`, `sendSpaceToggleAll`, `space:toggled`)
+  - `public/js/components.js` (`buildSpaceBulkActionsHTML`, çoklu oda başlığı ve tıklama delegasyonu)
+  - `public/js/app.js` (tekil oda başlığı, tıklama bağlama ve `space:toggled` kart yaması)
+  - `public/css/components.css` (`.space-header-divider`, `.space-bulk-actions`, `.space-bulk-btn.is-on/.is-off`)
+- **Geri Alma (Rollback):** İlgili dosyalardaki `toggleSpaceDevices`, `space:toggle_all`, `buildSpaceBulkActionsHTML` ve `.space-bulk-*` kuralları kaldırılarak önceki sürüme dönülebilir.
+
+---
+
+## [2026-12-01 21:32] — Sidebar Altı Menü Aç/Kapa Kontrolünün Çerçevesiz Collapse/Expand İkonuna Dönüştürülmesi
+- **Özet:**
+  1. Sidebar altındaki kutulu/metinli "Menüyü Kapat" butonu kaldırılarak yerine çerçevesiz, arka plansız sade ikon tetikleyici (`.sidebar-toggle-icon-btn`) eklendi.
+  2. `public/js/icons.js` içine monokrom flat `sidebarCollapse` (panel-sol-daralt) ve `sidebarExpand` (panel-sol-genişlet) SVG ikonları eklendi; `app.js` durum değişiminde bu ikonları güncelleyecek şekilde bağlandı.
+  3. Sidebar **açık** iken ikon `.sidebar-footer` içinde **sağa yaslı** (`justify-content: flex-end`), **kapalı** (`.is-collapsed`) iken **ortalanmış** (`justify-content: center`) konumda hizalandı.
+- **Etkilenen Dosyalar:**
+  - `public/js/icons.js` (`sidebarCollapse`, `sidebarExpand`)
+  - `public/index.html` (`#sidebar-toggle-btn` sade ikon yapısı)
+  - `public/js/app.js` (`applySidebarState` ikon eşleştirmesi)
+  - `public/css/base.css` (`.sidebar-footer`, `.sidebar-toggle-icon-btn`, `.is-collapsed` ve mobil hizalama kuralları)
+- **Geri Alma (Rollback):** İlgili dosyalardaki `#sidebar-toggle-btn` ve `.sidebar-footer` kuralları önceki `btn-ghost` yapısına döndürülebilir.
+
+---
+
+## [2026-12-01 18:52] — Sidebar Butonlarına Cihaz Kartlarıyla Uyumlu Çapraz Gradient Tasarımı
+- **Özet:**
+  1. Sidebar oda butonlarındaki (`.nav-item`) dikeye yakın `175deg` arka plan gradienti ve aktif butondaki merkezden kenara parlama (`radial-gradient(circle at 50% 50%)`) kaldırıldı.
+  2. Pasif/hover sidebar butonları cihaz kartlarıyla aynı görsel dilde **çapraz (`135deg`)** lacivert-kobalt yüzey gradientine, aktif oda butonu (`.nav-item.active`) ise `.device-card.is-on` ile uyumlu **sol üst köşeden çapraz (`at 0% 0%`)** oda rengi (`--space-accent`) aydınlatmalı gradiente geçirildi.
+  3. Sidebar altındaki `.btn-ghost` ("Menüyü Kapat") butonu da aynı çapraz yüzey gradientiyle bütünleştirildi.
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css` (`.nav-item`, `.nav-item:hover`, `.nav-item.active`, `.btn-ghost`, `.btn-sidebar-toggle:hover`)
+- **Geri Alma (Rollback):** `public/css/base.css` içindeki ilgili buton kuralları önceki `175deg` / merkez `radial-gradient` değerlerine döndürülebilir.
+
+---
+
+## [2026-12-01 18:49] — Sidebar Açık/Kapalı Durumunda Satırdaki Cihaz Sayısının Sabitlenmesi (Viewport Bazlı Çift Sütunlu Bento Izgara)
+- **Özet:**
+  1. Sidebar açılıp kapatıldığında satırdaki cihaz sayısının değişmemesi (kartların alt satıra kaymaması) için `.devices-grid` sütun eşikleri `@container` yerine ekran genişliğine bağlı `@media` çift sütun (`2 / 4 / 6 / 8 / 10 / 12 / 14`) kırılımlarına geçirildi.
+  2. Sidebar açık veya kapalı iken her iki durumda da satırdaki cihaz sayısı aynı kalır; kartlar `minmax(0, 1fr)` ile içerik alanının tamamına sağdan sola boşluksuz oturur (`1920px` ekranda her iki durumda da satırda `5` M-kart).
+  3. Artık kullanılmayan `container-type` / `container-name` tanımları `.dashboard-content` üzerinden kaldırıldı.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.devices-grid` `@media` tabanlı sabit çift sütun kırılımları)
+  - `public/css/base.css` (`.dashboard-content` container-type temizliği)
+- **Geri Alma (Rollback):** `public/css/components.css` ve `public/css/base.css` dosyaları bir önceki container-query sürümüne döndürülebilir.
+
+---
+
+## [2026-12-01 18:47] — Sidebar Açık/Kapalı Durumunda Tam Oturan Çift Sütunlu (Container Query) Bento Cihaz Izgarası
+- **Özet:**
+  1. `.devices-grid` üzerindeki `repeat(auto-fill, minmax(136px, 1fr))` kuralının sidebar açıkken tek sayılı sütun (ör. `11` sütun) üretmesi nedeniyle `span 2` genişliğindeki `M`/`L` cihaz kartlarının sağında 1 sütunluk boşluk kalması sorunu giderildi.
+  2. `.dashboard-content` üzerine `container-type: inline-size; container-name: devices-area;` tanımlandı; `.devices-grid` sütun sayısı içerik alanı genişliğine göre `@container devices-area` eşikleriyle daima **çift sütun** (`2 / 4 / 6 / 8 / 10 / 12 / 14 / 16`) olacak şekilde yapılandırıldı. Böylece sidebar açık veya kapalı fark etmeksizin tüm cihaz kartları içerik alanına sağdan sola tam oturur.
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css` (`.dashboard-content` container query kapsayıcısı)
+  - `public/css/components.css` (`.devices-grid` `@container devices-area` çift sütunlu Bento grid kuralları)
+- **Geri Alma (Rollback):** `public/css/base.css` içindeki `container-type`/`container-name` satırları kaldırılıp `public/css/components.css` içindeki `.devices-grid` kuralı `grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));` olarak eski haline döndürülebilir.
+
+---
+
 ## [2026-11-22 04:53] — 3 Boyutlu Bento Kiosk Izgarası (`S: 1x1`, `M: 2x1`, `L: 2x2`), Canlı Boyut/Stil Seçici & Kalıcı Layout Kaydı
 - **Özet:**
   1. **3 Boyutlu Bento Izgara (`grid-auto-flow: dense`):** Odadaki tüm cihaz kartları tek birleşik Bento ızgarasında `S` (`1x1` kompakt dikey kare karo), `M` (`2x1` yatay yüzey-slider/güç butonlu karo) ve `L` (`2x2` alt kontrol barı, fan kademeleri ve iklimlendirme çubuğu açık büyük kontrol modülü) boyutlarında boşluksuz dizilecek şekilde yapılandırıldı. Mobilde (`<=640px`) 2 temel sütun (`S`=yarım ekran kare, `M`=tam genişlik yatay, `L`=tam genişlik yüksek) kullanılır.

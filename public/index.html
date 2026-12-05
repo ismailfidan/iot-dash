@@ -144,9 +144,8 @@
       </nav>
 
       <div class="sidebar-footer">
-        <button type="button" id="sidebar-toggle-btn" class="btn-ghost btn-sidebar-toggle" title="Menüyü Kapat" aria-label="Menüyü Kapat veya Sabitle">
-          <span class="btn-icon" id="sidebar-toggle-icon"></span>
-          <span>Menüyü Kapat</span>
+        <button type="button" id="sidebar-toggle-btn" class="sidebar-toggle-icon-btn" title="Menüyü Daralt" aria-label="Menüyü Aç veya Daralt">
+          <span id="sidebar-toggle-icon"></span>
         </button>
       </div>
     </aside>
@@ -172,6 +171,16 @@
       </section>
     </main>
   </div>
+
+  <!-- Cihaza Özgü Görünüm & Izgara Ayarları Paneli -->
+  <div id="device-settings-backdrop" class="device-settings-backdrop hidden" aria-hidden="true"></div>
+  <aside
+    id="device-settings-popover"
+    class="device-settings-popover hidden"
+    role="dialog"
+    aria-modal="false"
+    aria-label="Cihaz Görünüm Ayarları"
+  ></aside>
 
   <!-- Bildirim Toast Alanı -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>

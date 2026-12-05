@@ -1,11 +1,29 @@
 import { getIcon } from './icons.js';
 import { store } from './state.js';
 import {
+  applyDeviceGridVars,
+  clearDeviceLayoutsOnly,
+  getCurrentOrientation,
+  getCustomLayoutSpaceCount,
+  getDevicePrefs,
+  hasCustomCols,
+  hasCustomLayouts,
+  resetAllDevicePrefs,
+  resetDeviceCols,
+  resolveSpaceDevices,
+  saveDeviceSpaceLayout,
+  setDeviceCols,
+} from './devicePrefs.js';
+import {
   bindDashboardEvents,
+  buildSpaceBulkActionsHTML,
+  cancelAllPendingToggles,
   patchDeviceCard,
   renderDashboardContent,
   renderNavigation,
   renderScenes,
+  syncBulkButtonsUI,
+  triggerSpaceBulkToggleWithSafety,
 } from './components.js';
 
 const authOverlay = document.getElementById('auth-overlay');
@@ -44,6 +62,8 @@ const topbarSettingsBtn = document.getElementById('topbar-settings-btn');
 const topbarSettingsIcon = document.getElementById('topbar-settings-icon');
 const topbarLogoutBtn = document.getElementById('topbar-logout-btn');
 const topbarLogoutIcon = document.getElementById('topbar-logout-icon');
+const deviceSettingsBackdrop = document.getElementById('device-settings-backdrop');
+const deviceSettingsPopover = document.getElementById('device-settings-popover');
 
 // Statik ikonları yerleştir
 document.getElementById('auth-logo-icon').innerHTML = getIcon('shield');
@@ -57,22 +77,25 @@ if (topbarSettingsIcon) topbarSettingsIcon.innerHTML = getIcon('settings');
 if (topbarLogoutIcon) topbarLogoutIcon.innerHTML = getIcon('logout');
 
 function setEditMode(enabled) {
+  if (enabled) cancelAllPendingToggles();
   document.body.classList.toggle('is-edit-mode', enabled);
   editActionsEl?.classList.toggle('hidden', !enabled);
 }
 
 btnToggleEdit?.addEventListener('click', () => {
+  closeDeviceSettings();
   if (store.activeFilter === 'topology') {
     store.setFilter('hub-main');
   }
   setEditMode(true);
-  showToast("Düzenleme modu: Boyut seçin (S/M/L), sürükleyin ve Kaydet'e basın.");
+  showToast("Bu cihaz için düzenleme modu: Boyut seçin (S/M/L), sürükleyin ve Kaydet'e basın.");
 });
 
 btnCancelEdit?.addEventListener('click', () => {
   setEditMode(false);
   if (store.snapshot) {
     renderDashboardContent(dashboardContentEl, store.snapshot, store.activeFilter);
+    applyDeviceGridVars();
   }
   showToast('Düzenleme değişiklikleri iptal edildi.');
 });
@@ -86,11 +109,16 @@ btnSaveEdit?.addEventListener('click', () => {
       rightControl: el.dataset.rightControl || 'metric',
     }));
     if (spaceId && items.length > 0) {
-      store.sendSpaceLayout(spaceId, items);
+      saveDeviceSpaceLayout(spaceId, items);
     }
   });
   setEditMode(false);
-  showToast('Bento ızgara düzeni ve kart boyutları kaydedildi.');
+  if (store.snapshot) {
+    renderDashboardContent(dashboardContentEl, store.snapshot, store.activeFilter);
+    applyDeviceGridVars();
+  }
+  syncSettingsIndicator();
+  showToast('Kart düzeni yalnızca bu cihaz için kaydedildi.');
 });
 
 topbarActiveBtn?.addEventListener('click', () => {
@@ -122,9 +150,9 @@ function updateActiveDevicesBadge(snapshot) {
 function applySidebarState(collapsed) {
   appShell.classList.toggle('is-collapsed', collapsed);
   if (sidebarToggleIcon) {
-    sidebarToggleIcon.innerHTML = getIcon(collapsed ? 'chevronRight' : 'chevronLeft');
+    sidebarToggleIcon.innerHTML = getIcon(collapsed ? 'sidebarExpand' : 'sidebarCollapse');
   }
-  sidebarToggleBtn.title = collapsed ? 'Menüyü Aç ve Sabitle' : 'Menüyü Kapat';
+  sidebarToggleBtn.title = collapsed ? 'Menüyü Aç' : 'Menüyü Daralt';
 }
 
 // Kayıtlı sabitleme/gizleme tercihini yükle (mobilde varsayılan gizli, masaüstünde açık)
@@ -136,7 +164,223 @@ sidebarToggleBtn.addEventListener('click', () => {
   const nextCollapsed = !appShell.classList.contains('is-collapsed');
   localStorage.setItem(SIDEBAR_STORAGE_KEY, String(nextCollapsed));
   applySidebarState(nextCollapsed);
+  requestAnimationFrame(() => applyDeviceGridVars());
 });
+
+// --- Cihaza Özgü Görünüm & Izgara Ayarları Paneli ---
+let isDeviceSettingsOpen = false;
+
+function syncSettingsIndicator() {
+  if (!topbarSettingsBtn) return;
+  const hasAny = hasCustomCols() || hasCustomLayouts();
+  topbarSettingsBtn.classList.toggle('has-custom-badge', hasAny);
+  topbarSettingsBtn.classList.toggle('is-selected', isDeviceSettingsOpen);
+}
+
+function buildColButtonsHTML(orientation, selectedCols) {
+  const values = [null, 1, 2, 3, 4, 5, 6];
+  return values
+    .map((val) => {
+      const isActive = selectedCols === val;
+      const label = val === null ? 'Oto' : String(val);
+      const dataVal = val === null ? 'auto' : String(val);
+      return `<button type="button" class="dsp-col-btn ${isActive ? 'is-active' : ''}" data-dsp-orientation="${orientation}" data-dsp-cols="${dataVal}">${label}</button>`;
+    })
+    .join('');
+}
+
+function renderDeviceSettingsPopover() {
+  if (!deviceSettingsPopover) return;
+  const prefs = getDevicePrefs();
+  const orientation = getCurrentOrientation();
+  const customCols = hasCustomCols();
+  const customLayouts = hasCustomLayouts();
+  const customSpaceCount = getCustomLayoutSpaceCount();
+  const isPortrait = orientation === 'portrait';
+
+  const layoutNoteHTML = customLayouts
+    ? `Bu cihazda <strong>${customSpaceCount} oda</strong> için özel kart sıralaması/boyutu kayıtlı. Diğer cihazlar etkilenmez.`
+    : `Kart sıralama ve boyutları <strong>sunucu varsayılanını</strong> kullanıyor. Kalem butonuyla yalnızca bu cihaza özel düzenleyebilirsiniz.`;
+
+  deviceSettingsPopover.innerHTML = `
+    <div class="dsp-head">
+      <div class="dsp-title-wrap">
+        <div class="dsp-title-icon">${getIcon('grid')}</div>
+        <div>
+          <div class="dsp-title">Cihaz Görünüm Ayarları</div>
+          <div class="dsp-sub">Yalnızca bu cihazın tarayıcısında saklanır</div>
+        </div>
+      </div>
+      <button type="button" class="dsp-close-btn" data-dsp-action="close" aria-label="Kapat" title="Kapat">
+        ${getIcon('x')}
+      </button>
+    </div>
+
+    <div class="dsp-status-bar">
+      <span class="dsp-orientation-pill">
+        ${getIcon(isPortrait ? 'smartphone' : 'tablet')}
+        <span>${isPortrait ? 'Dikey Ekran (Portrait)' : 'Yatay Ekran (Landscape)'}</span>
+      </span>
+      <span class="dsp-viewport-dim">${window.innerWidth} × ${window.innerHeight} px</span>
+    </div>
+
+    <div class="dsp-section">
+      <div class="dsp-section-head">
+        <span>Dikey (Portrait) Yan Yana Kart</span>
+        ${isPortrait ? '<span class="dsp-active-tag">Aktif</span>' : ''}
+      </div>
+      <div class="dsp-cols-row" role="group" aria-label="Dikey ekran sütun sayısı">
+        ${buildColButtonsHTML('portrait', prefs.cols.portrait)}
+      </div>
+    </div>
+
+    <div class="dsp-section">
+      <div class="dsp-section-head">
+        <span>Yatay (Landscape) Yan Yana Kart</span>
+        ${!isPortrait ? '<span class="dsp-active-tag">Aktif</span>' : ''}
+      </div>
+      <div class="dsp-cols-row" role="group" aria-label="Yatay ekran sütun sayısı">
+        ${buildColButtonsHTML('landscape', prefs.cols.landscape)}
+      </div>
+    </div>
+
+    <div class="dsp-note">${layoutNoteHTML}</div>
+
+    <div class="dsp-actions">
+      <div class="dsp-actions-row">
+        <button type="button" class="dsp-btn" data-dsp-action="reset-cols" ${customCols ? '' : 'disabled'}>
+          ${getIcon('rotateCcw')}
+          <span>Sütunları Sıfırla</span>
+        </button>
+        <button type="button" class="dsp-btn is-danger" data-dsp-action="reset-all" ${customCols || customLayouts ? '' : 'disabled'}>
+          ${getIcon('rotateCcw')}
+          <span>Tüm Düzeni Sıfırla</span>
+        </button>
+      </div>
+      <button
+        type="button"
+        class="dsp-btn is-accent"
+        data-dsp-action="promote-default"
+        ${customLayouts && store.snapshot ? '' : 'disabled'}
+        title="Bu cihazdaki kart sıralama ve S/M/L boyutlarını sunucu varsayılanı olarak kaydeder"
+      >
+        ${getIcon('upload')}
+        <span>Bu Düzeni Tüm Cihazlara Varsayılan Yap</span>
+      </button>
+    </div>
+  `;
+}
+
+function openDeviceSettings() {
+  if (!deviceSettingsPopover || !deviceSettingsBackdrop) return;
+  isDeviceSettingsOpen = true;
+  renderDeviceSettingsPopover();
+  deviceSettingsBackdrop.classList.remove('hidden');
+  deviceSettingsPopover.classList.remove('hidden');
+  syncSettingsIndicator();
+}
+
+function closeDeviceSettings() {
+  if (!deviceSettingsPopover || !deviceSettingsBackdrop) return;
+  isDeviceSettingsOpen = false;
+  deviceSettingsBackdrop.classList.add('hidden');
+  deviceSettingsPopover.classList.add('hidden');
+  syncSettingsIndicator();
+}
+
+topbarSettingsBtn?.addEventListener('click', () => {
+  if (isDeviceSettingsOpen) {
+    closeDeviceSettings();
+  } else {
+    openDeviceSettings();
+  }
+});
+
+deviceSettingsBackdrop?.addEventListener('click', closeDeviceSettings);
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && isDeviceSettingsOpen) {
+    closeDeviceSettings();
+  }
+});
+
+deviceSettingsPopover?.addEventListener('click', (e) => {
+  const colBtn = e.target.closest('[data-dsp-cols]');
+  if (colBtn) {
+    const orientation = colBtn.dataset.dspOrientation;
+    const rawVal = colBtn.dataset.dspCols;
+    const nextVal = rawVal === 'auto' ? null : Number(rawVal);
+    setDeviceCols(orientation, nextVal);
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    const dirLabel = orientation === 'portrait' ? 'Dikey' : 'Yatay';
+    showToast(
+      nextVal === null
+        ? `${dirLabel} sütun ayarı Otomatik yapıldı.`
+        : `${dirLabel} görünüm yan yana ${nextVal} kart olarak ayarlandı.`
+    );
+    return;
+  }
+
+  const actionBtn = e.target.closest('[data-dsp-action]');
+  if (!actionBtn) return;
+  const action = actionBtn.dataset.dspAction;
+
+  if (action === 'close') {
+    closeDeviceSettings();
+    return;
+  }
+
+  if (action === 'reset-cols') {
+    resetDeviceCols();
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    showToast('Bu cihazın sütun ayarları Otomatik yapıldı.');
+    return;
+  }
+
+  if (action === 'reset-all') {
+    resetAllDevicePrefs();
+    if (store.snapshot) {
+      renderDashboardContent(dashboardContentEl, store.snapshot, store.activeFilter);
+      applyDeviceGridVars();
+    }
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    showToast('Tüm cihaz düzeni sunucu varsayılanına sıfırlandı.');
+    return;
+  }
+
+  if (action === 'promote-default') {
+    if (!store.snapshot?.spaces) return;
+    const prefs = getDevicePrefs();
+    const customSpaceIds = Object.keys(prefs.layouts);
+    if (customSpaceIds.length === 0) return;
+
+    for (const spaceId of customSpaceIds) {
+      const space = store.snapshot.spaces.find((s) => s.id === spaceId);
+      if (!space) continue;
+      const merged = resolveSpaceDevices(spaceId, space.devices);
+      const items = merged.map((dev) => ({
+        id: dev.id,
+        size: dev.size || 'm',
+        rightControl: dev.rightControl || (dev.type === 'switch' ? 'power' : 'metric'),
+      }));
+      if (items.length > 0) {
+        store.sendSpaceLayout(spaceId, items);
+      }
+    }
+
+    clearDeviceLayoutsOnly();
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    showToast('Bu cihazdaki kart düzeni tüm cihazlar için sunucu varsayılanı yapıldı.');
+  }
+});
+
+// Başlangıçta cihaza kayıtlı sütun tercihini uygula
+applyDeviceGridVars();
+syncSettingsIndicator();
 
 function showToast(message) {
   const el = document.createElement('div');
@@ -181,7 +425,8 @@ function updateHeaderTitles(snapshot, filter) {
       viewSensorsEl.innerHTML = `
         <span class="sensor-pill">${getIcon('thermometer')} <strong>${space.sensors.temperature.toFixed(1)}°C</strong></span>
         <span class="sensor-pill">${getIcon('humidity')} <strong>%${space.sensors.humidity}</strong></span>
-        <span class="node-pill">${getIcon('wifi')} ${space.node.rssi} dBm</span>
+        <span class="node-pill">${getIcon('wifi')} <span>${space.node.rssi} dBm</span></span>
+        ${buildSpaceBulkActionsHTML(space.id)}
       `;
     }
   }
@@ -193,6 +438,20 @@ store.subscribe((event, snapshot) => {
 
   if (event.type === 'device:updated') {
     patchDeviceCard(event.deviceId, event.device);
+    if (event.spaceId) syncBulkButtonsUI(event.spaceId);
+    renderNavigation(spaceNavEl, snapshot, store.activeFilter);
+    renderScenes(scenesGridEl, snapshot);
+    updateActiveDevicesBadge(snapshot);
+    return;
+  }
+
+  if (event.type === 'space:toggled') {
+    if (Array.isArray(event.devices)) {
+      for (const dev of event.devices) {
+        patchDeviceCard(dev.id, dev);
+      }
+    }
+    if (event.spaceId) syncBulkButtonsUI(event.spaceId);
     renderNavigation(spaceNavEl, snapshot, store.activeFilter);
     renderScenes(scenesGridEl, snapshot);
     updateActiveDevicesBadge(snapshot);
@@ -205,11 +464,26 @@ store.subscribe((event, snapshot) => {
     return;
   }
 
+  if (event.type === 'state:snapshot') {
+    cancelAllPendingToggles();
+  }
+
+  if (
+    store.activeFilter !== 'all' &&
+    store.activeFilter !== 'topology' &&
+    snapshot.spaces?.length > 0 &&
+    !snapshot.spaces.some((s) => s.id === store.activeFilter)
+  ) {
+    store.activeFilter = snapshot.spaces[0].id;
+  }
+
   renderNavigation(spaceNavEl, snapshot, store.activeFilter);
   renderScenes(scenesGridEl, snapshot);
   renderDashboardContent(dashboardContentEl, snapshot, store.activeFilter);
+  applyDeviceGridVars();
   updateHeaderTitles(snapshot, store.activeFilter);
   updateActiveDevicesBadge(snapshot);
+  if (isDeviceSettingsOpen) renderDeviceSettingsPopover();
 });
 
 store.onWsStatus((status) => {
@@ -217,6 +491,16 @@ store.onWsStatus((status) => {
 });
 
 bindDashboardEvents(dashboardContentEl, scenesGridEl, spaceNavEl);
+
+pageHeadingEl?.addEventListener('click', (e) => {
+  if (document.body.classList.contains('is-edit-mode')) return;
+  const bulkBtn = e.target.closest('[data-space-toggle-all]');
+  if (!bulkBtn) return;
+  e.preventDefault();
+  const targetSpaceId = bulkBtn.dataset.spaceToggleAll;
+  const targetOn = bulkBtn.dataset.targetOn === 'true';
+  triggerSpaceBulkToggleWithSafety(targetSpaceId, targetOn);
+});
 
 function syncBrandTextWidth() {
   const titleEl = document.querySelector('.topbar-brand .brand-title');
@@ -239,7 +523,14 @@ function syncBrandTextWidth() {
   }
 }
 
-window.addEventListener('resize', syncBrandTextWidth);
+function handleViewportChange() {
+  syncBrandTextWidth();
+  applyDeviceGridVars();
+  if (isDeviceSettingsOpen) renderDeviceSettingsPopover();
+}
+
+window.addEventListener('resize', handleViewportChange);
+window.addEventListener('orientationchange', handleViewportChange);
 document.fonts?.ready?.then(syncBrandTextWidth);
 
 // Oturum kontrolü ve giriş işlemleri
@@ -313,6 +604,7 @@ loginForm.addEventListener('submit', async (e) => {
 });
 
 topbarLogoutBtn?.addEventListener('click', async () => {
+  closeDeviceSettings();
   store.disconnectWebSocket();
   await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
   appShell.classList.add('hidden');

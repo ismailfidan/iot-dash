@@ -1,5 +1,6 @@
 import { getIcon } from './icons.js';
 import { store } from './state.js';
+import { resolveSpaceDevices } from './devicePrefs.js';
 
 const FAN_LABELS = ['Kapalı', 'Düşük', 'Orta', 'Yüksek'];
 const CLIMATE_MODES = [
@@ -39,12 +40,278 @@ function getDeviceStateText(device) {
 }
 
 /**
+ * Güvenlik Geri Sayımı (Yanlış Dokunma Koruması) & Sıralı Toplu Aç/Kapa Kuyruk Deposu
+ */
+const pendingToggles = new Map();
+const bulkQueues = new Map();
+const SEQUENTIAL_MIN_STEP_MS = 220;
+
+function getEffectiveSafetyDelayMs(spaceId, deviceId) {
+  const snapshot = store.snapshot;
+  if (!snapshot) return 0;
+  const space = snapshot.spaces?.find((s) => s.id === spaceId);
+  const device = space?.devices?.find((d) => d.id === deviceId);
+  if (device && typeof device.safetyDelaySec === 'number') {
+    return Math.max(0, Math.round(device.safetyDelaySec * 1000));
+  }
+  const globalSec = Number(snapshot.settings?.safetyDelaySec ?? 0);
+  return Number.isFinite(globalSec) ? Math.max(0, Math.round(globalSec * 1000)) : 0;
+}
+
+function buildBulkButtonsInnerHTML(spaceId) {
+  const job = bulkQueues.get(spaceId);
+  const isRunningOn = Boolean(job && job.targetOn === true);
+  const isRunningOff = Boolean(job && job.targetOn === false);
+  const stepNum = job ? Math.min(job.completedCount + (job.currentDeviceId ? 1 : 0), job.totalCount) : 0;
+  const progressLabel = job ? ` (${stepNum}/${job.totalCount})` : '';
+
+  const space = store.snapshot?.spaces?.find((s) => s.id === spaceId);
+  const devices = Array.isArray(space?.devices) ? space.devices : [];
+  const allOn = devices.length === 0 || devices.every((d) => Boolean(d.on));
+  const allOff = devices.length === 0 || devices.every((d) => !d.on);
+
+  const disableOnBtn = isRunningOff || (!isRunningOn && allOn);
+  const disableOffBtn = isRunningOn || (!isRunningOff && allOff);
+
+  return `
+    <button
+      type="button"
+      class="space-bulk-btn ${isRunningOn ? 'is-running-cancel' : 'is-on'}"
+      data-space-toggle-all="${spaceId}"
+      data-target-on="true"
+      ${disableOnBtn ? 'disabled' : ''}
+      title="${isRunningOn ? 'Devam eden açma işlemini iptal et' : allOn ? 'Odadaki tüm cihazlar zaten açık' : 'Bu odadaki tüm cihazları sırayla aç'}"
+    >
+      ${getIcon(isRunningOn ? 'x' : 'power')}
+      <span>${isRunningOn ? `İptal<span class="bulk-label-ext"> Et</span>${progressLabel}` : '<span class="bulk-label-ext">Tümünü </span>Aç'}</span>
+    </button>
+    <button
+      type="button"
+      class="space-bulk-btn ${isRunningOff ? 'is-running-cancel' : 'is-off'}"
+      data-space-toggle-all="${spaceId}"
+      data-target-on="false"
+      ${disableOffBtn ? 'disabled' : ''}
+      title="${isRunningOff ? 'Devam eden kapatma işlemini iptal et' : allOff ? 'Odadaki tüm cihazlar zaten kapalı' : 'Bu odadaki tüm cihazları sırayla kapat'}"
+    >
+      ${getIcon(isRunningOff ? 'x' : 'power')}
+      <span>${isRunningOff ? `İptal<span class="bulk-label-ext"> Et</span>${progressLabel}` : '<span class="bulk-label-ext">Tümünü </span>Kapat'}</span>
+    </button>
+  `;
+}
+
+export function syncBulkButtonsUI(spaceId) {
+  document.querySelectorAll(`[data-space-bulk-group="${spaceId}"]`).forEach((group) => {
+    group.innerHTML = buildBulkButtonsInnerHTML(spaceId);
+  });
+}
+
+export function cancelPendingToggle(deviceId, notifyQueue = true) {
+  const entry = pendingToggles.get(deviceId);
+  if (!entry) return false;
+  clearTimeout(entry.timer);
+  pendingToggles.delete(deviceId);
+  const card = document.querySelector(`[data-device-card="${deviceId}"]`);
+  if (card) {
+    card.classList.remove('is-pending', 'is-pending-on');
+    card.style.removeProperty('--safety-duration');
+  }
+  if (notifyQueue && typeof entry.onCancel === 'function') {
+    entry.onCancel();
+  }
+  return true;
+}
+
+export function cancelSpaceBulkQueue(spaceId) {
+  const job = bulkQueues.get(spaceId);
+  if (!job) return false;
+
+  // Önce kuyruğu haritadan kaldır ki aktif cihaz iptal edildiğinde sonraki cihaza geçmesin
+  bulkQueues.delete(spaceId);
+
+  if (job.currentDeviceId) {
+    cancelPendingToggle(job.currentDeviceId, false);
+  }
+
+  for (const queuedId of job.queue) {
+    const qCard = document.querySelector(`[data-device-card="${queuedId}"]`);
+    if (qCard) qCard.classList.remove('is-queued');
+  }
+
+  syncBulkButtonsUI(spaceId);
+  return true;
+}
+
+export function cancelAllPendingToggles(spaceId = null) {
+  let cancelled = 0;
+  for (const activeSpaceId of [...bulkQueues.keys()]) {
+    if (spaceId && activeSpaceId !== spaceId) continue;
+    if (cancelSpaceBulkQueue(activeSpaceId)) cancelled += 1;
+  }
+
+  for (const [deviceId, entry] of [...pendingToggles.entries()]) {
+    if (spaceId && entry.spaceId !== spaceId) continue;
+    clearTimeout(entry.timer);
+    pendingToggles.delete(deviceId);
+    const card = document.querySelector(`[data-device-card="${deviceId}"]`);
+    if (card) {
+      card.classList.remove('is-pending', 'is-pending-on');
+      card.style.removeProperty('--safety-duration');
+    }
+    cancelled += 1;
+  }
+  return cancelled;
+}
+
+function startPendingCountdown(spaceId, deviceId, targetOn, delayMs, { onComplete, onCancel } = {}) {
+  const card = document.querySelector(`[data-device-card="${deviceId}"]`);
+  if (card) {
+    card.classList.remove('is-queued');
+    card.style.setProperty('--safety-duration', `${delayMs}ms`);
+    card.classList.remove('is-pending', 'is-pending-on');
+    void card.offsetWidth;
+    card.classList.add('is-pending');
+    if (targetOn) card.classList.add('is-pending-on');
+  }
+
+  const timer = setTimeout(() => {
+    pendingToggles.delete(deviceId);
+    const liveCard = document.querySelector(`[data-device-card="${deviceId}"]`);
+    if (liveCard) {
+      liveCard.classList.remove('is-pending', 'is-pending-on');
+      liveCard.style.removeProperty('--safety-duration');
+    }
+    store.sendDeviceUpdate(spaceId, deviceId, { on: targetOn });
+    if (typeof onComplete === 'function') onComplete();
+  }, delayMs);
+
+  pendingToggles.set(deviceId, { timer, spaceId, deviceId, targetOn, onCancel });
+}
+
+export function triggerDeviceToggleWithSafety(spaceId, deviceId, targetOn) {
+  // Kart aktif bir toplu sırada bekliyorsa, karta tıklamak sadece bu kartı sıradan çıkarır
+  const activeJob = bulkQueues.get(spaceId);
+  if (activeJob && activeJob.queue.includes(deviceId)) {
+    activeJob.queue = activeJob.queue.filter((id) => id !== deviceId);
+    activeJob.totalCount = Math.max(1, activeJob.totalCount - 1);
+    const qCard = document.querySelector(`[data-device-card="${deviceId}"]`);
+    if (qCard) qCard.classList.remove('is-queued');
+    syncBulkButtonsUI(spaceId);
+    return;
+  }
+
+  if (pendingToggles.has(deviceId)) {
+    cancelPendingToggle(deviceId, true);
+    return;
+  }
+
+  const delayMs = getEffectiveSafetyDelayMs(spaceId, deviceId);
+  if (delayMs <= 0) {
+    store.sendDeviceUpdate(spaceId, deviceId, { on: targetOn });
+    return;
+  }
+
+  startPendingCountdown(spaceId, deviceId, targetOn, delayMs);
+}
+
+function processNextInBulkQueue(spaceId) {
+  const job = bulkQueues.get(spaceId);
+  if (!job) return;
+
+  const space = store.snapshot?.spaces?.find((s) => s.id === spaceId);
+  if (!space) {
+    cancelSpaceBulkQueue(spaceId);
+    return;
+  }
+
+  while (job.queue.length > 0) {
+    const nextId = job.queue.shift();
+    const nextCard = document.querySelector(`[data-device-card="${nextId}"]`);
+    if (nextCard) nextCard.classList.remove('is-queued');
+
+    const dev = space.devices.find((d) => d.id === nextId);
+    if (!dev || Boolean(dev.on) === job.targetOn) {
+      job.completedCount += 1;
+      continue;
+    }
+
+    job.currentDeviceId = nextId;
+    syncBulkButtonsUI(spaceId);
+
+    const configuredDelay = getEffectiveSafetyDelayMs(spaceId, nextId);
+    const stepDelay = configuredDelay > 0 ? configuredDelay : SEQUENTIAL_MIN_STEP_MS;
+
+    startPendingCountdown(spaceId, nextId, job.targetOn, stepDelay, {
+      onComplete: () => {
+        const liveJob = bulkQueues.get(spaceId);
+        if (!liveJob) return;
+        liveJob.completedCount += 1;
+        liveJob.currentDeviceId = null;
+        processNextInBulkQueue(spaceId);
+      },
+      onCancel: () => {
+        // Kullanıcı sadece bu kartın X butonuna bastıysa bu kartı atla ve sıradakine geç
+        const liveJob = bulkQueues.get(spaceId);
+        if (!liveJob) return;
+        liveJob.currentDeviceId = null;
+        liveJob.totalCount = Math.max(liveJob.completedCount, liveJob.totalCount - 1);
+        processNextInBulkQueue(spaceId);
+      },
+    });
+    return;
+  }
+
+  // Kuyruk tamamen bitti
+  bulkQueues.delete(spaceId);
+  syncBulkButtonsUI(spaceId);
+}
+
+export function triggerSpaceBulkToggleWithSafety(spaceId, targetOn) {
+  // Bu odada zaten çalışan bir sıralı toplu işlem varsa iptal et (tamamlananlara dokunma, devam eden ve bekleyenleri durdur)
+  if (bulkQueues.has(spaceId)) {
+    cancelSpaceBulkQueue(spaceId);
+    return;
+  }
+
+  // Odaya ait tekil bekleyen sayaçları temizle
+  cancelAllPendingToggles(spaceId);
+
+  const space = store.snapshot?.spaces?.find((s) => s.id === spaceId);
+  if (!space || !Array.isArray(space.devices)) return;
+
+  const orderedDevices = resolveSpaceDevices(spaceId, space.devices);
+  const affected = orderedDevices.filter((dev) => Boolean(dev.on) !== Boolean(targetOn));
+  if (affected.length === 0) return;
+
+  const queueIds = affected.map((d) => d.id);
+  for (const id of queueIds) {
+    const card = document.querySelector(`[data-device-card="${id}"]`);
+    if (card) card.classList.add('is-queued');
+  }
+
+  bulkQueues.set(spaceId, {
+    spaceId,
+    targetOn: Boolean(targetOn),
+    queue: queueIds,
+    currentDeviceId: null,
+    completedCount: 0,
+    totalCount: queueIds.length,
+  });
+
+  syncBulkButtonsUI(spaceId);
+  processNextInBulkQueue(spaceId);
+}
+
+/**
  * Yan Menü Navigasyonu (Kiosk Sırası: Odalar üstte, Tüm Alanlar & ESP-NOW altta)
- * DOM zaten çizilmişse sıfırdan innerHTML yapmak yerine yalnızca aktif sınıfı ve rozetleri günceller (0ms reflow).
+ * DOM zaten çizilmişse ve oda meta verileri değişmemişse yalnızca aktif sınıfı ve rozetleri günceller (0ms reflow).
  */
 export function renderNavigation(navEl, snapshot, activeFilter) {
+  const navSignature = snapshot.spaces
+    .map((s) => `${s.id}|${s.name}|${s.icon}|${s.theme?.accent || ''}`)
+    .join(';;');
+
   const existingBtns = navEl.querySelectorAll('[data-filter]');
-  if (existingBtns.length === snapshot.spaces.length) {
+  if (existingBtns.length === snapshot.spaces.length && navEl.dataset.navSig === navSignature) {
     for (const space of snapshot.spaces) {
       const btn = navEl.querySelector(`[data-filter="${space.id}"]`);
       if (!btn) continue;
@@ -68,6 +335,7 @@ export function renderNavigation(navEl, snapshot, activeFilter) {
     return;
   }
 
+  navEl.dataset.navSig = navSignature;
   let html = '';
 
   for (const space of snapshot.spaces) {
@@ -255,6 +523,15 @@ export function buildDeviceCardHTML(spaceId, device) {
     rightSideHTML = `<span class="device-metric" data-role="device-metric">${metricText}</span>`;
   }
 
+  const pendingRingHTML = `
+    <span class="card-pending-ring-btn" data-role="pending-ring" aria-label="İşlemi İptal Et" title="İptal etmek için dokun">
+      ${getIcon('x')}
+      <svg class="pending-ring-svg" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="22.5"></circle>
+      </svg>
+    </span>
+  `;
+
   let subtitleHTML = `<span class="device-state-text" data-role="state-text">${getDeviceStateText(device)}</span>`;
 
   if (device.type === 'fan' && size === 'l') {
@@ -293,10 +570,11 @@ export function buildDeviceCardHTML(spaceId, device) {
   }
 
   const showRightToggle = device.type !== 'switch';
+  const isQueued = Boolean(bulkQueues.get(spaceId)?.queue?.includes(device.id));
 
   return `
     <article
-      class="device-card ${device.on ? 'is-on' : ''} ${isSurfaceSlider ? 'has-surface-slider' : ''} ${hasBottomBar ? 'has-bottom-bar' : ''}"
+      class="device-card ${device.on ? 'is-on' : ''} ${isSurfaceSlider ? 'has-surface-slider' : ''} ${hasBottomBar ? 'has-bottom-bar' : ''} ${isQueued ? 'is-queued' : ''}"
       data-device-card="${device.id}"
       data-space-id="${spaceId}"
       data-type="${device.type}"
@@ -335,6 +613,7 @@ export function buildDeviceCardHTML(spaceId, device) {
           </div>
         </div>
         ${rightSideHTML}
+        ${pendingRingHTML}
       </div>
       ${controlsHTML}
     </article>
@@ -476,6 +755,18 @@ export function patchDeviceCard(deviceId, device) {
 }
 
 /**
+ * Oda başlığı içindeki Tümünü Aç / Tümünü Kapat toplu kontrol butonları
+ */
+export function buildSpaceBulkActionsHTML(spaceId) {
+  return `
+    <span class="space-header-divider" aria-hidden="true"></span>
+    <div class="space-bulk-actions" data-space-bulk-group="${spaceId}" role="group" aria-label="Oda toplu kontrol">
+      ${buildBulkButtonsInnerHTML(spaceId)}
+    </div>
+  `;
+}
+
+/**
  * Yaşam Alanları veya ESP-NOW Topolojisi Görünümü
  */
 export function renderDashboardContent(containerEl, snapshot, activeFilter) {
@@ -545,7 +836,8 @@ export function renderDashboardContent(containerEl, snapshot, activeFilter) {
               <div class="space-telemetry">
                 <span class="sensor-pill">${getIcon('thermometer')} <strong>${space.sensors.temperature.toFixed(1)}°C</strong></span>
                 <span class="sensor-pill">${getIcon('humidity')} <strong>%${space.sensors.humidity}</strong></span>
-                <span class="node-pill">${getIcon('wifi')} ${space.node.rssi} dBm</span>
+                <span class="node-pill">${getIcon('wifi')} <span>${space.node.rssi} dBm</span></span>
+                ${buildSpaceBulkActionsHTML(space.id)}
               </div>
             </header>
           `;
@@ -553,7 +845,7 @@ export function renderDashboardContent(containerEl, snapshot, activeFilter) {
           <section class="space-section" data-space-section="${space.id}" style="--space-accent:${accent};--space-glow:${glow}">
             ${headerHTML}
             <div class="devices-grid">
-              ${space.devices.map((dev) => buildDeviceCardHTML(space.id, dev)).join('')}
+              ${resolveSpaceDevices(space.id, space.devices).map((dev) => buildDeviceCardHTML(space.id, dev)).join('')}
             </div>
           </section>
         `;
@@ -617,6 +909,16 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
       return;
     }
 
+    const bulkBtn = e.target.closest('[data-space-toggle-all]');
+    if (bulkBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const targetSpaceId = bulkBtn.dataset.spaceToggleAll;
+      const targetOn = bulkBtn.dataset.targetOn === 'true';
+      triggerSpaceBulkToggleWithSafety(targetSpaceId, targetOn);
+      return;
+    }
+
     const fanBtn = e.target.closest('[data-action="fan-step"]');
     if (fanBtn) {
       store.sendDeviceUpdate(fanBtn.dataset.spaceId, fanBtn.dataset.deviceId, {
@@ -651,9 +953,7 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
     if (!card) return;
 
     const isCurrentlyOn = card.classList.contains('is-on');
-    store.sendDeviceUpdate(card.dataset.spaceId, card.dataset.deviceCard, {
-      on: !isCurrentlyOn,
-    });
+    triggerDeviceToggleWithSafety(card.dataset.spaceId, card.dataset.deviceCard, !isCurrentlyOn);
   });
 
   // Alt bar tipi (.touch-slider / sliderStyle: 'bar') kartlar için anlık sürükleme + 60ms throttle
@@ -831,6 +1131,7 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
             return;
           }
           if (Math.abs(dx) > minSlideDx && Math.abs(dx) > Math.abs(dy) * 1.25) {
+            cancelPendingToggle(slideState.deviceId);
             slideState.active = true;
             slideState.rect = slideState.card.getBoundingClientRect();
             slideState.startPct = getCardCurrentPct(slideState.card);

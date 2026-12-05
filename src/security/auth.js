@@ -7,10 +7,11 @@ function getSessionSecret() {
 }
 
 export const COOKIE_NAME = 'iot_session';
+export const ADMIN_COOKIE_NAME = 'iot_admin_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 saat
 
 /**
- * Zamanlamaya dayanıklı (timing-safe) şifre doğrulaması
+ * Zamanlamaya dayanıklı (timing-safe) şifre doğrulaması (Dashboard)
  */
 export function verifyCredentials(username, password) {
   const expectedUser = process.env.ADMIN_USER || 'admin';
@@ -32,11 +33,34 @@ export function verifyCredentials(username, password) {
 }
 
 /**
+ * Zamanlamaya dayanıklı (timing-safe) bağımsız /admin panel kimlik doğrulaması
+ */
+export function verifyAdminPanelCredentials(username, password) {
+  const expectedUser = process.env.ADMIN_PANEL_USER || 'sysadmin';
+  const expectedPass = process.env.ADMIN_PANEL_PASSWORD || 'adminpanel1234';
+
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    return false;
+  }
+
+  const userSalt = 'iot-admin-panel-user-salt';
+  const passSalt = 'iot-admin-panel-pass-salt';
+
+  const u1 = crypto.scryptSync(username, userSalt, 32);
+  const u2 = crypto.scryptSync(expectedUser, userSalt, 32);
+  const p1 = crypto.scryptSync(password, passSalt, 32);
+  const p2 = crypto.scryptSync(expectedPass, passSalt, 32);
+
+  return crypto.timingSafeEqual(u1, u2) && crypto.timingSafeEqual(p1, p2);
+}
+
+/**
  * HMAC-SHA256 imzalı oturum token'ı üretir
  */
-export function createSessionToken(username) {
+export function createSessionToken(username, role = 'dashboard') {
   const payload = {
     sub: username,
+    role,
     iat: Date.now(),
     exp: Date.now() + SESSION_TTL_MS,
     jti: crypto.randomBytes(12).toString('hex'),
@@ -52,7 +76,7 @@ export function createSessionToken(username) {
 /**
  * İmzalı oturum token'ını doğrular
  */
-export function verifySessionToken(token) {
+export function verifySessionToken(token, expectedRole = 'dashboard') {
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -71,6 +95,8 @@ export function verifySessionToken(token) {
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
     if (!payload.exp || Date.now() > payload.exp) return null;
+    const tokenRole = payload.role || 'dashboard';
+    if (expectedRole && tokenRole !== expectedRole) return null;
     return payload;
   } catch {
     return null;
@@ -93,15 +119,28 @@ export function parseCookies(cookieHeader = '') {
 }
 
 /**
- * Express middleware: Oturum doğrulama
+ * Express middleware: Oturum doğrulama (Dashboard)
  */
 export function requireAuth(req, res, next) {
   const token = req.cookies?.[COOKIE_NAME];
-  const session = verifySessionToken(token);
+  const session = verifySessionToken(token, 'dashboard');
   if (!session) {
     return res.status(401).json({ error: 'Yetkisiz erişim. Lütfen giriş yapın.' });
   }
   req.user = session;
+  next();
+}
+
+/**
+ * Express middleware: Bağımsız /admin panel oturum doğrulama
+ */
+export function requireAdminAuth(req, res, next) {
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
+  const session = verifySessionToken(token, 'admin');
+  if (!session) {
+    return res.status(401).json({ error: 'Admin yetkisi gerekli. Lütfen /admin üzerinden giriş yapın.' });
+  }
+  req.adminUser = session;
   next();
 }
 
@@ -112,14 +151,20 @@ export function isOriginAllowed(req) {
   const origin = req.headers.origin;
   if (!origin) return true; // Origin göndermeyen yerel/donanım istemcileri için token kontrolü devrede
 
+  const cleanOrigin = origin.trim().replace(/\/+$/, '').toLowerCase();
+
   const allowedEnv = process.env.ALLOWED_ORIGINS;
   if (allowedEnv) {
-    const allowedList = allowedEnv.split(',').map((s) => s.trim()).filter(Boolean);
-    if (allowedList.includes(origin)) return true;
+    const allowedList = allowedEnv
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, '').toLowerCase())
+      .filter(Boolean);
+    if (allowedList.includes(cleanOrigin)) return true;
   }
 
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
-  return origin === `http://${host}` || origin === `https://${host}`;
+  const rawHost = req.headers['x-forwarded-host'] || req.headers.host || '';
+  const host = String(rawHost).split(',')[0].trim().toLowerCase();
+  return cleanOrigin === `http://${host}` || cleanOrigin === `https://${host}`;
 }
 
 /**

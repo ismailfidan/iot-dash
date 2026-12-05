@@ -7,6 +7,12 @@ class ClientStateStore {
     this.activeFilter = 'hub-main'; // Kiosk varsayılanı: doğrudan Merkez odası
     this.ws = null;
     this.reconnectDelay = 1000;
+    this.reconnectTimer = null;
+    this.pingTimer = null;
+    this.pongTimeout = null;
+    this.fallbackPollTimer = null;
+    this.isIntentionalClose = false;
+    this.lifecycleBound = false;
     this.listeners = new Set();
     this.wsStatusListeners = new Set();
     this.throttleTimers = new Map();
@@ -36,27 +42,194 @@ class ClientStateStore {
   }
 
   async fetchInitialState() {
-    const res = await fetch('/api/state', { credentials: 'same-origin' });
+    const res = await fetch('/api/state', { credentials: 'same-origin', cache: 'no-store' });
     if (!res.ok) throw new Error('Durum alınamadı');
     this.snapshot = await res.json();
     this.notify({ type: 'state:snapshot' });
   }
 
+  /**
+   * Mevcut DOM'u bozmadan yalnızca değişen cihazları yama olarak günceller (sıfır titreşim)
+   */
+  syncSnapshotDiff(nextSnapshot) {
+    if (!this.snapshot || !Array.isArray(this.snapshot.spaces) || !Array.isArray(nextSnapshot?.spaces)) {
+      this.snapshot = nextSnapshot;
+      this.notify({ type: 'state:snapshot' });
+      return;
+    }
+
+    const prevSig = this.snapshot.spaces
+      .map((s) => `${s.id}:${s.name}:${s.devices.map((d) => d.id).join(',')}`)
+      .join('|');
+    const nextSig = nextSnapshot.spaces
+      .map((s) => `${s.id}:${s.name}:${s.devices.map((d) => d.id).join(',')}`)
+      .join('|');
+
+    if (prevSig !== nextSig) {
+      this.snapshot = nextSnapshot;
+      this.notify({ type: 'state:snapshot' });
+      return;
+    }
+
+    this.snapshot.activeScene = nextSnapshot.activeScene;
+    this.snapshot.hubConnected = nextSnapshot.hubConnected;
+    this.snapshot.settings = nextSnapshot.settings;
+
+    for (const nextSpace of nextSnapshot.spaces) {
+      const prevSpace = this.snapshot.spaces.find((s) => s.id === nextSpace.id);
+      if (!prevSpace) continue;
+      prevSpace.sensors = nextSpace.sensors;
+      for (let i = 0; i < nextSpace.devices.length; i += 1) {
+        const nextDev = nextSpace.devices[i];
+        const prevDev = prevSpace.devices[i];
+        if (JSON.stringify(prevDev) !== JSON.stringify(nextDev)) {
+          prevSpace.devices[i] = nextDev;
+          this.notify({
+            type: 'device:updated',
+            spaceId: nextSpace.id,
+            deviceId: nextDev.id,
+            device: nextDev,
+          });
+        }
+      }
+    }
+  }
+
+  async refreshStateSilently() {
+    if (document.visibilityState === 'hidden') return;
+    try {
+      const res = await fetch('/api/state', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      const next = await res.json();
+      this.syncSnapshotDiff(next);
+    } catch {
+      // Ağ geçici erişilemez
+    }
+  }
+
+  clearWsTimers() {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+    if (this.pongTimeout) {
+      clearTimeout(this.pongTimeout);
+      this.pongTimeout = null;
+    }
+  }
+
+  startFallbackPolling() {
+    if (this.fallbackPollTimer) return;
+    this.fallbackPollTimer = setInterval(() => {
+      if (this.isIntentionalClose) return;
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.stopFallbackPolling();
+        return;
+      }
+      this.refreshStateSilently();
+    }, 2500);
+  }
+
+  stopFallbackPolling() {
+    if (this.fallbackPollTimer) {
+      clearInterval(this.fallbackPollTimer);
+      this.fallbackPollTimer = null;
+    }
+  }
+
+  sendWsPing(timeoutMs = 4500) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (this.pongTimeout) return;
+    try {
+      this.ws.send(JSON.stringify({ type: 'ping' }));
+      this.pongTimeout = setTimeout(() => {
+        this.pongTimeout = null;
+        // Yarı-açık (zombie) tablet/Wi-Fi soketini zorla kapatıp anında yeniden bağlan
+        if (this.ws) {
+          try {
+            this.ws.close();
+          } catch {
+            // Yoksay
+          }
+        }
+      }, timeoutMs);
+    } catch {
+      try {
+        this.ws?.close();
+      } catch {
+        // Yoksay
+      }
+    }
+  }
+
+  bindLifecycleListeners() {
+    if (this.lifecycleBound) return;
+    this.lifecycleBound = true;
+
+    const handleWakeOrFocus = () => {
+      if (this.isIntentionalClose || document.visibilityState === 'hidden') return;
+      if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+        this.reconnectDelay = 1000;
+        this.connectWebSocket();
+        this.refreshStateSilently();
+      } else if (this.ws.readyState === WebSocket.OPEN) {
+        // Tablet uykudan/arka plandan döndüğünde soket gerçekten canlı mı 2.5sn içinde doğrula
+        this.sendWsPing(2500);
+        this.refreshStateSilently();
+      }
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') handleWakeOrFocus();
+    });
+    window.addEventListener('focus', handleWakeOrFocus);
+    window.addEventListener('pageshow', handleWakeOrFocus);
+    window.addEventListener('online', handleWakeOrFocus);
+  }
+
+  scheduleReconnect() {
+    if (this.isIntentionalClose || this.reconnectTimer) return;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, 5000);
+      this.connectWebSocket();
+    }, this.reconnectDelay);
+  }
+
   connectWebSocket() {
+    this.isIntentionalClose = false;
+    this.bindLifecycleListeners();
+
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
 
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     this.notifyWsStatus('connecting');
-    this.ws = new WebSocket(`${proto}//${location.host}/ws/client`);
+    const ws = new WebSocket(`${proto}//${location.host}/ws/client`);
+    this.ws = ws;
 
-    this.ws.addEventListener('open', () => {
+    ws.addEventListener('open', () => {
+      if (this.ws !== ws) return;
       this.reconnectDelay = 1000;
+      this.stopFallbackPolling();
+      this.clearWsTimers();
       this.notifyWsStatus('connected');
+
+      // 10 saniyede bir uygulama düzeyi ping ile tablet Wi-Fi soketini uyanık ve canlı tut
+      this.pingTimer = setInterval(() => {
+        if (this.ws !== ws) return;
+        this.sendWsPing(4500);
+      }, 10_000);
     });
 
-    this.ws.addEventListener('message', (ev) => {
+    ws.addEventListener('message', (ev) => {
+      if (this.ws !== ws) return;
       let msg;
       try {
         msg = JSON.parse(ev.data);
@@ -64,9 +237,21 @@ class ClientStateStore {
         return;
       }
 
+      if (msg.type === 'pong') {
+        if (this.pongTimeout) {
+          clearTimeout(this.pongTimeout);
+          this.pongTimeout = null;
+        }
+        return;
+      }
+
       if (msg.type === 'state:snapshot') {
-        this.snapshot = msg;
-        this.notify({ type: 'state:snapshot' });
+        if (this.snapshot) {
+          this.syncSnapshotDiff(msg);
+        } else {
+          this.snapshot = msg;
+          this.notify({ type: 'state:snapshot' });
+        }
       } else if (msg.type === 'device:updated') {
         this.applyLocalDeviceUpdate(msg.spaceId, msg.deviceId, msg.device);
         this.notify({
@@ -74,6 +259,14 @@ class ClientStateStore {
           spaceId: msg.spaceId,
           deviceId: msg.deviceId,
           device: msg.device,
+        });
+      } else if (msg.type === 'space:toggled') {
+        this.applyLocalSpaceLayout(msg.spaceId, msg.devices);
+        this.notify({
+          type: 'space:toggled',
+          spaceId: msg.spaceId,
+          on: msg.on,
+          devices: msg.devices,
         });
       } else if (msg.type === 'space:layout') {
         this.applyLocalSpaceLayout(msg.spaceId, msg.devices);
@@ -95,18 +288,41 @@ class ClientStateStore {
       }
     });
 
-    this.ws.addEventListener('close', () => {
+    ws.addEventListener('error', () => {
+      if (this.ws !== ws) return;
+      try {
+        ws.close();
+      } catch {
+        // Yoksay
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      this.clearWsTimers();
       this.notifyWsStatus('disconnected');
-      setTimeout(() => {
-        this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, 5000);
-        this.connectWebSocket();
-      }, this.reconnectDelay);
+      if (!this.isIntentionalClose) {
+        this.startFallbackPolling();
+        this.scheduleReconnect();
+      }
     });
   }
 
   disconnectWebSocket() {
+    this.isIntentionalClose = true;
+    this.clearWsTimers();
+    this.stopFallbackPolling();
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.ws) {
-      this.ws.close();
+      try {
+        this.ws.close();
+      } catch {
+        // Yoksay
+      }
       this.ws = null;
     }
   }
@@ -295,6 +511,72 @@ class ClientStateStore {
       );
     } else {
       sendNow();
+    }
+  }
+
+  applyOptimisticSpaceToggle(spaceId, on) {
+    if (!this.snapshot) return;
+    const space = this.snapshot.spaces.find((s) => s.id === spaceId);
+    if (!space) return;
+
+    const targetOn = Boolean(on);
+    for (const device of space.devices) {
+      device.on = targetOn;
+      if (device.type === 'fan') {
+        if (!targetOn) {
+          if (device.pwm > 0) device.lastPwm = device.pwm;
+          device.speed = 0;
+          device.pwm = 0;
+        } else if (!device.pwm) {
+          const restored = device.lastPwm || 50;
+          device.pwm = restored;
+          device.speed = restored <= 35 ? 1 : restored <= 70 ? 2 : 3;
+        }
+      } else if (device.type === 'dimmer' || device.type === 'slider') {
+        if (!targetOn) {
+          if (device.value > 0) device.lastValue = device.value;
+          device.value = 0;
+        } else if (!device.value) {
+          device.value = device.lastValue || 80;
+        }
+      }
+    }
+
+    this.notify({
+      type: 'space:toggled',
+      spaceId,
+      on: targetOn,
+      devices: space.devices,
+    });
+  }
+
+  sendSpaceToggleAll(spaceId, on) {
+    const targetOn = Boolean(on);
+    this.applyOptimisticSpaceToggle(spaceId, targetOn);
+
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'space:toggle_all', spaceId, on: targetOn }));
+    } else {
+      fetch('/api/spaces/toggle-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ spaceId, on: targetOn }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.devices) {
+            this.applyLocalSpaceLayout(data.spaceId, data.devices);
+            this.notify({
+              type: 'space:toggled',
+              spaceId: data.spaceId,
+              on: data.on,
+              devices: data.devices,
+            });
+          }
+        })
+        .catch(() => {});
+      this.connectWebSocket();
     }
   }
 

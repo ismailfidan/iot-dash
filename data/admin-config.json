@@ -1,0 +1,543 @@
+{
+  "settings": {
+    "safetyDelaySec": 1
+  },
+  "spaces": [
+    {
+      "id": "hub-main",
+      "name": "Master Cihazlar",
+      "subtitle": "Ana Merkez ESP32 • Tüm Buton Stilleri",
+      "icon": "hub",
+      "theme": {
+        "accent": "#38bdf8",
+        "glow": "rgba(56, 189, 248, 0.22)"
+      },
+      "node": {
+        "nodeId": "ESP32-MAIN-00",
+        "role": "gateway",
+        "model": "ESP32 WROOM 32D",
+        "protocol": "Wi-Fi + ESP-NOW Master",
+        "macAddress": "AA:BB:CC:00:00:01",
+        "online": true,
+        "rssi": -42,
+        "firmware": "v0.1-design"
+      },
+      "sensors": {
+        "temperature": 23.4,
+        "humidity": 46,
+        "airQuality": "İyi"
+      },
+      "devices": [
+        {
+          "id": "master-switch-s",
+          "name": "Tavan Işık",
+          "type": "switch",
+          "size": "l",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": false,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-outlet-s",
+          "name": "UPS Prizi",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "plug",
+          "on": false,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-dimmer-m-metric",
+          "name": "LED Dimmer",
+          "type": "dimmer",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "power",
+          "icon": "sparkle",
+          "on": false,
+          "value": 0,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "lastValue": 69,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-fan-m-metric",
+          "name": "Kabin Fanı",
+          "type": "fan",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "metric",
+          "icon": "fan",
+          "on": false,
+          "speed": 0,
+          "pwm": 0,
+          "autoMode": false,
+          "lastPwm": 64,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-slider-m-power",
+          "name": "Stor Perde",
+          "type": "slider",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "metric",
+          "icon": "blinds",
+          "on": true,
+          "value": 70,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "lastValue": 70,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-dimmer-m-power",
+          "name": "Ambiyans LED",
+          "type": "dimmer",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "power",
+          "icon": "sparkle",
+          "on": true,
+          "value": 51,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "lastValue": 51,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-fan-m-power",
+          "name": "Tavan Fanı",
+          "type": "fan",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "power",
+          "icon": "fan",
+          "on": true,
+          "speed": 2,
+          "pwm": 50,
+          "autoMode": false,
+          "lastPwm": 50,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-switch-m",
+          "name": "Sunucu WOL",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "wol",
+          "on": true,
+          "macAddress": "00:11:22:33:44:55",
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-switch-l",
+          "name": "Ana Şalter",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "power",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-dimmer-l",
+          "name": "Spot Dimmer",
+          "type": "dimmer",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "metric",
+          "icon": "lamp",
+          "on": false,
+          "value": 0,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "lastValue": 65,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-fan-l",
+          "name": "Egzoz Fanı",
+          "type": "fan",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "metric",
+          "icon": "fan",
+          "on": true,
+          "speed": 2,
+          "pwm": 60,
+          "autoMode": false,
+          "lastPwm": 60,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-climate-l",
+          "name": "Klima Ünitesi",
+          "type": "climate",
+          "size": "m",
+          "rightControl": "metric",
+          "icon": "acUnit",
+          "on": false,
+          "targetTemp": 22,
+          "min": 16,
+          "max": 30,
+          "mode": "cool",
+          "safetyDelaySec": null
+        }
+      ]
+    },
+    {
+      "id": "mini-1",
+      "name": "Ofis",
+      "subtitle": "Mini Merkez 1 • ESP-NOW",
+      "icon": "monitor",
+      "theme": {
+        "accent": "#a78bfa",
+        "glow": "rgba(167, 139, 250, 0.22)"
+      },
+      "node": {
+        "nodeId": "ESP32-MINI-01",
+        "role": "mini",
+        "model": "ESP32 C3 MINI",
+        "protocol": "ESP-NOW Peer",
+        "macAddress": "AA:BB:CC:00:01:01",
+        "online": true,
+        "rssi": -52,
+        "firmware": "v0.1-design"
+      },
+      "sensors": {
+        "temperature": 22.8,
+        "humidity": 44,
+        "airQuality": "İyi"
+      },
+      "devices": [
+        {
+          "id": "ofis-tavan-led-1",
+          "name": "Tavan Led 1. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "ofis-tavan-led-2",
+          "name": "Tavan Led 2. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "ofis-tavan-led-3",
+          "name": "Tavan Led 3. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": false,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "ofis-duvar-spot-tablo",
+          "name": "Duvar Spot + Tablo",
+          "type": "switch",
+          "size": "s",
+          "rightControl": "power",
+          "icon": "lamp",
+          "on": true,
+          "safetyDelaySec": null
+        }
+      ]
+    },
+    {
+      "id": "mini-2",
+      "name": "Lazer",
+      "subtitle": "Mini Merkez 2 • ESP-NOW",
+      "icon": "cog",
+      "theme": {
+        "accent": "#fb923c",
+        "glow": "rgba(251, 146, 60, 0.22)"
+      },
+      "node": {
+        "nodeId": "ESP32-MINI-02",
+        "role": "mini",
+        "model": "ESP32 C3 MINI",
+        "protocol": "ESP-NOW Peer",
+        "macAddress": "AA:BB:CC:00:02:01",
+        "online": true,
+        "rssi": -56,
+        "firmware": "v0.1-design"
+      },
+      "sensors": {
+        "temperature": 24.6,
+        "humidity": 45,
+        "airQuality": "Normal"
+      },
+      "devices": [
+        {
+          "id": "lazer-tavan-led-1",
+          "name": "Tavan Led 1. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "lazer-tavan-led-2",
+          "name": "Tavan Led 2. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "lazer-pencere-fani",
+          "name": "Pencere Fanı",
+          "type": "fan",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "metric",
+          "icon": "fan",
+          "on": true,
+          "speed": 3,
+          "pwm": 85,
+          "autoMode": false,
+          "safetyDelaySec": null
+        }
+      ]
+    },
+    {
+      "id": "mini-3",
+      "name": "Montaj",
+      "subtitle": "Mini Merkez 3 • ESP-NOW",
+      "icon": "wrench",
+      "theme": {
+        "accent": "#4ade80",
+        "glow": "rgba(74, 222, 128, 0.22)"
+      },
+      "node": {
+        "nodeId": "ESP32-MINI-03",
+        "role": "mini",
+        "model": "ESP32 C3 MINI",
+        "protocol": "ESP-NOW Peer",
+        "macAddress": "AA:BB:CC:00:03:01",
+        "online": true,
+        "rssi": -60,
+        "firmware": "v0.1-design"
+      },
+      "sensors": {
+        "temperature": 23.1,
+        "humidity": 47,
+        "airQuality": "İyi"
+      },
+      "devices": [
+        {
+          "id": "montaj-tavan-led-1",
+          "name": "Tavan Led 1. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "montaj-tavan-led-2",
+          "name": "Tavan Led 2. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "montaj-tavan-spot-1",
+          "name": "Tavan Spot 1. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "lamp",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "montaj-tavan-spot-2",
+          "name": "Tavan Spot 2. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "lamp",
+          "on": false,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "montaj-tezgah-led-1",
+          "name": "Tezgah Led 1. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "sparkle",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "montaj-tezgah-led-2",
+          "name": "Tezgah Led 2. Bölge",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "sparkle",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "montaj-pencere-fani",
+          "name": "Pencere Fanı",
+          "type": "fan",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "metric",
+          "icon": "fan",
+          "on": false,
+          "speed": 0,
+          "pwm": 0,
+          "autoMode": false,
+          "safetyDelaySec": null
+        }
+      ]
+    },
+    {
+      "id": "mini-4",
+      "name": "Koridor",
+      "subtitle": "Mini Merkez 4 • ESP-NOW",
+      "icon": "door",
+      "theme": {
+        "accent": "#2dd4bf",
+        "glow": "rgba(45, 212, 191, 0.22)"
+      },
+      "node": {
+        "nodeId": "ESP32-MINI-04",
+        "role": "mini",
+        "model": "ESP32 C3 MINI",
+        "protocol": "ESP-NOW Peer",
+        "macAddress": "AA:BB:CC:00:04:01",
+        "online": true,
+        "rssi": -58,
+        "firmware": "v0.1-design"
+      },
+      "sensors": {
+        "temperature": 21.6,
+        "humidity": 45,
+        "airQuality": "Normal"
+      },
+      "devices": [
+        {
+          "id": "koridor-light-main",
+          "name": "Koridor Işığı",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "bulb",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "koridor-light-amb",
+          "name": "Gece LED",
+          "type": "dimmer",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "metric",
+          "icon": "sparkle",
+          "on": true,
+          "value": 35,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "safetyDelaySec": null,
+          "lastValue": 35
+        }
+      ]
+    },
+    {
+      "id": "mini-5",
+      "name": "Gözcü",
+      "subtitle": "İzleme & Güvenlik • ESP-NOW",
+      "icon": "eye",
+      "theme": {
+        "accent": "#f472b6",
+        "glow": "rgba(244, 114, 182, 0.22)"
+      },
+      "node": {
+        "nodeId": "ESP32-MINI-05",
+        "role": "mini",
+        "model": "ESP32 C3 MINI",
+        "protocol": "ESP-NOW Peer",
+        "macAddress": "AA:BB:CC:00:05:01",
+        "online": true,
+        "rssi": -65,
+        "firmware": "v0.1-design"
+      },
+      "sensors": {
+        "temperature": 20.4,
+        "humidity": 50,
+        "airQuality": "Taze Hava"
+      },
+      "devices": [
+        {
+          "id": "gozcu-floodlight",
+          "name": "Çevre Projektör",
+          "type": "dimmer",
+          "size": "m",
+          "sliderStyle": "surface",
+          "rightControl": "metric",
+          "icon": "sparkle",
+          "on": false,
+          "value": 60,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "safetyDelaySec": null
+        },
+        {
+          "id": "gozcu-camera-power",
+          "name": "Kamera Hattı",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "shield",
+          "on": true,
+          "safetyDelaySec": null
+        },
+        {
+          "id": "gozcu-siren-relay",
+          "name": "İkaz Rölesi",
+          "type": "switch",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "power",
+          "on": false,
+          "safetyDelaySec": null
+        }
+      ]
+    }
+  ],
+  "updatedAt": 1796471713606
+}

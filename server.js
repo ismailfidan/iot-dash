@@ -8,9 +8,12 @@ import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 
 import {
+  ADMIN_COOKIE_NAME,
   COOKIE_NAME,
   createSessionToken,
+  requireAdminAuth,
   requireAuth,
+  verifyAdminPanelCredentials,
   verifyCredentials,
   verifySessionToken,
 } from './src/security/auth.js';
@@ -83,7 +86,7 @@ app.post('/api/auth/login', authLimiter, (req, res) => {
     return res.status(401).json({ error: 'Kullanıcı adı veya şifre hatalı.' });
   }
 
-  const token = createSessionToken(username);
+  const token = createSessionToken(username, 'dashboard');
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
@@ -102,11 +105,126 @@ app.post('/api/auth/logout', (req, res) => {
 
 app.get('/api/auth/me', (req, res) => {
   const token = req.cookies?.[COOKIE_NAME];
-  const session = verifySessionToken(token);
+  const session = verifySessionToken(token, 'dashboard');
   if (!session) {
     return res.status(401).json({ authenticated: false });
   }
   return res.json({ authenticated: true, user: session.sub });
+});
+
+// --- Bağımsız /admin Yönetim Paneli Kimlik Doğrulama Rotaları ---
+app.post('/api/admin/login', authLimiter, (req, res) => {
+  const { username, password } = req.body || {};
+
+  if (!verifyAdminPanelCredentials(username, password)) {
+    return res.status(401).json({ error: 'Yönetici kullanıcı adı veya şifre hatalı.' });
+  }
+
+  const token = createSessionToken(username, 'admin');
+  res.cookie(ADMIN_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: IS_PROD && USE_HTTPS,
+    maxAge: 1000 * 60 * 60 * 12,
+    path: '/',
+  });
+
+  return res.json({ ok: true, user: username });
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  res.clearCookie(ADMIN_COOKIE_NAME, { path: '/' });
+  return res.json({ ok: true });
+});
+
+app.get('/api/admin/me', (req, res) => {
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
+  const session = verifySessionToken(token, 'admin');
+  if (!session) {
+    return res.status(401).json({ authenticated: false });
+  }
+  return res.json({ authenticated: true, user: session.sub });
+});
+
+// --- Korumalı /admin Yönetim API'leri ---
+app.get('/api/admin/config', requireAdminAuth, (req, res) => {
+  return res.json(stateManager.getSnapshot());
+});
+
+app.put('/api/admin/settings', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateSettings(req.body || {}, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(400).json({ error: 'Geçersiz ayar parametreleri.' });
+  }
+  return res.json(result);
+});
+
+app.post('/api/admin/spaces', requireAdminAuth, (req, res) => {
+  const result = stateManager.createSpace(req.body || {}, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(400).json({ error: 'Oda adı zorunludur.' });
+  }
+  return res.status(201).json(result);
+});
+
+app.put('/api/admin/spaces/:spaceId', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateSpace(
+    req.params.spaceId,
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Oda bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.delete('/api/admin/spaces/:spaceId', requireAdminAuth, (req, res) => {
+  const result = stateManager.deleteSpace(req.params.spaceId, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(404).json({ error: 'Oda bulunamadı.' });
+  }
+  if (result.error) {
+    return res.status(400).json({ error: result.error });
+  }
+  return res.json(result);
+});
+
+app.post('/api/admin/spaces/:spaceId/devices', requireAdminAuth, (req, res) => {
+  const result = stateManager.createDevice(
+    req.params.spaceId,
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(400).json({ error: 'Oda bulunamadı veya cihaz adı geçersiz.' });
+  }
+  return res.status(201).json(result);
+});
+
+app.put('/api/admin/spaces/:spaceId/devices/:deviceId', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateDeviceConfig(
+    req.params.spaceId,
+    req.params.deviceId,
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Oda veya cihaz bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.delete('/api/admin/spaces/:spaceId/devices/:deviceId', requireAdminAuth, (req, res) => {
+  const result = stateManager.deleteDevice(
+    req.params.spaceId,
+    req.params.deviceId,
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Oda veya cihaz bulunamadı.' });
+  }
+  return res.json(result);
 });
 
 // --- Korumalı State API (WebSocket fallback & ilk yükleme) ---
@@ -150,6 +268,18 @@ app.post('/api/spaces/reorder', requireAuth, (req, res) => {
   return res.json(result);
 });
 
+app.post('/api/spaces/toggle-all', requireAuth, (req, res) => {
+  const { spaceId, on } = req.body || {};
+  if (typeof spaceId !== 'string' || typeof on !== 'boolean') {
+    return res.status(400).json({ error: 'Geçersiz parametreler.' });
+  }
+  const result = stateManager.toggleSpaceDevices(spaceId, on, `http:${req.user?.sub || 'admin'}`);
+  if (!result) {
+    return res.status(404).json({ error: 'Alan bulunamadı.' });
+  }
+  return res.json(result);
+});
+
 app.post('/api/scenes/apply', requireAuth, (req, res) => {
   const { sceneId } = req.body || {};
   if (typeof sceneId !== 'string') {
@@ -160,6 +290,11 @@ app.post('/api/scenes/apply', requireAuth, (req, res) => {
     return res.status(404).json({ error: 'Senaryo bulunamadı.' });
   }
   return res.json(result);
+});
+
+// Bağımsız /admin yönetim arayüzü
+app.get(['/admin', '/admin/'], (req, res) => {
+  return res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
 // Statik ön yüz dosyaları

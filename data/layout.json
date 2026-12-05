@@ -2,7 +2,7 @@
   "hub-main": [
     {
       "id": "master-switch-s",
-      "size": "m",
+      "size": "l",
       "rightControl": "power"
     },
     {
@@ -13,7 +13,7 @@
     {
       "id": "master-dimmer-m-metric",
       "size": "m",
-      "rightControl": "metric"
+      "rightControl": "power"
     },
     {
       "id": "master-fan-m-metric",
@@ -79,7 +79,7 @@
     },
     {
       "id": "ofis-duvar-spot-tablo",
-      "size": "m",
+      "size": "s",
       "rightControl": "power"
     }
   ],

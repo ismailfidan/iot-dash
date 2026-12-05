@@ -1,0 +1,233 @@
+/**
+ * Cihaza Özgü Izgara (Grid) & Kart Düzeni Tercihleri (localStorage)
+ * - Dikey (portrait) ve Yatay (landscape) ekran yönü için ayrı sütun sayısı (Otomatik | 1..6)
+ * - Oda bazlı kart sıralaması, S/M/L boyutları ve sağ kontrol stili
+ * - Sunucu varsayılanı (/admin + data/layout.json) ile güvenli birleştirme
+ */
+
+const STORAGE_KEY = 'tfr_device_grid_prefs_v1';
+const ALLOWED_SIZES = new Set(['s', 'm', 'l']);
+const ALLOWED_RIGHT_CONTROLS = new Set(['power', 'metric']);
+
+function createEmptyPrefs() {
+  return {
+    cols: {
+      portrait: null,
+      landscape: null,
+    },
+    layouts: {},
+  };
+}
+
+function sanitizeCols(value) {
+  if (value === null || value === undefined || value === '' || value === 'auto') {
+    return null;
+  }
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 6) return null;
+  return n;
+}
+
+function sanitizeLayoutItems(items) {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set();
+  const clean = [];
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    clean.push({
+      id: item.id,
+      size: ALLOWED_SIZES.has(item.size) ? item.size : 'm',
+      rightControl: ALLOWED_RIGHT_CONTROLS.has(item.rightControl) ? item.rightControl : 'metric',
+    });
+  }
+  return clean;
+}
+
+export function getCurrentOrientation() {
+  return window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+}
+
+export function getDevicePrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createEmptyPrefs();
+    const parsed = JSON.parse(raw);
+    const prefs = createEmptyPrefs();
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.cols && typeof parsed.cols === 'object') {
+        prefs.cols.portrait = sanitizeCols(parsed.cols.portrait);
+        prefs.cols.landscape = sanitizeCols(parsed.cols.landscape);
+      }
+      if (parsed.layouts && typeof parsed.layouts === 'object') {
+        for (const [spaceId, items] of Object.entries(parsed.layouts)) {
+          const clean = sanitizeLayoutItems(items);
+          if (clean.length > 0) {
+            prefs.layouts[spaceId] = clean;
+          }
+        }
+      }
+    }
+    return prefs;
+  } catch {
+    return createEmptyPrefs();
+  }
+}
+
+function persistPrefs(prefs) {
+  try {
+    const hasCols = prefs.cols.portrait !== null || prefs.cols.landscape !== null;
+    const hasLayouts = Object.keys(prefs.layouts).length > 0;
+    if (!hasCols && !hasLayouts) {
+      localStorage.removeItem(STORAGE_KEY);
+    } else {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    }
+  } catch {
+    // Gizli mod veya depolama kotası aşımı durumunda sessizce devam et
+  }
+}
+
+export function hasCustomCols() {
+  const prefs = getDevicePrefs();
+  return prefs.cols.portrait !== null || prefs.cols.landscape !== null;
+}
+
+export function hasCustomLayouts() {
+  const prefs = getDevicePrefs();
+  return Object.keys(prefs.layouts).length > 0;
+}
+
+export function getCustomLayoutSpaceCount() {
+  const prefs = getDevicePrefs();
+  return Object.keys(prefs.layouts).length;
+}
+
+/**
+ * Aktif ekran yönüne göre CSS grid değişkenlerini uygular.
+ * Dar sütunlarda S (yarım genişlik) kartların ezilmemesi için collapseSmall bayrağını hesaplar.
+ */
+export function applyDeviceGridVars() {
+  const prefs = getDevicePrefs();
+  const orientation = getCurrentOrientation();
+  const activeCols = prefs.cols[orientation];
+  const root = document.documentElement;
+
+  if (activeCols !== null) {
+    const tracks = activeCols * 2;
+    root.dataset.customGrid = 'true';
+    root.style.setProperty('--user-cols', String(activeCols));
+    root.style.setProperty('--user-grid-tracks', String(tracks));
+
+    const gridEl = document.querySelector('.devices-grid');
+    const sidebarEl = document.querySelector('.sidebar');
+    const sidebarW = sidebarEl ? sidebarEl.getBoundingClientRect().width : window.innerWidth <= 900 ? 56 : 220;
+    const availW = gridEl?.clientWidth || Math.max(240, window.innerWidth - sidebarW - 28);
+    const singleTrackW = availW / tracks;
+
+    if (singleTrackW < 115) {
+      root.dataset.collapseSmall = 'true';
+    } else {
+      delete root.dataset.collapseSmall;
+    }
+  } else {
+    delete root.dataset.customGrid;
+    delete root.dataset.collapseSmall;
+    root.style.removeProperty('--user-cols');
+    root.style.removeProperty('--user-grid-tracks');
+  }
+
+  return {
+    orientation,
+    activeCols,
+    portraitCols: prefs.cols.portrait,
+    landscapeCols: prefs.cols.landscape,
+  };
+}
+
+export function setDeviceCols(orientation, cols) {
+  if (orientation !== 'portrait' && orientation !== 'landscape') return applyDeviceGridVars();
+  const prefs = getDevicePrefs();
+  prefs.cols[orientation] = sanitizeCols(cols);
+  persistPrefs(prefs);
+  return applyDeviceGridVars();
+}
+
+export function resetDeviceCols() {
+  const prefs = getDevicePrefs();
+  prefs.cols.portrait = null;
+  prefs.cols.landscape = null;
+  persistPrefs(prefs);
+  return applyDeviceGridVars();
+}
+
+export function saveDeviceSpaceLayout(spaceId, items) {
+  if (typeof spaceId !== 'string' || !spaceId) return;
+  const clean = sanitizeLayoutItems(items);
+  const prefs = getDevicePrefs();
+  if (clean.length > 0) {
+    prefs.layouts[spaceId] = clean;
+  } else {
+    delete prefs.layouts[spaceId];
+  }
+  persistPrefs(prefs);
+}
+
+export function clearDeviceLayoutsOnly() {
+  const prefs = getDevicePrefs();
+  prefs.layouts = {};
+  persistPrefs(prefs);
+}
+
+export function resetAllDevicePrefs() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Sessizce geç
+  }
+  return applyDeviceGridVars();
+}
+
+/**
+ * Sunucu snapshot'ındaki oda cihazlarını bu cihaza kayıtlı yerel düzenle (varsa) güvenli şekilde birleştirir.
+ * Sunucu snapshot nesnesini asla mutasyona uğratmaz; /admin'den yeni eklenen cihazları sona ekler, silinenleri düşer.
+ */
+export function resolveSpaceDevices(spaceId, serverDevices) {
+  if (!Array.isArray(serverDevices)) return [];
+  const prefs = getDevicePrefs();
+  const savedItems = prefs.layouts[spaceId];
+  if (!Array.isArray(savedItems) || savedItems.length === 0) {
+    return serverDevices;
+  }
+
+  const map = new Map(serverDevices.map((d) => [d.id, d]));
+  const merged = [];
+
+  for (const item of savedItems) {
+    const dev = map.get(item.id);
+    if (!dev) continue;
+    const nextSize = ALLOWED_SIZES.has(item.size) ? item.size : dev.size || 'm';
+    const nextRight =
+      dev.type === 'switch'
+        ? 'power'
+        : ALLOWED_RIGHT_CONTROLS.has(item.rightControl)
+          ? item.rightControl
+          : dev.rightControl || 'metric';
+    const clone = {
+      ...dev,
+      size: nextSize,
+      rightControl: nextRight,
+    };
+    if (dev.type === 'dimmer' || dev.type === 'slider' || dev.type === 'fan') {
+      clone.sliderStyle = nextSize === 'l' ? 'bar' : 'surface';
+    }
+    merged.push(clone);
+    map.delete(item.id);
+  }
+
+  for (const leftover of map.values()) {
+    merged.push(leftover);
+  }
+
+  return merged;
+}

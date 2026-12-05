@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tekfikir-iot-v29';
+const CACHE_NAME = 'tekfikir-iot-v53';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -8,8 +8,10 @@ const STATIC_ASSETS = [
   '/css/components.css',
   '/js/app.js',
   '/js/components.js',
+  '/js/devicePrefs.js',
   '/js/icons.js',
   '/js/state.js',
+  '/img/bg-wallpaper.svg',
   '/img/favicon.svg',
   '/img/logo-mini.svg',
   '/img/icon-192.png',
@@ -44,8 +46,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // API ve WebSocket isteklerini her zaman doğrudan ağdan geçir
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws/')) {
+  // API, WebSocket ve /admin isteklerini her zaman doğrudan ağdan geçir
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/ws/') ||
+    url.pathname.startsWith('/admin')
+  ) {
     return;
   }
 

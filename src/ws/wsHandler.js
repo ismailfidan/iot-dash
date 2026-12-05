@@ -27,6 +27,7 @@ export function setupWebSockets(server) {
 
     if (urlPath === '/ws/client') {
       if (!isOriginAllowed(req)) {
+        console.warn(`[WS-CLIENT] Origin reddedildi: origin=${req.headers.origin} host=${req.headers.host}`);
         socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
         socket.destroy();
         return;
@@ -35,13 +36,16 @@ export function setupWebSockets(server) {
       const cookies = parseCookies(req.headers.cookie);
       const session = verifySessionToken(cookies[COOKIE_NAME]);
       if (!session) {
+        console.warn(`[WS-CLIENT] Yetkisiz upgrade (oturum yok/geçersiz): ip=${req.socket?.remoteAddress}`);
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();
         return;
       }
 
+      socket.setNoDelay?.(true);
       clientWss.handleUpgrade(req, socket, head, (ws) => {
         ws.user = session.sub;
+        ws.remoteIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
         clientWss.emit('connection', ws, req);
       });
       return;
@@ -71,6 +75,8 @@ export function setupWebSockets(server) {
       ws.isAlive = true;
     });
 
+    console.log(`[WS-CLIENT] Bağlandı: ${ws.user} (${ws.remoteIp}) | Aktif istemci: ${clientWss.clients.size}`);
+
     // İlk bağlantıda güncel snapshot gönder
     ws.send(
       JSON.stringify({
@@ -80,6 +86,7 @@ export function setupWebSockets(server) {
     );
 
     ws.on('message', (raw) => {
+      ws.isAlive = true;
       let msg;
       try {
         msg = JSON.parse(raw.toString('utf8'));
@@ -88,6 +95,13 @@ export function setupWebSockets(server) {
       }
 
       if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'ping') {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+        }
+        return;
+      }
 
       if (msg.type === 'device:update') {
         const { spaceId, deviceId, patch } = msg;
@@ -102,11 +116,19 @@ export function setupWebSockets(server) {
         if (typeof msg.spaceId === 'string' && Array.isArray(msg.deviceIds)) {
           stateManager.saveSpaceLayout(msg.spaceId, msg.deviceIds, `ui:${ws.user}`);
         }
+      } else if (msg.type === 'space:toggle_all') {
+        if (typeof msg.spaceId === 'string' && typeof msg.on === 'boolean') {
+          stateManager.toggleSpaceDevices(msg.spaceId, msg.on, `ui:${ws.user}`);
+        }
       } else if (msg.type === 'scene:apply') {
         if (typeof msg.sceneId === 'string') {
           stateManager.applyScene(msg.sceneId, `ui:${ws.user}`);
         }
       }
+    });
+
+    ws.on('close', () => {
+      console.log(`[WS-CLIENT] Ayrıldı: ${ws.user} (${ws.remoteIp}) | Aktif istemci: ${clientWss.clients.size}`);
     });
   });
 
@@ -161,7 +183,7 @@ export function setupWebSockets(server) {
     }
   });
 
-  // Ölü bağlantıları temizlemek için 30 saniyede bir heartbeat
+  // Ölü bağlantıları temizlemek için 15 saniyede bir heartbeat (mobil/tablet Wi-Fi kopmalarını hızlı yakalar)
   const heartbeat = setInterval(() => {
     for (const wss of [clientWss, hubWss]) {
       for (const ws of wss.clients) {
@@ -173,7 +195,7 @@ export function setupWebSockets(server) {
         ws.ping();
       }
     }
-  }, 30_000);
+  }, 15_000);
 
   server.on('close', () => clearInterval(heartbeat));
 }

@@ -147,26 +147,46 @@
   gap: 8px;
 }
 
-.sensor-pill {
+.sensor-pill,
+.node-pill,
+.space-bulk-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  height: 30px;
   min-height: 30px;
-  padding: 6px 11px;
+  padding: 0 11px;
   border-radius: calc(var(--radius-card) - 2px);
-  background: var(--bg-card);
-  border: 1px solid var(--glass-border);
-  font-size: 0.78rem;
-  font-weight: 500;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .sensor-pill svg,
-.node-pill svg {
+.node-pill svg,
+.space-bulk-btn svg {
   width: 15px;
   height: 15px;
+  display: block;
   flex-shrink: 0;
+}
+
+.sensor-pill strong,
+.node-pill > span,
+.space-bulk-btn > span {
+  display: inline-block;
+  line-height: 1;
+}
+
+.sensor-pill {
+  background: var(--bg-card);
+  border: 1px solid var(--glass-border);
+  color: var(--text-secondary);
 }
 
 .sensor-pill strong {
@@ -175,28 +195,174 @@
 }
 
 .node-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 6px 11px;
-  border-radius: calc(var(--radius-card) - 2px);
   background: rgba(34, 197, 94, 0.1);
   border: 1px solid rgba(34, 197, 94, 0.25);
   color: var(--accent-success);
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: var(--font-sans);
+}
+
+.space-header-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.space-bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.space-bulk-btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    transform 0.08s ease,
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.space-bulk-btn:active {
+  transform: scale(0.96);
+}
+
+.space-bulk-btn.is-on {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28) 0%, rgba(6, 95, 70, 0.22) 100%);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+}
+
+.space-bulk-btn.is-on:hover {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.4) 0%, rgba(6, 95, 70, 0.3) 100%);
+  border-color: rgba(52, 211, 153, 0.78);
+  color: #ecfdf5;
+}
+
+.space-bulk-btn.is-off {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.26) 0%, rgba(127, 29, 29, 0.22) 100%);
+  border-color: rgba(248, 113, 113, 0.48);
+  color: #fca5a5;
+}
+
+.space-bulk-btn.is-off:hover {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.38) 0%, rgba(127, 29, 29, 0.3) 100%);
+  border-color: rgba(248, 113, 113, 0.78);
+  color: #fef2f2;
+}
+
+.space-bulk-btn.is-running-cancel {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.88) 0%, rgba(185, 28, 28, 0.92) 100%);
+  border-color: rgba(254, 202, 202, 0.78);
+  color: #ffffff;
   font-variant-numeric: tabular-nums;
 }
 
+.space-bulk-btn.is-running-cancel:hover {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  border-color: #ffffff;
+}
+
+.space-bulk-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .space-telemetry,
+  .page-heading .space-telemetry {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .space-telemetry::-webkit-scrollbar {
+    display: none;
+  }
+
+  .space-header-divider {
+    display: none;
+  }
+
+  .sensor-pill,
+  .node-pill,
+  .space-bulk-btn {
+    height: 28px;
+    min-height: 28px;
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 0.66rem;
+    flex-shrink: 0;
+  }
+
+  .sensor-pill svg,
+  .node-pill svg,
+  .space-bulk-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .space-bulk-actions {
+    gap: 4px;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .bulk-label-ext {
+    display: none;
+  }
+}
+
 /* --- 3 Boyutlu Bento Kiosk Izgarası (S: 1x1, M: 2x1, L: 2x2) --- */
+/* Ekran genişliğine göre sabit çift sütun (2n) kullanarak sidebar açık/kapalı iken satırdaki cihaz sayısını korur ve kartları kenardan kenara tam oturtur */
 .devices-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  grid-auto-rows: 96px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 86px;
   grid-auto-flow: dense;
   gap: 14px;
+}
+
+@media (min-width: 820px) {
+  .devices-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .devices-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1360px) {
+  .devices-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1680px) {
+  .devices-grid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 2048px) {
+  .devices-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 2440px) {
+  .devices-grid {
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+  }
 }
 
 .device-card[data-size="s"] {
@@ -217,16 +383,17 @@
 @media (max-width: 640px) and (min-width: 361px) {
   .devices-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 92px;
+    grid-auto-rows: 82px;
     gap: 10px;
   }
 
   .device-card {
-    padding: 9px 10px;
+    padding: 8px 10px;
   }
 
   .device-icon,
-  .card-power-btn {
+  .card-power-btn,
+  .card-pending-ring-btn {
     width: 42px;
     height: 42px;
   }
@@ -264,13 +431,22 @@
   min-width: 0;
   height: 100%;
   overflow: hidden;
-  contain: layout style paint;
+  container-type: inline-size;
+  container-name: device-card;
   padding: 10px 12px;
   border-radius: var(--radius-md);
-  background: linear-gradient(165deg, #16264c 0%, #0d1836 60%, #091229 100%);
-  border: 1px solid #283756;
+  background:
+    linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.015) 38%,
+      rgba(255, 255, 255, 0) 60%
+    ),
+    linear-gradient(165deg, #1a2d5a 0%, #0f1c3e 58%, #0a142e 100%);
+  border: 1px solid #2e4066;
+  border-top-color: rgba(255, 255, 255, 0.22);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
     inset 0 -2px 0 rgba(0, 0, 0, 0.45),
     0 6px 14px -4px rgba(2, 6, 23, 0.55);
   cursor: pointer;
@@ -301,7 +477,7 @@
 
 /* --- S (1x1) Kompakt Kare Karo İç Düzeni --- */
 .device-card[data-size="s"] {
-  padding: 8px 10px;
+  padding: 6px 9px;
 }
 
 .device-card[data-size="s"] .device-top {
@@ -309,7 +485,7 @@
   align-items: stretch;
   justify-content: space-between;
   height: 100%;
-  gap: 6px;
+  gap: 4px;
 }
 
 .device-card[data-size="s"] .device-identity {
@@ -317,12 +493,12 @@
   align-items: flex-start;
   justify-content: space-between;
   height: 100%;
-  gap: 6px;
+  gap: 4px;
 }
 
 .device-card[data-size="s"] .device-icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
 }
 
 .device-card[data-size="s"] .device-icon svg {
@@ -331,17 +507,20 @@
 }
 
 .device-card[data-size="s"] .device-info {
+  height: auto;
   min-height: 0;
+  max-height: 34px;
   gap: 2px;
   width: 100%;
 }
 
 .device-card[data-size="s"] .device-name {
-  font-size: 0.84rem;
+  font-size: 0.82rem;
 }
 
 .device-card[data-size="s"] .device-state-text {
   font-size: 0.64rem;
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -355,7 +534,8 @@
   font-weight: 300;
 }
 
-.device-card[data-size="s"] .card-power-btn {
+.device-card[data-size="s"] .card-power-btn,
+.device-card[data-size="s"] .card-pending-ring-btn {
   position: absolute;
   top: 0;
   right: 0;
@@ -363,7 +543,8 @@
   height: 30px;
 }
 
-.device-card[data-size="s"] .card-power-btn svg {
+.device-card[data-size="s"] .card-power-btn svg,
+.device-card[data-size="s"] .card-pending-ring-btn > svg:first-child {
   width: 14px;
   height: 14px;
 }
@@ -562,33 +743,41 @@ body.is-edit-mode .device-card .card-edit-toolbar * {
 }
 
 .device-card:hover {
-  border-color: #3b4f78;
+  border-color: #465d8f;
+  border-top-color: rgba(255, 255, 255, 0.32);
 }
 
 .device-card.is-on {
   background:
+    linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      rgba(255, 255, 255, 0.02) 38%,
+      rgba(255, 255, 255, 0) 62%
+    ),
     radial-gradient(
       120% 120% at 0% 0%,
-      color-mix(in srgb, var(--card-accent) 26%, #172a54) 0%,
-      #0e1b3d 68%
+      color-mix(in srgb, var(--card-accent) 30%, #1a305e) 0%,
+      #0f1e44 68%
     );
-  border-color: color-mix(in srgb, var(--card-accent) 62%, #152342);
+  border-color: color-mix(in srgb, var(--card-accent) 68%, #1e325c);
+  border-top-color: color-mix(in srgb, var(--card-accent) 52%, rgba(255, 255, 255, 0.55));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
     inset 0 -2px 0 rgba(0, 0, 0, 0.42),
     0 6px 14px -4px rgba(2, 6, 23, 0.6);
 }
 
 .device-card.is-on[data-type="dimmer"] {
-  border-color: color-mix(in srgb, var(--accent-warm) 62%, #152342);
+  border-color: color-mix(in srgb, var(--accent-warm) 68%, #1e325c);
 }
 
 .device-card.is-on[data-type="fan"] {
-  border-color: color-mix(in srgb, var(--accent-fan) 62%, #152342);
+  border-color: color-mix(in srgb, var(--accent-fan) 68%, #1e325c);
 }
 
 .device-card.is-on[data-type="climate"] {
-  border-color: color-mix(in srgb, var(--accent-primary) 62%, #152342);
+  border-color: color-mix(in srgb, var(--accent-primary) 68%, #1e325c);
 }
 
 /* --- Drag & Drop Sıralama Durumları --- */
@@ -626,7 +815,7 @@ body.is-reordering {
 .device-identity {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -637,10 +826,10 @@ body.is-reordering {
   display: grid;
   place-items: center;
   background: linear-gradient(145deg, #070b15 0%, #0f172a 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
     inset 0 2px 5px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
     0 4px 10px rgba(0, 0, 0, 0.35);
   color: #8fa2bc;
   flex-shrink: 0;
@@ -662,15 +851,18 @@ body.is-reordering {
 }
 
 .device-card.is-on .device-icon {
-  background: radial-gradient(
-    circle at 50% 50%,
-    color-mix(in srgb, var(--card-accent) 8%, #060d1a) 25%,
-    color-mix(in srgb, var(--card-accent) 42%, #060d1a) 100%
-  );
-  border-color: color-mix(in srgb, var(--card-accent) 80%, #ffffff);
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.16) 0%, transparent 45%),
+    radial-gradient(
+      circle at 50% 50%,
+      color-mix(in srgb, var(--card-accent) 12%, #071020) 25%,
+      color-mix(in srgb, var(--card-accent) 46%, #071020) 100%
+    );
+  border-color: color-mix(in srgb, var(--card-accent) 85%, #ffffff);
   box-shadow:
-    inset 0 0 12px color-mix(in srgb, var(--card-accent) 55%, transparent),
-    0 4px 12px -2px color-mix(in srgb, var(--card-accent) 38%, rgba(0, 0, 0, 0.6));
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 13px color-mix(in srgb, var(--card-accent) 58%, transparent),
+    0 4px 12px -2px color-mix(in srgb, var(--card-accent) 42%, rgba(0, 0, 0, 0.6));
   color: var(--card-accent);
 }
 
@@ -678,15 +870,16 @@ body.is-reordering {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 5px;
-  min-height: 48px;
+  gap: 3px;
+  height: 48px;
+  max-height: 48px;
   min-width: 0;
 }
 
 .device-name {
-  font-size: 0.98rem;
-  font-weight: 700;
-  letter-spacing: -0.005em;
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
   line-height: 1.15;
   color: var(--text-primary);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
@@ -698,9 +891,13 @@ body.is-reordering {
 .device-state-text {
   font-size: 0.69rem;
   font-weight: 700;
+  line-height: 1.15;
   text-transform: uppercase;
   letter-spacing: 0.065em;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .device-card.is-on .device-state-text {
@@ -733,11 +930,11 @@ body.is-reordering {
   height: 44px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid #233250;
-  background: linear-gradient(180deg, #0c1428 0%, #070c19 100%);
+  border: 1px solid #283a5c;
+  background: linear-gradient(180deg, #0d162c 0%, #070c19 100%);
   box-shadow:
     inset 0 2px 4px rgba(0, 0, 0, 0.65),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
   color: #52637c;
   display: flex;
   align-items: center;
@@ -764,10 +961,153 @@ body.is-reordering {
 .device-card.is-on .card-power-btn {
   background: linear-gradient(165deg, #fbbf24 0%, #f59e0b 52%, #d97706 100%);
   border-color: #fcd34d;
-  color: #0b1120;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
   box-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
     inset 0 -2px 0 rgba(120, 53, 15, 0.55);
+}
+
+.device-card.is-on .card-power-btn svg {
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+}
+
+/* --- Güvenlik Geri Sayımı (Yanlış Dokunma Koruması: Kırmızı X + 0→100 Dönen Beyaz Çerçeve) --- */
+.card-pending-ring-btn {
+  position: relative;
+  display: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ef4444;
+  color: #ffffff;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  align-self: center;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.card-pending-ring-btn > svg:first-child {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.5;
+  display: block;
+}
+
+.pending-ring-svg {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.pending-ring-svg circle {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-dasharray: 141.37;
+  stroke-dashoffset: 141.37;
+}
+
+.device-card.is-queued {
+  border-style: dashed !important;
+  border-color: rgba(251, 191, 36, 0.62) !important;
+}
+
+.device-card.is-pending {
+  border-color: rgba(239, 68, 68, 0.72) !important;
+  background:
+    radial-gradient(
+      115% 130% at 0% 0%,
+      rgba(239, 68, 68, 0.18) 0%,
+      #0a1224 66%
+    ) !important;
+}
+
+.device-card.is-pending .device-icon {
+  background: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(248, 113, 113, 0.58) !important;
+  color: #ef4444 !important;
+  box-shadow: inset 0 0 10px rgba(239, 68, 68, 0.28) !important;
+}
+
+.device-card.is-pending .card-surface-fill {
+  background: linear-gradient(
+    90deg,
+    rgba(239, 68, 68, 0.1) 0%,
+    rgba(239, 68, 68, 0.28) 100%
+  ) !important;
+  color: rgba(248, 113, 113, 0.78) !important;
+}
+
+.device-card.is-pending .touch-slider {
+  --slider-color: #ef4444 !important;
+}
+
+.device-card.is-pending .device-state-text {
+  color: #fca5a5 !important;
+}
+
+/* Açılış geri sayımı: Kırmızı yerine yeşil tonları */
+.device-card.is-pending.is-pending-on {
+  border-color: rgba(34, 197, 94, 0.72) !important;
+  background:
+    radial-gradient(
+      115% 130% at 0% 0%,
+      rgba(34, 197, 94, 0.18) 0%,
+      #0a1224 66%
+    ) !important;
+}
+
+.device-card.is-pending.is-pending-on .device-icon {
+  background: rgba(34, 197, 94, 0.16) !important;
+  border-color: rgba(74, 222, 128, 0.58) !important;
+  color: #22c55e !important;
+  box-shadow: inset 0 0 10px rgba(34, 197, 94, 0.28) !important;
+}
+
+.device-card.is-pending.is-pending-on .card-surface-fill {
+  background: linear-gradient(
+    90deg,
+    rgba(34, 197, 94, 0.1) 0%,
+    rgba(34, 197, 94, 0.28) 100%
+  ) !important;
+  color: rgba(74, 222, 128, 0.78) !important;
+}
+
+.device-card.is-pending.is-pending-on .touch-slider {
+  --slider-color: #22c55e !important;
+}
+
+.device-card.is-pending.is-pending-on .device-state-text {
+  color: #86efac !important;
+}
+
+.device-card.is-pending .card-power-btn,
+.device-card.is-pending .device-metric {
+  display: none !important;
+}
+
+.device-card.is-pending .card-pending-ring-btn {
+  display: inline-flex;
+}
+
+.device-card.is-pending .pending-ring-svg circle {
+  animation: safetyRingSweep var(--safety-duration, 3000ms) linear forwards;
+}
+
+@keyframes safetyRingSweep {
+  from {
+    stroke-dashoffset: 141.37;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 /* --- Akıllı Toggle Switch --- */
@@ -1202,4 +1542,117 @@ body.is-reordering {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* --- Cihaza Özgü Özel Sütun Izgarası (Dikey / Yatay localStorage Tercihi) --- */
+html[data-custom-grid="true"] .devices-grid {
+  grid-template-columns: repeat(var(--user-grid-tracks, 4), minmax(0, 1fr)) !important;
+  grid-auto-rows: 86px;
+}
+
+@media (max-width: 640px) {
+  html[data-custom-grid="true"] .devices-grid {
+    grid-auto-rows: 82px;
+  }
+}
+
+html[data-custom-grid="true"] .device-card[data-size="s"] {
+  grid-column: span 1;
+  grid-row: span 1;
+}
+
+html[data-custom-grid="true"] .device-card[data-size="m"] {
+  grid-column: span 2;
+  grid-row: span 1;
+}
+
+html[data-custom-grid="true"] .device-card[data-size="l"] {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+html[data-custom-grid="true"][data-collapse-small="true"] .device-card[data-size="s"] {
+  grid-column: span 2;
+}
+
+/* --- Dar Sütunlarda (Ör. Telefonda 2 Sütun / Tablette 5 Sütun) Otomatik Kompakt Karo Düzeni --- */
+@container device-card (max-width: 205px) {
+  .device-top {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    height: 100%;
+    gap: 4px;
+  }
+
+  .device-card.has-bottom-bar .device-top {
+    height: auto;
+  }
+
+  .device-identity {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    height: 100%;
+    gap: 4px;
+  }
+
+  .device-card.has-bottom-bar .device-identity {
+    height: auto;
+  }
+
+  .device-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .device-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .device-info {
+    height: auto;
+    min-height: 0;
+    max-height: 32px;
+    gap: 2px;
+    width: 100%;
+  }
+
+  .device-card.has-bottom-bar .device-info {
+    max-height: none;
+  }
+
+  .device-name {
+    font-size: 0.8rem;
+    line-height: 1.12;
+  }
+
+  .device-state-text {
+    font-size: 0.62rem;
+    line-height: 1.1;
+  }
+
+  .device-metric {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    font-size: 1.15rem;
+    font-weight: 300;
+  }
+
+  .card-power-btn,
+  .card-pending-ring-btn {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 28px;
+    height: 28px;
+  }
+
+  .card-power-btn svg,
+  .card-pending-ring-btn > svg:first-child {
+    width: 14px;
+    height: 14px;
+  }
 }

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1636" />
+  <title>TEK FİKİR - IOT • Yönetim Paneli</title>
+  <link rel="icon" type="image/svg+xml" href="/img/favicon.svg" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body class="admin-body">
+  <!-- Bağımsız Yönetici Giriş Ekranı -->
+  <section id="admin-auth-overlay" class="auth-overlay hidden" aria-label="Yönetici Girişi">
+    <div class="auth-card glass-panel">
+      <div class="auth-logo">
+        <span class="auth-logo-icon" id="admin-auth-icon"></span>
+        <div>
+          <h1>TEK FİKİR • ADMIN</h1>
+          <p>SİSTEM &amp; CİHAZ YÖNETİM PANELİ</p>
+        </div>
+      </div>
+
+      <form id="admin-login-form" class="auth-form" autocomplete="off">
+        <div class="form-group">
+          <label for="admin-username">Yönetici Kullanıcı Adı</label>
+          <input id="admin-username" name="username" type="text" placeholder="sysadmin" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="admin-password">Yönetici Şifresi</label>
+          <input id="admin-password" name="password" type="password" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <div id="admin-auth-error" class="auth-error hidden" role="alert"></div>
+        <button type="submit" class="btn-primary">
+          <span>Yönetim Paneline Giriş</span>
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        <span class="security-badge">Bağımsız Admin Oturumu • HttpOnly • HMAC-SHA256</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Ana Admin Kabuğu -->
+  <div id="admin-shell" class="admin-shell hidden">
+    <header class="topbar admin-topbar">
+      <div class="brand topbar-brand">
+        <img src="/img/logo-mini.svg" alt="TEK FİKİR - IOT Logo" class="brand-logo-img" />
+        <div class="brand-text">
+          <span class="brand-title">TEK FİKİR - IOT</span>
+          <span class="brand-sub">YÖNETİM PANELİ (/ADMIN)</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <a href="/" target="_blank" rel="noopener noreferrer" class="admin-top-link" title="Dashboard'ı Yeni Sekmede Aç">
+          <span id="admin-open-dash-icon"></span>
+          <span>Dashboard</span>
+        </a>
+        <button type="button" id="admin-logout-btn" class="topbar-action-btn is-logout" title="Admin Oturumunu Kapat" aria-label="Admin Oturumunu Kapat">
+          <span id="admin-logout-icon"></span>
+        </button>
+      </div>
+    </header>
+
+    <aside class="admin-sidebar glass-panel">
+      <div class="admin-sidebar-section">
+        <span class="admin-sidebar-heading">Sistem</span>
+        <button type="button" class="nav-item active" data-admin-view="safety" id="nav-safety-btn">
+          <span class="nav-item-left">
+            <span id="nav-safety-icon"></span>
+            <span class="nav-item-label">Güvenlik Süresi</span>
+          </span>
+          <span class="admin-pill-mini" id="nav-safety-badge">3 sn</span>
+        </button>
+      </div>
+
+      <div class="nav-divider"></div>
+
+      <div class="admin-sidebar-section admin-rooms-section">
+        <div class="admin-sidebar-heading-row">
+          <span class="admin-sidebar-heading">Odalar</span>
+          <button type="button" id="btn-open-new-space" class="admin-mini-add-btn" title="Yeni Oda Ekle">
+            <span>+ Ekle</span>
+          </button>
+        </div>
+        <nav class="nav-list admin-nav-list" id="admin-space-nav" aria-label="Oda Listesi"></nav>
+      </div>
+    </aside>
+
+    <main class="admin-main" id="admin-main">
+      <!-- Dinamik İçerik (JS tarafından doldurulur) -->
+    </main>
+  </div>
+
+  <!-- Modal Kapsayıcı (Yeni Oda / Cihaz Ekle & Düzenle) -->
+  <div id="admin-modal-backdrop" class="admin-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="admin-modal glass-panel" id="admin-modal-content"></div>
+  </div>
+
+  <!-- Toast Bildirimleri -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>
