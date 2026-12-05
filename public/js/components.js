@@ -27,6 +27,9 @@ function getDeviceStateText(device) {
   if (device.type === 'switch') {
     return device.on ? 'Açık' : 'Kapalı';
   }
+  if (device.type === 'wol') {
+    return device.on ? 'Çevrimiçi' : 'Çevrimdışı';
+  }
   if (device.type === 'dimmer') {
     return device.on ? `Parlaklık %${device.value}` : 'Kapalı';
   }
@@ -426,10 +429,13 @@ function getDeviceDefaultSize(device) {
 }
 
 function getDeviceDefaultRightControl(device) {
+  if (device.type === 'switch' || device.type === 'wol') {
+    return 'power';
+  }
   if (device.rightControl === 'metric' || device.rightControl === 'power') {
     return device.rightControl;
   }
-  return device.type === 'switch' ? 'power' : 'metric';
+  return 'metric';
 }
 
 export function buildDeviceCardHTML(spaceId, device) {
@@ -496,12 +502,18 @@ export function buildDeviceCardHTML(spaceId, device) {
           </div>
         </div>
       `;
-    } else if (device.type === 'switch') {
+    } else if (device.type === 'switch' || device.type === 'wol') {
+      const largeText =
+        device.type === 'wol'
+          ? `${device.macAddress ? `WOL • ${device.macAddress} • ` : 'WOL • '}${device.on ? 'Çevrimiçi' : 'Uyandırmak için dokun'}`
+          : device.on
+            ? 'Devrede • Kapatmak için dokun'
+            : 'Beklemede • Açmak için dokun';
       controlsHTML = `
         <div class="slider-wrap">
           <div class="large-switch-bar">
             <span class="large-switch-dot"></span>
-            <span data-role="large-switch-text">${device.on ? 'Devrede • Kapatmak için dokun' : 'Beklemede • Açmak için dokun'}</span>
+            <span data-role="large-switch-text">${largeText}</span>
           </div>
         </div>
       `;
@@ -540,7 +552,15 @@ export function buildDeviceCardHTML(spaceId, device) {
 
   let subtitleHTML = `<span class="device-state-text" data-role="state-text">${getDeviceStateText(device)}</span>`;
 
-  if (device.type === 'fan' && size === 'l') {
+  if (device.type === 'wol') {
+    subtitleHTML = `
+      <span class="wol-status-row">
+        <span class="wol-led-dot" aria-hidden="true"></span>
+        <span class="device-state-text" data-role="state-text">${getDeviceStateText(device)}</span>
+        <span class="wol-badge">WOL</span>
+      </span>
+    `;
+  } else if (device.type === 'fan' && size === 'l') {
     const activeSpeed = device.on ? (device.speed ?? 0) : 0;
     subtitleHTML = `<div class="fan-steps">${[0, 1, 2, 3]
       .map(
@@ -575,7 +595,7 @@ export function buildDeviceCardHTML(spaceId, device) {
     ).join('')}</div>`;
   }
 
-  const showRightToggle = device.type !== 'switch';
+  const showRightToggle = device.type !== 'switch' && device.type !== 'wol';
   const isQueued = Boolean(bulkQueues.get(spaceId)?.queue?.includes(device.id));
 
   return `
@@ -693,9 +713,14 @@ export function patchDeviceCard(deviceId, device) {
 
   const largeSwitchTextEl = card.querySelector('[data-role="large-switch-text"]');
   if (largeSwitchTextEl) {
-    largeSwitchTextEl.textContent = device.on
-      ? 'Devrede • Kapatmak için dokun'
-      : 'Beklemede • Açmak için dokun';
+    if (device.type === 'wol') {
+      const macPrefix = device.macAddress ? `WOL • ${device.macAddress} • ` : 'WOL • ';
+      largeSwitchTextEl.textContent = `${macPrefix}${device.on ? 'Çevrimiçi' : 'Uyandırmak için dokun'}`;
+    } else {
+      largeSwitchTextEl.textContent = device.on
+        ? 'Devrede • Kapatmak için dokun'
+        : 'Beklemede • Açmak için dokun';
+    }
   }
 
   const surfaceFillEl = card.querySelector('[data-role="card-surface-fill"]');
@@ -991,16 +1016,20 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
     const action = target.dataset.action;
     if (action !== 'slider' && action !== 'fan-pwm') return;
 
+    const card = target.closest('[data-device-card]');
+    // Seviye ayarlama yalnızca cihaz açıkken aktif olur; kapalıyken sürüklenerek açılamaz
+    if (!card || !card.classList.contains('is-on') || card.classList.contains('is-pending')) {
+      target.value = '0';
+      return;
+    }
+
     const val = Number(target.value);
     const touchSlider = target.closest('.touch-slider');
     if (touchSlider) {
       touchSlider.style.setProperty('--slider-pct', `${val}%`);
       touchSlider.dataset.zero = String(val <= 0);
     }
-    const card = target.closest('[data-device-card]');
-    if (card) {
-      card.classList.toggle('is-on', val > 0);
-    }
+    card.classList.toggle('is-on', val > 0);
     const metricEl = card?.querySelector('[data-role="device-metric"]');
     if (metricEl) metricEl.textContent = `%${val}`;
 
@@ -1116,9 +1145,10 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
       return;
     }
 
-    // Normal modda yalnızca yüzey slider'ı olan kartlarda (dimmer, fan, slider) yatay kaydırmayı dinle
-    // Not: pointerdown anında getBoundingClientRect() çağrılmaz; böylece mobil scroll başlangıcı sıfır maliyetlidir.
+    // Normal modda yalnızca AÇIK durumdaki yüzey slider'ı olan kartlarda (dimmer, fan, slider) yatay kaydırmayı dinle
+    // Kapalıyken sürüklenerek açılamaz; seviye ayarı sadece cihaz açıldıktan sonra aktiftir.
     if (!card.classList.contains('has-surface-slider')) return;
+    if (!card.classList.contains('is-on') || card.classList.contains('is-pending')) return;
     if (e.target.closest('button, input, .climate-modes, .climate-bar')) return;
 
     slideState = {

@@ -41,6 +41,11 @@
       "rightControl": "power"
     },
     {
+      "id": "master-pc-wol",
+      "size": "m",
+      "rightControl": "power"
+    },
+    {
       "id": "master-switch-l",
       "size": "m",
       "rightControl": "power"
@@ -59,6 +64,11 @@
       "id": "master-climate-l",
       "size": "m",
       "rightControl": "metric"
+    },
+    {
+      "id": "dev-mxakrjkt-zlez",
+      "size": "m",
+      "rightControl": "power"
     }
   ],
   "mini-1": [

@@ -4,6 +4,54 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-05 18:45] — Bilgisayar & Sunucu (WOL) Mimari ve Canlıya Geçiş Planı Kaydedildi
+- **Özet:**
+  1. Bilgisayar ve sunucu (`wol`) cihazları için onaylanan uçtan uca mimari, durum makinesi (`wolStatus`), hibrit kontrol yöntemleri (`Ajan / SSH / Ping / Simülasyon`), güvenlik tasarımı ve canlıya geçiş kontrol listesi proje kök dizinine `WOL_PC_ARCHITECTURE_PLAN.md` olarak kaydedildi.
+  2. `SYSTEM_PLAN_AND_RULES.md` yol haritasına bir sonraki öncelik (`Faz 3.5`) olarak eklendi.
+- **Etkilenen Dosyalar:**
+  - `WOL_PC_ARCHITECTURE_PLAN.md` (yeni)
+  - `SYSTEM_PLAN_AND_RULES.md`
+- **Geri Alma (Rollback):** `WOL_PC_ARCHITECTURE_PLAN.md` silinip `SYSTEM_PLAN_AND_RULES.md` içindeki `Faz 3.5` satırı kaldırılabilir.
+
+---
+
+## [2026-12-05 18:35] — Master Odaya Temsili WOL Bilgisayar (`Çalışma PC`) Eklendi
+- **Özet:**
+  1. Master odaya (`hub-main`) **Sunucu WOL** kartının yanına temsili **`Çalışma PC`** (`master-pc-wol`, `type: 'wol'`, `icon: 'monitor'`, `on: false`, `macAddress: 'A4:BB:6D:1F:82:0C'`) cihazı eklendi.
+  2. Böylece Master odada `wol` kartlarının hem **Çevrimiçi** (`Sunucu WOL`) hem **Çevrimdışı** (`Çalışma PC`) halleri yan yana görülebiliyor.
+- **Etkilenen Dosyalar:**
+  - `data/admin-config.json`
+  - `config/spaces.config.js`
+- **Geri Alma (Rollback):** `master-pc-wol` kaydı `data/admin-config.json` ve `config/spaces.config.js` dosyalarından veya `/admin` panelinden silinebilir.
+
+---
+
+## [2026-12-05 18:32] — Bilgisayar / Sunucu (WOL) Cihaz Türü ve Kart Kimliği
+- **Özet:**
+  1. Yeni **`wol` (Bilgisayar / Sunucu — Wake-on-LAN)** cihaz türü sunucu (`stateManager.js`), yapılandırma (`spaces.config.js`, `admin-config.json`), `/admin` paneli (MAC adresi alanı dahil) ve dashboard kartlarına eklendi; Master odadaki **Sunucu WOL** kartı `wol` türüne geçirildi.
+  2. Mevcut cihaz kartı ölçü ve bütünlüğü korunarak `wol` kartları aydınlatmalardan ilk bakışta ayrışacak şekilde tasarlandı: sol kenarda ince durum şeridi (çevrimdışı indigo, çevrimiçi zümrüt yeşil `#22c55e`), **● ÇEVRİMİÇİ / ○ ÇEVRİMDIŞI** canlı LED + `WOL` rozeti, zümrüt yeşil çevrimiçi güç butonu (aydınlatmalardaki sarı yerine) ve `L` boyutunda MAC adresi alt çubuğu.
+- **Etkilenen Dosyalar:**
+  - `src/state/stateManager.js` (`wol` türü ve `sanitizeMac`)
+  - `config/spaces.config.js`, `data/admin-config.json` (`Sunucu WOL` → `type: 'wol'`)
+  - `public/js/devicePrefs.js`, `public/js/components.js`, `public/js/admin.js`
+  - `public/css/components.css` (`[data-type="wol"]`, `.wol-status-row`, `.wol-led-dot`, `.wol-badge`)
+  - `public/sw.js` (`tekfikir-iot-v64`)
+- **Geri Alma (Rollback):** `Sunucu WOL` cihazı `type: 'switch'` yapılıp `[data-type="wol"]` CSS kuralları kaldırılabilir.
+
+---
+
+## [2026-12-05 18:28] — Dimmer/Slider/Fan Seviye Ayarının Yalnızca Cihaz Açıkken Aktif Edilmesi
+- **Özet:**
+  1. Kapalı durumdaki (`!is-on`) veya güvenlik geri sayımındaki (`.is-pending`) dimmer, slider ve fan kartlarında yatay yüzey sürükleme (`pointerdown`) ve alt seviye çubuğu (`input` / `.touch-slider`) devre dışı bırakıldı.
+  2. Artık dimmer/slider/fan kartları kapalıyken sürüklenerek açılamaz; önce karta dokunulup güvenlik süresinden geçerek açılır, seviye ayarlama yalnızca cihaz açık durumdayken aktif olur.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js` (`pointerdown` yüzey slider ve `input` alt slider `is-on` kontrolü)
+  - `public/css/components.css` (`.device-card:not(.is-on) .touch-slider` pasif görünüm ve `pointer-events: none`)
+  - `public/sw.js` (`tekfikir-iot-v63`)
+- **Geri Alma (Rollback):** `components.js` içindeki `!card.classList.contains('is-on')` korumaları ve `components.css` içindeki `.device-card:not(.is-on) .touch-slider` kuralı kaldırılabilir.
+
+---
+
 ## [2026-12-05 18:11] — Saat Widget'ında Saniye Aralığı, Daha Büyük Saat Tipografisi + Dahili Kronometre & Zaman Sayacı
 - **Özet:**
   1. Saat widget'ındaki `.clock-hm` boyutu `3.1rem` → `3.45rem` olarak büyütüldü ve saniyeden önceki iki nokta ile saniye arasına dengeli boşluk (`.clock-sec-wrap` `margin-left: 5px; gap: 4px;`) eklendi.

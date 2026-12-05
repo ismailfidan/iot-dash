@@ -482,6 +482,15 @@
   --card-accent: var(--accent-primary);
 }
 
+.device-card[data-type="wol"] {
+  --card-accent: #818cf8;
+  box-shadow:
+    inset 3px 0 0 rgba(129, 140, 248, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 6px 14px -4px rgba(2, 6, 23, 0.55);
+}
+
 .device-card[data-size="l"] {
   justify-content: space-between;
   padding: 12px 14px;
@@ -654,6 +663,11 @@
   opacity: 0;
 }
 
+.device-card:not(.is-on) .touch-slider {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
 /* Sürükleme Tutamacı, Boyut Seçici (S/M/L) & Düzenleme Modu Araç Çubuğu */
 .card-edit-toolbar {
   display: none;
@@ -790,6 +804,83 @@ body.is-edit-mode .device-card .card-edit-toolbar * {
 
 .device-card.is-on[data-type="climate"] {
   border-color: color-mix(in srgb, var(--accent-primary) 68%, #1e325c);
+}
+
+.device-card.is-on[data-type="wol"] {
+  border-color: color-mix(in srgb, #818cf8 66%, #1e325c);
+  box-shadow:
+    inset 3px 0 0 #22c55e,
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.42),
+    0 6px 14px -4px rgba(2, 6, 23, 0.6);
+}
+
+/* Bilgisayar / Sunucu (WOL) Durum Satırı & Zümrüt Çevrimiçi Güç Butonu */
+.wol-status-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wol-led-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.device-card[data-type="wol"].is-on .wol-led-dot {
+  background: #22c55e;
+  box-shadow: 0 0 7px rgba(34, 197, 94, 0.85);
+}
+
+.device-card[data-type="wol"].is-on .device-state-text {
+  color: #86efac;
+}
+
+.wol-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(99, 102, 241, 0.18);
+  border: 1px solid rgba(129, 140, 248, 0.42);
+  color: #c7d2fe;
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.device-card[data-type="wol"].is-on .wol-badge {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.48);
+  color: #a7f3d0;
+}
+
+.device-card[data-type="wol"].is-on .card-power-btn {
+  background: linear-gradient(165deg, #34d399 0%, #10b981 52%, #059669 100%);
+  border-color: #6ee7b7;
+  color: #ffffff;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -2px 0 rgba(6, 78, 59, 0.55);
+}
+
+.device-card[data-type="wol"].is-pending .wol-led-dot {
+  background: #ef4444;
+  box-shadow: none;
+}
+
+.device-card[data-type="wol"].is-pending.is-pending-on .wol-led-dot {
+  background: #22c55e;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.7);
 }
 
 /* --- Drag & Drop Sıralama Durumları --- */

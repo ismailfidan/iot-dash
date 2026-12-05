@@ -208,7 +208,7 @@ export function resolveSpaceDevices(spaceId, serverDevices) {
     if (!dev) continue;
     const nextSize = ALLOWED_SIZES.has(item.size) ? item.size : dev.size || 'm';
     const nextRight =
-      dev.type === 'switch'
+      dev.type === 'switch' || dev.type === 'wol'
         ? 'power'
         : ALLOWED_RIGHT_CONTROLS.has(item.rightControl)
           ? item.rightControl
@@ -281,7 +281,7 @@ export function resolveSpaceGridEntries(spaceId, serverDevices, widgets = []) {
     if (!dev) continue;
     const nextSize = ALLOWED_SIZES.has(item.size) && item.size !== 'xl' ? item.size : dev.size || 'm';
     const nextRight =
-      dev.type === 'switch'
+      dev.type === 'switch' || dev.type === 'wol'
         ? 'power'
         : ALLOWED_RIGHT_CONTROLS.has(item.rightControl)
           ? item.rightControl

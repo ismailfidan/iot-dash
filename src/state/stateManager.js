@@ -8,9 +8,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LAYOUT_FILE_PATH = path.join(__dirname, '../../data/layout.json');
 const ADMIN_CONFIG_PATH = path.join(__dirname, '../../data/admin-config.json');
 
-const ALLOWED_DEVICE_TYPES = ['switch', 'dimmer', 'fan', 'slider', 'climate'];
+const ALLOWED_DEVICE_TYPES = ['switch', 'dimmer', 'fan', 'slider', 'climate', 'wol'];
 const ALLOWED_SIZES = ['s', 'm', 'l'];
 const ALLOWED_RIGHT_CONTROLS = ['power', 'metric'];
+
+function sanitizeMac(val) {
+  if (typeof val !== 'string') return '';
+  const clean = val.trim().toUpperCase().replace(/[^0-9A-F:-]/g, '').slice(0, 17);
+  return clean;
+}
 
 function hexToGlow(hex, alpha = 0.22) {
   if (typeof hex !== 'string') return `rgba(56, 189, 248, ${alpha})`;
@@ -51,11 +57,14 @@ function normalizeDeviceForType(device, nextType) {
   device.size = ALLOWED_SIZES.includes(device.size) ? device.size : 'm';
   device.rightControl = ALLOWED_RIGHT_CONTROLS.includes(device.rightControl)
     ? device.rightControl
-    : type === 'switch'
+    : type === 'switch' || type === 'wol'
       ? 'power'
       : 'metric';
-  if (type === 'switch') {
+  if (type === 'switch' || type === 'wol') {
     device.rightControl = 'power';
+  }
+  if (type === 'wol') {
+    device.macAddress = sanitizeMac(device.macAddress) || '00:11:22:33:44:55';
   }
 
   if (type === 'dimmer' || type === 'slider') {
@@ -600,13 +609,17 @@ class StateManager extends EventEmitter {
         id,
         name,
         type,
-        icon: sanitizeIcon(data.icon, type === 'fan' ? 'fan' : type === 'climate' ? 'acUnit' : 'bulb'),
+        icon: sanitizeIcon(
+          data.icon,
+          type === 'fan' ? 'fan' : type === 'climate' ? 'acUnit' : type === 'wol' ? 'wol' : 'bulb'
+        ),
         size: ALLOWED_SIZES.includes(data.size) ? data.size : 'm',
         rightControl: ALLOWED_RIGHT_CONTROLS.includes(data.rightControl)
           ? data.rightControl
-          : type === 'switch'
+          : type === 'switch' || type === 'wol'
             ? 'power'
             : 'metric',
+        macAddress: type === 'wol' ? sanitizeMac(data.macAddress) : undefined,
         safetyDelaySec: sanitizeDelay(data.safetyDelaySec, true),
         on: false,
       },
@@ -644,6 +657,9 @@ class StateManager extends EventEmitter {
     }
     if (patch.safetyDelaySec !== undefined) {
       device.safetyDelaySec = sanitizeDelay(patch.safetyDelaySec, true);
+    }
+    if (patch.macAddress !== undefined) {
+      device.macAddress = sanitizeMac(patch.macAddress);
     }
 
     const nextType = patch.type !== undefined ? patch.type : device.type;

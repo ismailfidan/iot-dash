@@ -129,12 +129,34 @@
         {
           "id": "master-switch-m",
           "name": "Sunucu WOL",
-          "type": "switch",
+          "type": "wol",
           "size": "m",
           "rightControl": "power",
           "icon": "wol",
           "on": true,
           "macAddress": "00:11:22:33:44:55",
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-pc-wol",
+          "name": "Çalışma PC",
+          "type": "wol",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "monitor",
+          "on": false,
+          "macAddress": "A4:BB:6D:1F:82:0C",
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-pc-wol",
+          "name": "Çalışma PC",
+          "type": "wol",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "monitor",
+          "on": false,
+          "macAddress": "A4:BB:6D:1F:82:0C",
           "safetyDelaySec": null
         },
         {
@@ -191,6 +213,17 @@
           "max": 30,
           "mode": "cool",
           "safetyDelaySec": null
+        },
+        {
+          "id": "dev-mxakrjkt-zlez",
+          "name": "sad",
+          "type": "wol",
+          "icon": "home",
+          "size": "m",
+          "rightControl": "power",
+          "macAddress": "00:11:22:33:44:55",
+          "safetyDelaySec": null,
+          "on": false
         }
       ]
     },
@@ -539,5 +572,5 @@
       ]
     }
   ],
-  "updatedAt": 1796471713606
+  "updatedAt": 1796484966365
 }

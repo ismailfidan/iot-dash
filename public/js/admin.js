@@ -2,6 +2,7 @@ import { getIcon, ICON_CATALOG } from './icons.js';
 
 const DEVICE_TYPES = [
   { id: 'switch', label: 'Anahtar / Priz (Aç-Kapa)' },
+  { id: 'wol', label: 'Bilgisayar / Sunucu (WOL)' },
   { id: 'dimmer', label: 'Dimmer / LED Parlaklık' },
   { id: 'fan', label: 'Fan / PWM Hız Kontrolü' },
   { id: 'slider', label: 'Stor / Perde / Seviye' },
@@ -679,7 +680,8 @@ function openDeviceModal(spaceId, device) {
   const currentType = device?.type || 'switch';
   const currentIcon = device?.icon || 'bulb';
   const currentSize = device?.size || 'm';
-  const currentRight = device?.rightControl || (currentType === 'switch' ? 'power' : 'metric');
+  const currentRight = device?.rightControl || (currentType === 'switch' || currentType === 'wol' ? 'power' : 'metric');
+  const currentMac = device?.macAddress || '';
   const globalSec = configState.settings?.safetyDelaySec ?? 3;
 
   let delayMode = 'global';
@@ -725,6 +727,11 @@ function openDeviceModal(spaceId, device) {
         </select>
       </div>
 
+      <div class="admin-field is-full ${currentType === 'wol' ? '' : 'hidden'}" id="dev-mac-wrap">
+        <label for="dev-mac">WOL MAC Adresi</label>
+        <input id="dev-mac" name="macAddress" type="text" class="admin-input" value="${escapeHtml(currentMac)}" placeholder="Örn: 00:11:22:33:44:55" maxlength="17" />
+      </div>
+
       <div class="admin-field is-full">
         <label>Cihaz Güvenlik Süresi</label>
         <div class="segment-group" id="dev-delay-mode-group">
@@ -757,10 +764,12 @@ function openDeviceModal(spaceId, device) {
 
   const typeSelect = document.getElementById('dev-type');
   const rightSelect = document.getElementById('dev-right');
+  const macWrap = document.getElementById('dev-mac-wrap');
   const syncRightLock = () => {
-    const isSwitch = typeSelect.value === 'switch';
-    if (isSwitch) rightSelect.value = 'power';
-    rightSelect.disabled = isSwitch;
+    const isPowerOnly = typeSelect.value === 'switch' || typeSelect.value === 'wol';
+    if (isPowerOnly) rightSelect.value = 'power';
+    rightSelect.disabled = isPowerOnly;
+    macWrap?.classList.toggle('hidden', typeSelect.value !== 'wol');
   };
   syncRightLock();
   typeSelect.addEventListener('change', syncRightLock);
@@ -789,8 +798,9 @@ function openDeviceModal(spaceId, device) {
       name: fd.get('name'),
       type: typeSelect.value,
       size: fd.get('size'),
-      rightControl: typeSelect.value === 'switch' ? 'power' : rightSelect.value,
+      rightControl: typeSelect.value === 'switch' || typeSelect.value === 'wol' ? 'power' : rightSelect.value,
       icon: fd.get('icon'),
+      macAddress: typeSelect.value === 'wol' ? fd.get('macAddress') : undefined,
       safetyDelaySec,
     };
 

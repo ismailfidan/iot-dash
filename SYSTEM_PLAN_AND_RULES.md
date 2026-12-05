@@ -56,4 +56,5 @@ Bu doküman, projenin temel mimarisini, geliştirme kurallarını ve güvenlik s
 - [x] **Faz 1:** Node.js (3004) + Güvenlik İskeleti + Ham Tasarım Dosyaları (Switch, Slider, Fan, Sensör, Senaryo, ESP-NOW Topoloji).
 - [x] **Faz 2:** Sistem Planı, Değişiklik Günlüğü (`CHANGELOG.md`) ve `npm run push` GitHub otomasyonu.
 - [ ] **Faz 3:** Tasarım iyileştirmeleri (ikonlar, animasyonlar, özel oda/cihaz düzenlemeleri).
+- [ ] **Faz 3.5 (Sıradaki Öncelik):** Bilgisayar & Sunucu (WOL) Canlı Mimari Entegrasyonu — Detaylı plan: `WOL_PC_ARCHITECTURE_PLAN.md` (Durum Makinesi, Güç Menüsü, UDP WOL, Ping/TCP, `/ws/agent` & SSH).
 - [ ] **Faz 4:** ESP32 Ana Merkez + 4 Mini Merkez ESP-NOW firmware ve `/ws/hub` canlı senkronizasyon entegrasyonu.
