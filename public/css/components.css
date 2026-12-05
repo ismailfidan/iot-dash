@@ -380,6 +380,18 @@
   grid-row: span 2;
 }
 
+.device-card[data-size="xl"] {
+  grid-column: 1 / -1;
+  grid-row: span 2;
+}
+
+@media (min-width: 820px) {
+  .device-card[data-size="xl"] {
+    grid-column: span 4;
+    grid-row: span 2;
+  }
+}
+
 @media (max-width: 640px) and (min-width: 361px) {
   .devices-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1571,6 +1583,15 @@ html[data-custom-grid="true"] .device-card[data-size="l"] {
   grid-row: span 2;
 }
 
+html[data-custom-grid="true"] .device-card[data-size="xl"] {
+  grid-column: span 4;
+  grid-row: span 2;
+}
+
+html[data-custom-grid="true"][style*="--user-cols: 1"] .device-card[data-size="xl"] {
+  grid-column: span 2;
+}
+
 html[data-custom-grid="true"][data-collapse-small="true"] .device-card[data-size="s"] {
   grid-column: span 2;
 }
@@ -1654,5 +1675,951 @@ html[data-custom-grid="true"][data-collapse-small="true"] .device-card[data-size
   .card-pending-ring-btn > svg:first-child {
     width: 14px;
     height: 14px;
+  }
+}
+
+/* =====================================================================
+   MASTER ODA BENTO WIDGET KARTLARI (Gerçek Frosted Glass Bilgi Panelleri)
+   Cihaz kontrol kartlarından görsel olarak net biçimde ayrışır.
+   ===================================================================== */
+.device-card.widget-card,
+.device-card.widget-card[data-size="s"],
+.device-card.widget-card[data-size="m"],
+.device-card.widget-card[data-size="l"] {
+  background:
+    linear-gradient(
+      140deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.06) 38%,
+      rgba(255, 255, 255, 0.02) 100%
+    ),
+    linear-gradient(
+      165deg,
+      rgba(28, 52, 104, 0.28) 0%,
+      rgba(12, 24, 54, 0.36) 100%
+    );
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-top-color: rgba(255, 255, 255, 0.38);
+  border-left-color: rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  cursor: default;
+}
+
+.device-card.widget-card:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  border-top-color: rgba(255, 255, 255, 0.46);
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  .device-card.widget-card,
+  .device-card.widget-card[data-size="s"],
+  .device-card.widget-card[data-size="m"],
+  .device-card.widget-card[data-size="l"] {
+    backdrop-filter: blur(10px) saturate(140%);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+  }
+}
+
+/* Hava Durumu Widget S (2x2) / M (3x2) / L (4x2) Izgara Boyutları */
+.device-card.widget-weather-card[data-size="s"] {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+.device-card.widget-weather-card[data-size="m"],
+.device-card.widget-weather-card[data-size="l"] {
+  grid-column: 1 / -1;
+  grid-row: span 2;
+}
+
+@media (min-width: 820px) {
+  .device-card.widget-weather-card[data-size="m"] {
+    grid-column: span 3;
+    grid-row: span 2;
+  }
+
+  .device-card.widget-weather-card[data-size="l"] {
+    grid-column: span 4;
+    grid-row: span 2;
+  }
+}
+
+html[data-custom-grid="true"] .device-card.widget-weather-card[data-size="s"] {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+html[data-custom-grid="true"] .device-card.widget-weather-card[data-size="m"] {
+  grid-column: span 3;
+  grid-row: span 2;
+}
+
+html[data-custom-grid="true"] .device-card.widget-weather-card[data-size="l"] {
+  grid-column: span 4;
+  grid-row: span 2;
+}
+
+html[data-custom-grid="true"][style*="--user-cols: 1"] .device-card.widget-weather-card[data-size="m"],
+html[data-custom-grid="true"][style*="--user-cols: 1"] .device-card.widget-weather-card[data-size="l"] {
+  grid-column: span 2;
+}
+
+/* 1. Saat & Tarih + Kronometre + Zaman Sayacı Widget */
+.device-card.widget-clock-card,
+.device-card.widget-clock-card[data-size="l"],
+.device-card.widget-clock-card[data-size="m"] {
+  justify-content: center;
+  align-items: stretch;
+  text-align: center;
+  padding: 10px 12px;
+}
+
+.device-card.widget-clock-card.is-timer-finished {
+  border-color: rgba(248, 113, 113, 0.72) !important;
+}
+
+.clock-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+
+.clock-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  padding: 3px;
+  border-radius: var(--radius-card);
+  background: rgba(6, 12, 28, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.clock-mode-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.clock-mode-tab svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.clock-mode-tab:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.clock-mode-tab.is-active {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #ffffff;
+}
+
+.clock-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.clock-tab-dot.is-emerald { background: #22c55e; }
+.clock-tab-dot.is-amber { background: #f59e0b; }
+.clock-tab-dot.is-danger { background: #ef4444; }
+
+.clock-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+}
+
+.clock-hm {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  font-family: var(--font-clock);
+  font-size: 3.45rem;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+  text-shadow: 0 2px 12px rgba(56, 189, 248, 0.22);
+  white-space: nowrap;
+}
+
+.clock-sec-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-left: 5px;
+}
+
+.clock-sec-colon {
+  font-family: var(--font-clock);
+  font-size: 0.56em;
+  font-weight: 400;
+  color: rgba(148, 163, 184, 0.8);
+}
+
+.clock-sec-inline {
+  font-family: var(--font-clock);
+  font-size: 0.56em;
+  font-weight: 400;
+  color: #7dd3fc;
+  opacity: 0.94;
+}
+
+.clock-date {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Kronometre & Zaman Sayacı Alt Kontrolleri */
+.clock-tool-body {
+  gap: 8px;
+}
+
+.clock-tool-digits {
+  font-size: 2.85rem;
+}
+
+.clock-tool-body.is-timer-done .clock-tool-digits {
+  color: #fca5a5;
+}
+
+.clock-presets {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.clock-preset-btn {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(6, 12, 28, 0.45);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.66rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.clock-preset-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.clock-preset-btn.is-active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #ffffff;
+}
+
+.clock-timer-bar {
+  width: 88%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.clock-timer-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #14b8a6);
+  transition: width 0.15s linear;
+}
+
+.clock-tool-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.clock-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.clock-tool-btn svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.clock-tool-btn.is-start {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: rgba(74, 222, 128, 0.52);
+  color: #dcfce7;
+}
+
+.clock-tool-btn.is-start:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.34);
+  color: #ffffff;
+}
+
+.clock-tool-btn.is-pause {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(251, 191, 36, 0.56);
+  color: #fef3c7;
+}
+
+.clock-tool-btn.is-pause:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.36);
+  color: #ffffff;
+}
+
+.clock-tool-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+}
+
+.clock-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.device-card.widget-clock-card[data-size="m"] {
+  padding: 6px 10px;
+}
+
+.device-card.widget-clock-card[data-size="m"] .clock-mode-tabs {
+  display: none;
+}
+
+.device-card.widget-clock-card[data-size="m"] .clock-center {
+  gap: 3px;
+}
+
+.device-card.widget-clock-card[data-size="m"] .clock-hm {
+  font-size: 2.1rem;
+}
+
+.device-card.widget-clock-card[data-size="m"] .clock-date {
+  font-size: 0.72rem;
+}
+
+@container device-card (max-width: 260px) {
+  .widget-clock-card .clock-hm {
+    font-size: 2.65rem;
+  }
+
+  .widget-clock-card .clock-tool-digits {
+    font-size: 2.3rem;
+  }
+
+  .widget-clock-card .clock-mode-tab span:not(.clock-tab-dot) {
+    display: none;
+  }
+
+  .widget-clock-card[data-size="m"] .clock-hm {
+    font-size: 1.75rem;
+  }
+
+  .widget-clock-card .clock-date {
+    font-size: 0.74rem;
+  }
+}
+
+/* 2. Yuvarlak Sıcaklık & Nem Halkası Widget */
+.device-card.widget-gauge-card,
+.device-card.widget-gauge-card[data-size="l"] {
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px 4px;
+}
+
+.gauge-wrap {
+  position: relative;
+  width: 198px;
+  height: 170px;
+  max-width: 100%;
+  max-height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.gauge-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.gauge-core-bg {
+  stroke-width: 1.5;
+}
+
+.gauge-track {
+  fill: none;
+  stroke: rgba(7, 13, 28, 0.72);
+  stroke-width: 13;
+  stroke-linecap: round;
+}
+
+.gauge-track-tint {
+  fill: none;
+  stroke-width: 11;
+  stroke-linecap: round;
+  opacity: 0.16;
+}
+
+.gauge-glow {
+  fill: none;
+  stroke-width: 14;
+  stroke-linecap: round;
+  opacity: 0.58;
+  transition: stroke-dashoffset 0.25s ease;
+}
+
+.gauge-progress {
+  fill: none;
+  stroke-width: 11.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s ease;
+}
+
+.gauge-sheen {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s ease;
+}
+
+.gauge-dot-halo {
+  fill: var(--gauge-color, #14b8a6);
+  opacity: 0.22;
+  transition: fill 0.25s ease;
+}
+
+.gauge-dot {
+  fill: #e8f3ff;
+  stroke: var(--gauge-color, #14b8a6);
+  stroke-width: 2.4;
+  transition: stroke 0.25s ease;
+}
+
+.gauge-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 18px;
+  pointer-events: none;
+}
+
+.gauge-status {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--gauge-color, #5eead4);
+  letter-spacing: 0.02em;
+  margin-bottom: 4px;
+}
+
+.gauge-temp-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge-temp-int {
+  font-size: 3.2rem;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  color: #ffffff;
+}
+
+.gauge-temp-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  margin-left: 2px;
+}
+
+.gauge-temp-unit {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  line-height: 1;
+}
+
+.gauge-temp-dec {
+  font-size: 1.32rem;
+  font-weight: 400;
+  color: #e2e8f0;
+  line-height: 1;
+}
+
+.gauge-humidity {
+  margin-top: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge-humidity svg {
+  width: 16px;
+  height: 16px;
+  color: #38bdf8;
+}
+
+.gauge-m-side {
+  display: none;
+}
+
+.widget-gauge-card[data-size="m"] {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 14px;
+}
+
+.widget-gauge-card[data-size="m"] .gauge-wrap {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+}
+
+.widget-gauge-card[data-size="m"] .gauge-center {
+  padding-top: 2px;
+}
+
+.widget-gauge-card[data-size="m"] .gauge-status,
+.widget-gauge-card[data-size="m"] .gauge-humidity {
+  display: none;
+}
+
+.widget-gauge-card[data-size="m"] .gauge-temp-int {
+  font-size: 1.15rem;
+}
+
+.widget-gauge-card[data-size="m"] .gauge-temp-unit {
+  font-size: 0.54rem;
+}
+
+.widget-gauge-card[data-size="m"] .gauge-temp-dec {
+  font-size: 0.62rem;
+}
+
+.widget-gauge-card[data-size="m"] .gauge-m-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gauge-m-title {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #f8fafc;
+}
+
+.gauge-m-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge-m-status {
+  color: var(--gauge-color, #5eead4);
+  font-weight: 600;
+}
+
+@container device-card (max-width: 195px) {
+  .widget-gauge-card[data-size="l"] .gauge-wrap {
+    width: 138px;
+    height: 138px;
+  }
+
+  .widget-gauge-card[data-size="l"] .gauge-temp-int {
+    font-size: 2.2rem;
+  }
+
+  .widget-gauge-card[data-size="l"] .gauge-temp-dec {
+    font-size: 0.95rem;
+  }
+
+  .widget-gauge-card[data-size="l"] .gauge-humidity {
+    margin-top: 6px;
+    font-size: 0.76rem;
+  }
+}
+
+/* 3. Haftalık Hava Durumu Widget (Canlı Open-Meteo — S / M / L) */
+.device-card.widget-weather-card {
+  padding: 12px 16px;
+}
+
+.widget-weather-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+}
+
+.weather-hero {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.weather-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.weather-hero-icon {
+  width: 48px;
+  height: 48px;
+  color: #38bdf8;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.weather-hero-icon svg {
+  width: 46px;
+  height: 46px;
+  display: block;
+}
+
+.weather-hero-reading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.weather-hero-temp {
+  font-size: 3rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.weather-hero-hum {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.weather-hero-hum svg {
+  width: 13px;
+  height: 13px;
+  color: #38bdf8;
+}
+
+.weather-hero-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.weather-hero-cond {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.weather-hero-loc {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.weather-hero-loc strong {
+  color: #bae6fd;
+  font-weight: 600;
+}
+
+.weather-divider {
+  height: 1px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.09);
+  margin: 2px 0 8px;
+}
+
+.forecast-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.forecast-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 2px;
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.forecast-day.is-today {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.f-day-name {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.forecast-day.is-today .f-day-name {
+  color: #7dd3fc;
+}
+
+.f-day-icon svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.f-day-temps {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.f-day-low {
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* S (2x2) kompakt hava durumu boyutu (5 gün, sıfır metin çakışması) */
+.device-card.widget-weather-card[data-size="s"] {
+  padding: 10px 12px;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero {
+  gap: 8px;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-main {
+  gap: 6px;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-reading {
+  gap: 5px;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-icon svg {
+  width: 32px;
+  height: 32px;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-temp {
+  font-size: 2rem;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-hum {
+  font-size: 0.7rem;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-cond {
+  font-size: 0.74rem;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-loc {
+  font-size: 0.66rem;
+}
+
+.device-card.widget-weather-card[data-size="s"] .weather-hero-hl {
+  display: none;
+}
+
+.device-card.widget-weather-card[data-size="s"] .forecast-strip {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.device-card.widget-weather-card[data-size="s"] .forecast-day:nth-child(n + 6) {
+  display: none;
+}
+
+.device-card.widget-weather-card[data-size="s"] .f-day-temps {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  font-size: 0.7rem;
+}
+
+/* M (3x2) orta genişlikte hava durumu boyutu (tüm 7 gün sıkı dizilim) */
+.device-card.widget-weather-card[data-size="m"] {
+  padding: 11px 14px;
+}
+
+.device-card.widget-weather-card[data-size="m"] .weather-hero-icon {
+  width: 42px;
+  height: 42px;
+}
+
+.device-card.widget-weather-card[data-size="m"] .weather-hero-icon svg {
+  width: 42px;
+  height: 42px;
+}
+
+.device-card.widget-weather-card[data-size="m"] .weather-hero-temp {
+  font-size: 2.6rem;
+}
+
+.device-card.widget-weather-card[data-size="m"] .weather-hero-hum {
+  font-size: 0.78rem;
+}
+
+.device-card.widget-weather-card[data-size="m"] .f-day-temps {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  font-size: 0.73rem;
+}
+
+@container device-card (max-width: 315px) {
+  .widget-weather-card .weather-hero-hl {
+    display: none;
+  }
+
+  .widget-weather-card .weather-hero-main {
+    gap: 6px;
+  }
+
+  .widget-weather-card .weather-hero-reading {
+    gap: 5px;
+  }
+}
+
+@container device-card (max-width: 380px) {
+  .widget-weather-card .weather-hero-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .widget-weather-card .weather-hero-icon svg {
+    width: 38px;
+    height: 38px;
+  }
+
+  .widget-weather-card .weather-hero-temp {
+    font-size: 2.35rem;
+  }
+
+  .widget-weather-card .weather-hero-hum {
+    font-size: 0.76rem;
+  }
+
+  .widget-weather-card .f-day-temps {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    font-size: 0.72rem;
   }
 }

@@ -4,6 +4,129 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-05 18:11] — Saat Widget'ında Saniye Aralığı, Daha Büyük Saat Tipografisi + Dahili Kronometre & Zaman Sayacı
+- **Özet:**
+  1. Saat widget'ındaki `.clock-hm` boyutu `3.1rem` → `3.45rem` olarak büyütüldü ve saniyeden önceki iki nokta ile saniye arasına dengeli boşluk (`.clock-sec-wrap` `margin-left: 5px; gap: 4px;`) eklendi.
+  2. Saat kartının üstüne **Saat | Kronometre | Sayaç** sekme butonları eklendi:
+     - **Kronometre:** `MM:SS .d` hassas sayım, **Başlat/Duraklat/Devam** ve **Sıfırla** kontrolleri; başka sekmeye geçilse de arka planda çalışmaya devam eder (sekmede yeşil çalışma noktası).
+     - **Zaman Sayacı:** Hızlı süre butonları (`1dk`, `5dk`, `10dk`, `15dk`, `30dk`), çalışırken ilerleme çubuğu, **Başlat/Duraklat/Sıfırla** kontrolleri ve süre dolduğunda nazik Web Audio uyarı sesi + bildirim toast'ı.
+- **Etkilenen Dosyalar:**
+  - `public/js/icons.js` (`stopwatch`, `timer`, `play`, `pause` monokrom SVG ikonları)
+  - `public/js/widgets.js` (`clockState`, `buildClockInnerHTML`, `handleClockWidgetClick`, `playTimerChime`, `120ms` tick)
+  - `public/js/components.js` (`widget-clock` tıklama yönlendirmesi)
+  - `public/css/components.css` (büyütülen `.clock-hm`, `.clock-sec-wrap`, `.clock-mode-tabs`, `.clock-presets`, `.clock-tool-btn`)
+  - `public/sw.js` (`tekfikir-iot-v62`)
+- **Geri Alma (Rollback):** `widgets.js` içindeki kronometre/sayaç sekmeleri kaldırılıp yalnızca saat görünümüne dönülebilir.
+
+---
+
+## [2026-12-05 18:06] — Hava Durumu Üst Bilgi Satırının Dikey Ortalanması
+- **Özet:**
+  1. `.weather-hero` satırına `flex: 1` eklendi ve `.weather-divider` boşluğu `2px 0 8px` olarak dengelendi; böylece üstteki ikon/derece/nem/şehir satırı kartın üst kenarına yapışmak yerine ayırıcı çizgi ile üst kenar arasında dikey olarak tam ortalandı.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css` (`.weather-hero`, `.weather-divider`)
+  - `public/sw.js` (`tekfikir-iot-v61`)
+- **Geri Alma (Rollback):** `.weather-hero` üzerinden `flex: 1` kaldırılıp `.weather-divider` `margin: 6px 0` değerine döndürülebilir.
+
+---
+
+## [2026-12-05 18:04] — Widget Kartlarına Gerçek Frosted Glass Efekti & Small Hava Durumu Metin Çakışma Düzeltmesi
+- **Özet:**
+  1. **Gerçek Frosted Glass Widget Yüzeyi:** 3 widget kartı (`.device-card.widget-card`) koyu opak tondan çıkarılarak arka plandaki kobalt/zümrüt duvar kağıdını kırıp parlatan şeffaf frosted-glass yüzeye (`rgba(255,255,255, 0.16 → 0.02)` diyagonal cam yansıması + `rgba(28,52,104, 0.28)` cam dolgu + `backdrop-filter: blur(18px) saturate(160%)` + parlak üst/sol cam kenarlık) geçirildi.
+  2. **Small (`S`) Hava Durumu Çakışma Düzeltmesi:** `S` boyutunda ve `<= 315px` dar kartlarda sağ üstteki `• Y: xx° D: xx°` eki gizlenip (zaten alttaki `Bugün` kutusunda yer alır) `.weather-hero-meta` bloğuna `flex: 1; min-width: 0; overflow: hidden;` ve `text-overflow: ellipsis` eklenerek nem oranı (`💧 %xx`) ile şehir adının üst üste binmesi tamamen giderildi.
+- **Etkilenen Dosyalar:**
+  - `public/js/widgets.js` (`.weather-hero-hl` sarmalayıcısı)
+  - `public/css/components.css` (`.device-card.widget-card` frosted glass ve `S` / `@container` hava durumu taşma koruması)
+  - `public/sw.js` (`tekfikir-iot-v60`)
+- **Geri Alma (Rollback):** `components.css` içindeki `.device-card.widget-card` cam kuralları ve `.weather-hero-hl` gizleme kuralı geri alınabilir.
+
+---
+
+## [2026-12-05 18:00] — Hava Durumu `S / M / L` (2×2 / 3×2 / 4×2) 3 Boyut Seçeneği & Widget'lar İçin Ortak Yarı Saydam Füme Cam Kimliği
+- **Özet:**
+  1. **Hava Durumu 3 Boyut (`S / M / L`):** Haftalık hava durumu widget'ının boyut sistemi tüm panelle uyumlu biçimde `S (2×2 — 5 gün kompakt)`, `M (3×2 — ara genişlikte 7 gün)` ve `L (4×2 — tam geniş 7 gün, varsayılan)` olarak 3 kademeye çıkarıldı; önceki `xl` kayıtları otomatik `l` olarak eşlenir.
+  2. **Widget ↔ Cihaz Kartı Görsel Ayrışması:** 3 widget kartındaki (Saat, Sıcaklık, Hava Durumu) birbirinden farklı renkli/kalın cihaz kartı kutuları kaldırılarak tamamı tek bir sakin **yarı saydam füme cam** (`rgba(10, 18, 38, 0.54 → 0.68)`, `blur(12px)`, ince nötr cam çerçeve, dış gölgesiz) bilgi paneli kimliğine geçirildi; böylece bilgi widget'ları ile basılabilir cihaz kontrol kartları ilk bakışta netçe ayrışır.
+- **Etkilenen Dosyalar:**
+  - `public/js/widgets.js` (`widget-weather` `S / M / L` boyutları ve araç çubuğu)
+  - `public/js/devicePrefs.js` (`xl` → `l` uyumluluk eşlemesi)
+  - `public/css/components.css` (`.device-card.widget-card` ortak yarı saydam füme cam yüzeyi ve `.widget-weather-card` `S/M/L` stilleri)
+  - `public/sw.js` (`tekfikir-iot-v59`)
+- **Geri Alma (Rollback):** `components.css` içinde `.device-card.widget-card` ortak cam stili yerine önceki ayrı renkli widget arka planları ve `L/XL` boyutları geri yüklenebilir.
+
+---
+
+## [2026-12-05 17:49] — Sıcaklık Kadranı Alt Boşluğun Azaltılması, İç Verilerin Büyütülmesi & Gösterge Noktası Parlaklık Yumuşatması
+- **Özet:**
+  1. Kadran SVG `viewBox` alanı (`0 8 180 154`), yarıçapı (`r="77"`, iç daire `r="60"`) ve konteyneri (`198×170px`) optimize edilerek alt kenardaki fazla boşluk giderildi; içteki durum (`0.84rem`), büyük derece (`3.2rem`), ondalık (`1.32rem`) ve nem (`0.96rem`) değerleri büyütüldü.
+  2. Halka üzerindeki aktif sıcaklık noktasının parlama halesi (`r="14"` `0.65` → `r="10"` `0.22`) ve nokta tonu (`#e8f3ff`, `r="5.6"`) yumuşatılarak göz almayan dengeli bir görünüm elde edildi.
+- **Etkilenen Dosyalar:**
+  - `public/js/widgets.js` (sıkı `viewBox`, büyütülen kadran yarıçapları, yumuşatılan nokta)
+  - `public/css/components.css` (`.gauge-wrap`, `.gauge-dot*`, `.gauge-temp*`, `.gauge-humidity`)
+  - `public/sw.js` (`tekfikir-iot-v58`)
+- **Geri Alma (Rollback):** `widgets.js` ve `components.css` içindeki önceki `viewBox` (`0 0 180 180`) ve `gauge-dot-halo` (`0.65`) değerlerine dönülebilir.
+
+---
+
+## [2026-12-05 17:47] — Sıcaklık Kadranında Kesikli Çizginin Kaldırılması & İç Daireye Hafif Gradient Kenarlık
+- **Özet:**
+  1. Oda sıcaklığı kadranındaki iç kesikli çizgi (`.gauge-ticks`) kaldırıldı.
+  2. Derece yazan iç füme cam daire (`r="57"`) için üst-soldan alt-sağa yumuşak gradient çerçeve (`dialRim`: `#7dd3fc` → `#5eead4` → şeffaf beyaz, `1.5px`) eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/js/widgets.js` (`gauge-ticks` kaldırıldı, `dialRim` gradient border eklendi)
+  - `public/css/components.css` (`.gauge-ticks` kaldırıldı, `.gauge-core-bg` `stroke-width: 1.5`)
+  - `public/sw.js` (`tekfikir-iot-v57`)
+- **Geri Alma (Rollback):** `widgets.js` ve `components.css` içine `gauge-ticks` yeniden eklenip `dialRim` kaldırılabilir.
+
+---
+
+## [2026-12-05 17:40] — Modern Optik Termostat Kadranı Efektleri & Yerel Space Grotesk Saat Fontu
+- **Özet:**
+  1. **Saat Fontu:** Yerel `public/fonts/space-grotesk-latin.woff2` (~22 KB, harici CDN yok) eklendi ve `--font-clock` üzerinden Saat widget'ına ince geometrik `Space Grotesk (300 Light)` rakam tipografisi uygulandı.
+  2. **Oda Sıcaklık Kadranı Efektleri:** Düz 2B yay görünümü yerine gömülü füme cam merkez kadranı (`.gauge-core-bg`), hassas iç derece çizgileri (`.gauge-ticks`), arkadan aydınlatmalı optik yay ışığı (`.gauge-glow` + `arcGlow` blur), ince cam üstü speküler parıltı (`.gauge-sheen`) ve ışıltılı beyaz gösterge noktası eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/fonts/space-grotesk-latin.woff2` (yeni yerel WOFF2 saat fontu)
+  - `public/css/tokens.css` (`@font-face 'Space Grotesk'`, `--font-clock`)
+  - `public/js/widgets.js` (kadran katmanları: `dialCore`, `gauge-ticks`, `gauge-glow`, `gauge-sheen`)
+  - `public/css/components.css` (`.clock-hm` Space Grotesk ve optik kadran stilleri)
+  - `public/sw.js` (`/fonts/space-grotesk-latin.woff2` önbelleğe eklendi, `tekfikir-iot-v56`)
+- **Geri Alma (Rollback):** `tokens.css` içinde `--font-clock` kaldırılıp `widgets.js` / `components.css` içindeki kadran glow/tick katmanları önceki düz yaya döndürülebilir.
+
+---
+
+## [2026-12-05 17:31] — Saat Widget Dikey Ortalama Düzeltmesi & Sıcaklık Halkasına Soğuk→Sıcak Gradient
+- **Özet:**
+  1. `.device-card[data-size="l"]` kuralının `.widget-clock-card` ve `.widget-gauge-card` üzerindeki `justify-content: center` hizalamasını ezmesi giderildi; Saat ve Yuvarlak Sıcaklık widget'ları kart içinde dikey/yatay tam merkeze oturdu.
+  2. Oda sıcaklığı dairesel halkasına (`widget-climate-gauge`) soldan sağa **soğuktan sıcağa** (`#38bdf8` buz mavisi → `#14b8a6` teal → `#22c55e` yeşil → `#f59e0b` amber → `#ef4444` mercan kırmızı) SVG `linearGradient` uygulandı ve arka iz üzerinde hafif (`0.18`) soğuk-sıcak skala ipucu eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/js/widgets.js` (`tempArcGrad` SVG gradient ve `.gauge-track-tint`)
+  - `public/css/components.css` (`.device-card.widget-clock-card[data-size="l"]`, `.device-card.widget-gauge-card[data-size="l"]`, `.gauge-track-tint`)
+  - `public/sw.js` (`tekfikir-iot-v55`)
+- **Geri Alma (Rollback):** `widgets.js` içindeki `tempArcGrad` kaldırılıp `.gauge-progress` yeniden `stroke: var(--gauge-color)` tek rengine döndürülebilir.
+
+---
+
+## [2026-12-05 17:26] — Master Odaya Saat, Yuvarlak Sıcaklık/Nem Halkası ve Canlı 7 Günlük Hava Durumu Bento Widget'larının Entegrasyonu
+- **Özet:**
+  1. **Canlı Hava Durumu Servisi (`src/services/weatherService.js` + `GET /api/weather`):** Ücretsiz Open-Meteo API üzerinden **Aydın, Efeler** (`.env` üzerinden `WEATHER_LOCATION`, `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_TIMEZONE` ile yapılandırılabilir) anlık sıcaklık, nem, hava durumu ve 7 günlük tahmini `15 dk` sunucu önbelleği + çevrimdışı yedek veriyle sunar.
+  2. **Master Oda Bento Widget'ları (`public/js/widgets.js`):**
+     - **Saat (`widget-clock` — `L 2×2` / `M 2×1`):** 24 saat formatında saniyeli canlı saat (`HH:MM:SS`) ve altında tam Türkçe tarih (`05 Aralık 2026 Cumartesi`).
+     - **Oda Sıcaklık & Nem Halkası (`widget-climate-gauge` — `L 2×2` / `M 2×1`):** `250°` açık dairesel halka (`14px` kalınlık), sıcaklığa göre dinamik renk (`<19°C` buz mavisi, `19–24°C` zümrüt-teal, `>24°C` sıcak şeftali/amber), derece açısında duran beyaz nokta, üst üste `°C / .x` derece ve altta nem (`💧 %46`).
+     - **Haftalık Hava Durumu (`widget-weather` — `XL 4×2` / `L 2×2`):** Sol ikon ile aynı yükseklikte büyük derece, yanında küçük dış ortam nem oranı (`💧 %xx`), durum/şehir özeti ve altta 7 günlük yatay tahmin şeridi.
+  3. **Düzenleme Modu & Cihaza Özel Grid Entegrasyonu:** Üç widget da `.devices-grid` içinde cihaz kartlarıyla birlikte sürüklenebilir, `M/L` veya `L/XL` boyutlandırılabilir ve `devicePrefs.js` ile cihaza özel `localStorage` düzenine kaydedilir (sunucu varsayılanına ve toplu aç/kapa akışına karışmaz).
+- **Etkilenen Dosyalar:**
+  - `src/services/weatherService.js` (yeni Open-Meteo servisi)
+  - `server.js` (`GET /api/weather` korumalı uç)
+  - `.env.example` (`WEATHER_*` ortam değişkenleri)
+  - `public/js/icons.js` (`clock`, `weather*` monokrom SVG ikonları)
+  - `public/js/widgets.js` (yeni widget render, canlı saat, halka ve hava durumu modülü)
+  - `public/js/devicePrefs.js` (`xl` boyut desteği ve `resolveSpaceGridEntries`)
+  - `public/js/components.js`, `public/js/app.js` (Master oda widget entegrasyonu ve düzenleme modu boyut desteği)
+  - `public/css/components.css` (`[data-size="xl"]` ve 3 widget kartının stilleri)
+  - `public/sw.js` (`/js/widgets.js` önbelleğe eklendi, `tekfikir-iot-v54`)
+- **Geri Alma (Rollback):** `src/services/weatherService.js` ve `public/js/widgets.js` silinip `server.js`, `components.js`, `app.js`, `devicePrefs.js` ve `components.css` içindeki widget blokları kaldırılabilir.
+
+---
+
 ## [2026-12-05 16:18] — Duvar Kağıdı Saydamlığının Yumuşatılması (`opacity: 0.58`)
 - **Özet:**
   1. `body::before` duvar kağıdı katmanına `opacity: 0.58` eklenerek koyu gece mavisi zemin (`#060d22`) üzerinde daha sakin, gözü yormayan ve yarı saydam bir görünüm elde edildi.

@@ -1,6 +1,12 @@
 import { getIcon } from './icons.js';
 import { store } from './state.js';
-import { resolveSpaceDevices } from './devicePrefs.js';
+import { resolveSpaceDevices, resolveSpaceGridEntries } from './devicePrefs.js';
+import {
+  buildWidgetCardHTML,
+  getMasterWidgetsForSpace,
+  getWidgetMeta,
+  handleClockWidgetClick,
+} from './widgets.js';
 
 const FAN_LABELS = ['Kapalı', 'Düşük', 'Orta', 'Yüksek'];
 const CLIMATE_MODES = [
@@ -841,11 +847,19 @@ export function renderDashboardContent(containerEl, snapshot, activeFilter) {
               </div>
             </header>
           `;
+          const spaceWidgets = isSingleRoom ? getMasterWidgetsForSpace(space.id) : [];
+          const gridEntries = resolveSpaceGridEntries(space.id, space.devices, spaceWidgets);
           return `
           <section class="space-section" data-space-section="${space.id}" style="--space-accent:${accent};--space-glow:${glow}">
             ${headerHTML}
             <div class="devices-grid">
-              ${resolveSpaceDevices(space.id, space.devices).map((dev) => buildDeviceCardHTML(space.id, dev)).join('')}
+              ${gridEntries
+                .map((entry) =>
+                  entry.isWidget
+                    ? buildWidgetCardHTML(space, entry.widgetMeta, entry.size)
+                    : buildDeviceCardHTML(space.id, entry.device)
+                )
+                .join('')}
             </div>
           </section>
         `;
@@ -896,7 +910,16 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
       const nextRight = rightBtn ? rightBtn.dataset.editRight : card.dataset.rightControl || 'metric';
 
       const space = store.snapshot?.spaces?.find((s) => s.id === spaceId);
-      const baseDevice = space?.devices?.find((d) => d.id === deviceId);
+      if (!space) return;
+
+      if (card.dataset.type === 'widget') {
+        const widgetMeta = getWidgetMeta(deviceId);
+        if (!widgetMeta) return;
+        card.outerHTML = buildWidgetCardHTML(space, widgetMeta, nextSize);
+        return;
+      }
+
+      const baseDevice = space.devices?.find((d) => d.id === deviceId);
       if (!baseDevice) return;
 
       const previewDevice = {
@@ -951,6 +974,12 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
 
     const card = e.target.closest('[data-device-card]');
     if (!card) return;
+    if (card.dataset.type === 'widget') {
+      if (card.dataset.widget === 'clock') {
+        handleClockWidgetClick(e, card);
+      }
+      return;
+    }
 
     const isCurrentlyOn = card.classList.contains('is-on');
     triggerDeviceToggleWithSafety(card.dataset.spaceId, card.dataset.deviceCard, !isCurrentlyOn);

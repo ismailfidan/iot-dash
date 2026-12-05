@@ -6,7 +6,7 @@
  */
 
 const STORAGE_KEY = 'tfr_device_grid_prefs_v1';
-const ALLOWED_SIZES = new Set(['s', 'm', 'l']);
+const ALLOWED_SIZES = new Set(['s', 'm', 'l', 'xl']);
 const ALLOWED_RIGHT_CONTROLS = new Set(['power', 'metric']);
 
 function createEmptyPrefs() {
@@ -230,4 +230,85 @@ export function resolveSpaceDevices(spaceId, serverDevices) {
   }
 
   return merged;
+}
+
+/**
+ * Oda içindeki widget + cihaz kartlarını bu cihaza özel sıralama ve boyutlarla birleştirir.
+ * Kullanıcı daha önce cihaz sıralaması kaydetmiş olsa bile yeni eklenen widget'ları üstte görünür kılar.
+ */
+export function resolveSpaceGridEntries(spaceId, serverDevices, widgets = []) {
+  const safeDevices = Array.isArray(serverDevices) ? serverDevices : [];
+  const safeWidgets = Array.isArray(widgets) ? widgets : [];
+
+  if (safeWidgets.length === 0) {
+    return resolveSpaceDevices(spaceId, safeDevices).map((device) => ({
+      isWidget: false,
+      device,
+    }));
+  }
+
+  const prefs = getDevicePrefs();
+  const savedItems = prefs.layouts[spaceId];
+  if (!Array.isArray(savedItems) || savedItems.length === 0) {
+    return [
+      ...safeWidgets.map((widgetMeta) => ({
+        isWidget: true,
+        widgetMeta,
+        size: widgetMeta.defaultSize,
+      })),
+      ...safeDevices.map((device) => ({
+        isWidget: false,
+        device,
+      })),
+    ];
+  }
+
+  const widgetMap = new Map(safeWidgets.map((w) => [w.id, w]));
+  const deviceMap = new Map(safeDevices.map((d) => [d.id, d]));
+  const entries = [];
+
+  for (const item of savedItems) {
+    if (widgetMap.has(item.id)) {
+      const widgetMeta = widgetMap.get(item.id);
+      const mappedSize = widgetMeta.kind === 'weather' && item.size === 'xl' ? 'l' : item.size;
+      const size = widgetMeta.allowedSizes.includes(mappedSize) ? mappedSize : widgetMeta.defaultSize;
+      entries.push({ isWidget: true, widgetMeta, size });
+      widgetMap.delete(item.id);
+      continue;
+    }
+
+    const dev = deviceMap.get(item.id);
+    if (!dev) continue;
+    const nextSize = ALLOWED_SIZES.has(item.size) && item.size !== 'xl' ? item.size : dev.size || 'm';
+    const nextRight =
+      dev.type === 'switch'
+        ? 'power'
+        : ALLOWED_RIGHT_CONTROLS.has(item.rightControl)
+          ? item.rightControl
+          : dev.rightControl || 'metric';
+    const clone = {
+      ...dev,
+      size: nextSize,
+      rightControl: nextRight,
+    };
+    if (dev.type === 'dimmer' || dev.type === 'slider' || dev.type === 'fan') {
+      clone.sliderStyle = nextSize === 'l' ? 'bar' : 'surface';
+    }
+    entries.push({ isWidget: false, device: clone });
+    deviceMap.delete(item.id);
+  }
+
+  // Daha önce kaydedilmiş düzende henüz bulunmayan yeni widget'ları en üste yerleştir
+  const missingWidgets = [...widgetMap.values()].map((widgetMeta) => ({
+    isWidget: true,
+    widgetMeta,
+    size: widgetMeta.defaultSize,
+  }));
+
+  const leftoverDevices = [...deviceMap.values()].map((device) => ({
+    isWidget: false,
+    device,
+  }));
+
+  return [...missingWidgets, ...entries, ...leftoverDevices];
 }

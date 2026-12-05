@@ -25,6 +25,11 @@ import {
   syncBulkButtonsUI,
   triggerSpaceBulkToggleWithSafety,
 } from './components.js';
+import {
+  startWeatherAutoRefresh,
+  startWidgetClockTicker,
+  updateMountedClockWidgets,
+} from './widgets.js';
 
 const authOverlay = document.getElementById('auth-overlay');
 const appShell = document.getElementById('app-shell');
@@ -480,6 +485,7 @@ store.subscribe((event, snapshot) => {
   renderNavigation(spaceNavEl, snapshot, store.activeFilter);
   renderScenes(scenesGridEl, snapshot);
   renderDashboardContent(dashboardContentEl, snapshot, store.activeFilter);
+  updateMountedClockWidgets();
   applyDeviceGridVars();
   updateHeaderTitles(snapshot, store.activeFilter);
   updateActiveDevicesBadge(snapshot);
@@ -542,6 +548,8 @@ async function startAuthenticatedApp() {
   try {
     await store.fetchInitialState();
     store.connectWebSocket();
+    startWidgetClockTicker();
+    startWeatherAutoRefresh();
   } catch {
     showToast('Sunucu durumu alınamadı.');
   }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tekfikir-iot-v53';
+const CACHE_NAME = 'tekfikir-iot-v62';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -11,6 +11,7 @@ const STATIC_ASSETS = [
   '/js/devicePrefs.js',
   '/js/icons.js',
   '/js/state.js',
+  '/js/widgets.js',
   '/img/bg-wallpaper.svg',
   '/img/favicon.svg',
   '/img/logo-mini.svg',
@@ -18,6 +19,7 @@ const STATIC_ASSETS = [
   '/img/icon-512.png',
   '/fonts/plus-jakarta-sans-latin.woff2',
   '/fonts/plus-jakarta-sans-latin-ext.woff2',
+  '/fonts/space-grotesk-latin.woff2',
 ];
 
 self.addEventListener('install', (event) => {

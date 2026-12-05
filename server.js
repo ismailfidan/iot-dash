@@ -19,6 +19,7 @@ import {
 } from './src/security/auth.js';
 import { stateManager } from './src/state/stateManager.js';
 import { setupWebSockets } from './src/ws/wsHandler.js';
+import { getWeatherSnapshot } from './src/services/weatherService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3004;
@@ -230,6 +231,12 @@ app.delete('/api/admin/spaces/:spaceId/devices/:deviceId', requireAdminAuth, (re
 // --- Korumalı State API (WebSocket fallback & ilk yükleme) ---
 app.get('/api/state', requireAuth, (req, res) => {
   return res.json(stateManager.getSnapshot());
+});
+
+app.get('/api/weather', requireAuth, async (req, res) => {
+  const force = req.query.refresh === '1';
+  const data = await getWeatherSnapshot(force);
+  return res.json(data);
 });
 
 app.post('/api/devices/update', requireAuth, (req, res) => {
