@@ -1,6 +1,36 @@
 {
   "settings": {
-    "safetyDelaySec": 1
+    "safetyDelaySec": 1,
+    "widgets": {
+      "weather": {
+        "location": "Efeler, AYDIN",
+        "lat": 37.85,
+        "lon": 27.81,
+        "timezone": "Europe/Istanbul",
+        "refreshMinutes": 10
+      },
+      "clock": {
+        "syncSource": "server",
+        "timezone": "Europe/Istanbul",
+        "hourFormat": "24",
+        "showSeconds": true,
+        "offsetMinutes": 0,
+        "timerPresetsMin": [
+          1,
+          5,
+          10,
+          15,
+          30
+        ],
+        "soundEnabled": true
+      },
+      "climate": {
+        "minTemp": 10,
+        "maxTemp": 35,
+        "coolBelow": 18.5,
+        "warmAbove": 24
+      }
+    }
   },
   "spaces": [
     {
@@ -15,12 +45,20 @@
       "node": {
         "nodeId": "ESP32-MAIN-00",
         "role": "gateway",
-        "model": "ESP32 WROOM 32D",
+        "model": "ESP32 C3 MINI",
         "protocol": "Wi-Fi + ESP-NOW Master",
-        "macAddress": "AA:BB:CC:00:00:01",
+        "macAddress": "EC:62:60:09:89:7E",
         "online": true,
-        "rssi": -42,
-        "firmware": "v0.1-design"
+        "rssi": -53,
+        "firmware": "v1.0.0-sim",
+        "ip": "192.168.1.141",
+        "transport": "simulation",
+        "isRealHardware": false,
+        "lastSeenAt": 1796763375983,
+        "configVersion": 4,
+        "syncedVersion": 2,
+        "syncStatus": "pending",
+        "sensorsConfig": []
       },
       "sensors": {
         "temperature": 23.4,
@@ -56,12 +94,12 @@
           "sliderStyle": "surface",
           "rightControl": "power",
           "icon": "sparkle",
-          "on": false,
-          "value": 0,
+          "on": true,
+          "value": 80,
           "min": 0,
           "max": 100,
           "unit": "%",
-          "lastValue": 69,
+          "lastValue": 80,
           "safetyDelaySec": null
         },
         {
@@ -72,11 +110,11 @@
           "sliderStyle": "surface",
           "rightControl": "metric",
           "icon": "fan",
-          "on": false,
-          "speed": 0,
-          "pwm": 0,
+          "on": true,
+          "speed": 2,
+          "pwm": 55,
           "autoMode": false,
-          "lastPwm": 64,
+          "lastPwm": 55,
           "safetyDelaySec": null
         },
         {
@@ -88,11 +126,11 @@
           "rightControl": "metric",
           "icon": "blinds",
           "on": true,
-          "value": 70,
+          "value": 80,
           "min": 0,
           "max": 100,
           "unit": "%",
-          "lastValue": 70,
+          "lastValue": 80,
           "safetyDelaySec": null
         },
         {
@@ -103,8 +141,8 @@
           "sliderStyle": "surface",
           "rightControl": "power",
           "icon": "sparkle",
-          "on": true,
-          "value": 51,
+          "on": false,
+          "value": 0,
           "min": 0,
           "max": 100,
           "unit": "%",
@@ -119,9 +157,9 @@
           "sliderStyle": "surface",
           "rightControl": "power",
           "icon": "fan",
-          "on": true,
-          "speed": 2,
-          "pwm": 50,
+          "on": false,
+          "speed": 0,
+          "pwm": 0,
           "autoMode": false,
           "lastPwm": 50,
           "safetyDelaySec": null
@@ -155,7 +193,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "monitor",
-          "on": false,
+          "on": true,
           "macAddress": "A4:BB:6D:1F:82:0C",
           "safetyDelaySec": null
         },
@@ -182,7 +220,7 @@
           "min": 0,
           "max": 100,
           "unit": "%",
-          "lastValue": 65,
+          "lastValue": 37,
           "safetyDelaySec": null
         },
         {
@@ -193,9 +231,9 @@
           "sliderStyle": "surface",
           "rightControl": "metric",
           "icon": "fan",
-          "on": true,
-          "speed": 2,
-          "pwm": 60,
+          "on": false,
+          "speed": 0,
+          "pwm": 0,
           "autoMode": false,
           "lastPwm": 60,
           "safetyDelaySec": null
@@ -243,7 +281,11 @@
         "widget-clock",
         "widget-climate-gauge",
         "widget-weather"
-      ]
+      ],
+      "sensorCalibration": {
+        "tempOffset": 0,
+        "humidityOffset": 0
+      }
     },
     {
       "id": "mini-1",
@@ -262,7 +304,15 @@
         "macAddress": "AA:BB:CC:00:01:01",
         "online": true,
         "rssi": -52,
-        "firmware": "v0.1-design"
+        "firmware": "v0.1-design",
+        "ip": null,
+        "transport": "simulation",
+        "isRealHardware": false,
+        "lastSeenAt": 0,
+        "configVersion": 1,
+        "syncedVersion": 1,
+        "syncStatus": "synced",
+        "sensorsConfig": []
       },
       "sensors": {
         "temperature": 22.8,
@@ -277,8 +327,8 @@
           "size": "m",
           "rightControl": "power",
           "icon": "bulb",
-          "on": true,
-          "safetyDelaySec": null
+          "on": false,
+          "safetyDelaySec": 3
         },
         {
           "id": "ofis-tavan-led-2",
@@ -287,7 +337,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "bulb",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -307,13 +357,17 @@
           "size": "s",
           "rightControl": "power",
           "icon": "lamp",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         }
       ],
       "widgets": [
         "widget-clock"
-      ]
+      ],
+      "sensorCalibration": {
+        "tempOffset": 0,
+        "humidityOffset": 0
+      }
     },
     {
       "id": "mini-2",
@@ -332,7 +386,15 @@
         "macAddress": "AA:BB:CC:00:02:01",
         "online": true,
         "rssi": -56,
-        "firmware": "v0.1-design"
+        "firmware": "v0.1-design",
+        "ip": null,
+        "transport": "simulation",
+        "isRealHardware": false,
+        "lastSeenAt": 0,
+        "configVersion": 1,
+        "syncedVersion": 1,
+        "syncStatus": "synced",
+        "sensorsConfig": []
       },
       "sensors": {
         "temperature": 24.6,
@@ -347,7 +409,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "bulb",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -368,14 +430,19 @@
           "sliderStyle": "surface",
           "rightControl": "metric",
           "icon": "fan",
-          "on": true,
-          "speed": 3,
-          "pwm": 85,
+          "on": false,
+          "speed": 0,
+          "pwm": 0,
           "autoMode": false,
-          "safetyDelaySec": null
+          "safetyDelaySec": null,
+          "lastPwm": 85
         }
       ],
-      "widgets": []
+      "widgets": [],
+      "sensorCalibration": {
+        "tempOffset": 0,
+        "humidityOffset": 0
+      }
     },
     {
       "id": "mini-3",
@@ -394,7 +461,15 @@
         "macAddress": "AA:BB:CC:00:03:01",
         "online": true,
         "rssi": -60,
-        "firmware": "v0.1-design"
+        "firmware": "v0.1-design",
+        "ip": null,
+        "transport": "simulation",
+        "isRealHardware": false,
+        "lastSeenAt": 0,
+        "configVersion": 1,
+        "syncedVersion": 1,
+        "syncStatus": "synced",
+        "sensorsConfig": []
       },
       "sensors": {
         "temperature": 23.1,
@@ -409,7 +484,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "bulb",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -419,7 +494,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "bulb",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -449,7 +524,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "sparkle",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -459,7 +534,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "sparkle",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -477,7 +552,11 @@
           "safetyDelaySec": null
         }
       ],
-      "widgets": []
+      "widgets": [],
+      "sensorCalibration": {
+        "tempOffset": 0,
+        "humidityOffset": 0
+      }
     },
     {
       "id": "mini-4",
@@ -496,7 +575,15 @@
         "macAddress": "AA:BB:CC:00:04:01",
         "online": true,
         "rssi": -58,
-        "firmware": "v0.1-design"
+        "firmware": "v0.1-design",
+        "ip": null,
+        "transport": "simulation",
+        "isRealHardware": false,
+        "lastSeenAt": 0,
+        "configVersion": 1,
+        "syncedVersion": 1,
+        "syncStatus": "synced",
+        "sensorsConfig": []
       },
       "sensors": {
         "temperature": 21.6,
@@ -511,7 +598,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "bulb",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -522,16 +609,20 @@
           "sliderStyle": "surface",
           "rightControl": "metric",
           "icon": "sparkle",
-          "on": true,
-          "value": 35,
+          "on": false,
+          "value": 0,
           "min": 0,
           "max": 100,
           "unit": "%",
           "safetyDelaySec": null,
-          "lastValue": 35
+          "lastValue": 20
         }
       ],
-      "widgets": []
+      "widgets": [],
+      "sensorCalibration": {
+        "tempOffset": 0,
+        "humidityOffset": 0
+      }
     },
     {
       "id": "mini-5",
@@ -550,7 +641,15 @@
         "macAddress": "AA:BB:CC:00:05:01",
         "online": true,
         "rssi": -65,
-        "firmware": "v0.1-design"
+        "firmware": "v0.1-design",
+        "ip": null,
+        "transport": "simulation",
+        "isRealHardware": false,
+        "lastSeenAt": 0,
+        "configVersion": 1,
+        "syncedVersion": 1,
+        "syncStatus": "synced",
+        "sensorsConfig": []
       },
       "sensors": {
         "temperature": 20.4,
@@ -567,11 +666,12 @@
           "rightControl": "metric",
           "icon": "sparkle",
           "on": false,
-          "value": 60,
+          "value": 0,
           "min": 0,
           "max": 100,
           "unit": "%",
-          "safetyDelaySec": null
+          "safetyDelaySec": null,
+          "lastValue": 60
         },
         {
           "id": "gozcu-camera-power",
@@ -580,7 +680,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "shield",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -594,8 +694,158 @@
           "safetyDelaySec": null
         }
       ],
-      "widgets": []
+      "widgets": [],
+      "sensorCalibration": {
+        "tempOffset": 0,
+        "humidityOffset": 0
+      }
     }
   ],
-  "updatedAt": 1796743920572
+  "scenes": [
+    {
+      "id": "home",
+      "name": "Çalışma Modu",
+      "description": "Ofis, Lazer ve Montaj çalışma aydınlatmaları açılır",
+      "icon": "monitor",
+      "accent": "#38bdf8",
+      "scope": "selected-only",
+      "safetyDelaySec": null,
+      "actions": [
+        {
+          "spaceId": "mini-1",
+          "deviceId": "ofis-light-main",
+          "on": true,
+          "value": 85
+        },
+        {
+          "spaceId": "mini-1",
+          "deviceId": "ofis-desk-lamp",
+          "on": true,
+          "value": 75
+        },
+        {
+          "spaceId": "mini-1",
+          "deviceId": "ofis-blinds",
+          "on": true,
+          "value": 80
+        },
+        {
+          "spaceId": "mini-2",
+          "deviceId": "lazer-light-main",
+          "on": true
+        },
+        {
+          "spaceId": "mini-3",
+          "deviceId": "montaj-light-main",
+          "on": true,
+          "value": 85
+        }
+      ]
+    },
+    {
+      "id": "night",
+      "name": "Gece Modu",
+      "description": "Koridor loş LED ve Gözcü kamera aktif kalır, diğerleri kapanır",
+      "icon": "moon",
+      "accent": "#a78bfa",
+      "scope": "close-others",
+      "safetyDelaySec": null,
+      "actions": [
+        {
+          "spaceId": "mini-4",
+          "deviceId": "koridor-light-amb",
+          "on": true,
+          "value": 20
+        },
+        {
+          "spaceId": "mini-5",
+          "deviceId": "gozcu-camera-power",
+          "on": true
+        }
+      ]
+    },
+    {
+      "id": "all-off",
+      "name": "Tümü Kapat",
+      "description": "WOL hariç tüm alanlardaki aktif cihazları kapatır",
+      "icon": "power",
+      "accent": "#fb7185",
+      "scope": "close-others",
+      "safetyDelaySec": 2,
+      "actions": [
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-switch-s",
+          "on": false
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-outlet-s",
+          "on": false
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-dimmer-m-metric",
+          "on": false
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-fan-m-metric",
+          "on": false
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-slider-m-power",
+          "on": false
+        }
+      ]
+    },
+    {
+      "id": "scene-mxf3rwyx-aqxi",
+      "name": "fwerer",
+      "description": "",
+      "icon": "sparkle",
+      "accent": "#38bdf8",
+      "scope": "close-others",
+      "safetyDelaySec": null,
+      "actions": [
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-dimmer-m-metric",
+          "on": true,
+          "value": 80
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-fan-m-metric",
+          "on": true,
+          "pwm": 55
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-slider-m-power",
+          "on": true,
+          "value": 80
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-switch-m",
+          "on": true
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-pc-wol",
+          "on": true
+        },
+        {
+          "spaceId": "hub-main",
+          "deviceId": "master-climate-l",
+          "on": true,
+          "targetTemp": 22,
+          "mode": "cool"
+        }
+      ]
+    }
+  ],
+  "updatedAt": 1796767594325
 }

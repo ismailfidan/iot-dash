@@ -59,8 +59,487 @@ function getDeviceStateText(device) {
  * Güvenlik Geri Sayımı (Yanlış Dokunma Koruması) & Sıralı Toplu Aç/Kapa Kuyruk Deposu
  */
 const pendingToggles = new Map();
+const pendingScenes = new Map();
 const bulkQueues = new Map();
 const SEQUENTIAL_MIN_STEP_MS = 220;
+
+let activeSceneRun = null; // { sceneId, steps, index, timer, completed, total }
+let scenePreCountdown = null; // { sceneId, remainingSec, intervalId }
+let sceneAutoClose = null; // { remainingSec, intervalId }
+let sceneModalOpenedAt = 0;
+const SCENE_PRE_COUNTDOWN_SEC = 5;
+const SCENE_AUTO_CLOSE_SEC = 5;
+
+function getEffectiveSceneStepDelayMs(scene) {
+  const snapshot = store.snapshot;
+  let sec = 0;
+  if (scene && typeof scene.safetyDelaySec === 'number') {
+    sec = scene.safetyDelaySec;
+  } else {
+    sec = Number(snapshot?.settings?.safetyDelaySec ?? 1);
+  }
+  const ms = Number.isFinite(sec) ? Math.max(0, Math.round(sec * 1000)) : 1000;
+  return Math.max(280, ms);
+}
+
+function buildSceneExecutionSteps(scene, snapshot) {
+  if (!scene || !snapshot?.spaces) return [];
+  const steps = [];
+  const seenKeys = new Set();
+
+  for (const act of scene.actions || []) {
+    const space = snapshot.spaces.find((s) => s.id === act.spaceId);
+    const dev = space?.devices?.find((d) => d.id === act.deviceId);
+    if (!space || !dev) continue;
+    seenKeys.add(`${space.id}::${dev.id}`);
+
+    let patch = { on: Boolean(act.on) };
+    let targetLabel = act.on ? 'Açılacak' : 'Kapanacak';
+    let isTurningOn = Boolean(act.on);
+
+    if (dev.type === 'radar') {
+      if (act.sensorMode === 'auto') {
+        patch = { sensorMode: 'auto' };
+        targetLabel = 'Otomatik Sensör';
+        isTurningOn = true;
+      } else {
+        patch = { sensorMode: 'manual', on: Boolean(act.on) };
+        targetLabel = act.on ? 'Sürekli Açık' : 'Manuel Kapalı';
+        isTurningOn = Boolean(act.on);
+      }
+    } else if (dev.type === 'dimmer' || dev.type === 'slider') {
+      if (act.on) {
+        const v = typeof act.value === 'number' ? act.value : dev.lastValue || 80;
+        patch = { on: true, value: v };
+        targetLabel = `Aç • %${v}`;
+      } else {
+        patch = { on: false };
+        targetLabel = 'Kapanacak';
+      }
+    } else if (dev.type === 'fan') {
+      if (act.on) {
+        const p = typeof act.pwm === 'number' ? act.pwm : dev.lastPwm || 55;
+        patch = { on: true, pwm: p };
+        targetLabel = `Aç • Hız %${p}`;
+      } else {
+        patch = { on: false };
+        targetLabel = 'Kapanacak';
+      }
+    } else if (dev.type === 'climate') {
+      if (act.on) {
+        const t = typeof act.targetTemp === 'number' ? act.targetTemp : dev.targetTemp || 23;
+        const m = act.mode || dev.mode || 'cool';
+        const modeObj = CLIMATE_MODES.find((cm) => cm.id === m);
+        patch = { on: true, targetTemp: t, mode: m };
+        targetLabel = `${modeObj ? modeObj.label : 'Aç'} • ${t}°C`;
+      } else {
+        patch = { on: false };
+        targetLabel = 'Kapanacak';
+      }
+    }
+
+    steps.push({
+      spaceId: space.id,
+      spaceName: space.name,
+      spaceAccent: space.theme?.accent || '#38bdf8',
+      device: dev,
+      patch,
+      targetLabel,
+      isTurningOn,
+    });
+  }
+
+  if (scene.scope === 'close-others') {
+    for (const space of snapshot.spaces) {
+      for (const dev of space.devices || []) {
+        const key = `${space.id}::${dev.id}`;
+        if (seenKeys.has(key)) continue;
+        if (dev.type === 'wol') continue; // WOL bilgisayar/sunucu korunur
+        if (dev.type === 'radar') {
+          if (dev.sensorMode !== 'auto' || dev.on) {
+            steps.push({
+              spaceId: space.id,
+              spaceName: space.name,
+              spaceAccent: space.theme?.accent || '#38bdf8',
+              device: dev,
+              patch: { sensorMode: 'auto', motionDetected: false },
+              targetLabel: 'Oto Bekleme',
+              isTurningOn: false,
+            });
+          }
+          continue;
+        }
+        if (dev.on) {
+          steps.push({
+            spaceId: space.id,
+            spaceName: space.name,
+            spaceAccent: space.theme?.accent || '#38bdf8',
+            device: dev,
+            patch: { on: false },
+            targetLabel: 'Kapanacak',
+            isTurningOn: false,
+          });
+        }
+      }
+    }
+  }
+
+  return steps;
+}
+
+function buildSceneStartInnerHTML(iconName, labelText, withFill = false) {
+  const fillHTML = withFill ? '<span class="scene-start-fill" aria-hidden="true"></span>' : '';
+  return `${fillHTML}<span class="scene-start-content"><span class="scene-start-icon-box">${getIcon(iconName)}</span><span class="scene-start-text">${labelText}</span></span>`;
+}
+
+function cancelSceneAutoClose() {
+  if (!sceneAutoClose) return false;
+  clearInterval(sceneAutoClose.intervalId);
+  sceneAutoClose = null;
+  return true;
+}
+
+function startSceneAutoCloseCountdown() {
+  cancelSceneAutoClose();
+  sceneAutoClose = {
+    remainingSec: SCENE_AUTO_CLOSE_SEC,
+    intervalId: null,
+  };
+  syncSceneExecStartButton();
+
+  sceneAutoClose.intervalId = setInterval(() => {
+    if (!sceneAutoClose) return;
+    sceneAutoClose.remainingSec -= 1;
+    if (sceneAutoClose.remainingSec <= 0) {
+      cancelSceneAutoClose();
+      closeSceneExecModal(true);
+      return;
+    }
+    const textEl = document.querySelector('#scene-exec-start-btn .scene-start-text');
+    if (textEl) {
+      textEl.textContent = `TAMAMLANDI • ${sceneAutoClose.remainingSec} SN SONRA KAPANIYOR`;
+    }
+  }, 1000);
+}
+
+function syncSceneExecStartButton() {
+  const btn = document.getElementById('scene-exec-start-btn');
+  if (!btn) return;
+  const total = Number(btn.dataset.totalSteps || 0);
+  if (scenePreCountdown) {
+    btn.classList.remove('is-running', 'is-done');
+    if (!btn.classList.contains('is-countdown')) {
+      btn.style.setProperty('--countdown-duration', `${SCENE_PRE_COUNTDOWN_SEC * 1000}ms`);
+      btn.classList.add('is-countdown');
+    }
+    btn.innerHTML = buildSceneStartInnerHTML(
+      'x',
+      `${scenePreCountdown.remainingSec} SN İÇİNDE BAŞLIYOR — İPTAL ET`,
+      true
+    );
+  } else if (activeSceneRun) {
+    const current = Math.min(activeSceneRun.completed + 1, activeSceneRun.total);
+    btn.classList.remove('is-done', 'is-countdown');
+    btn.style.removeProperty('--countdown-duration');
+    btn.classList.add('is-running');
+    btn.innerHTML = buildSceneStartInnerHTML('x', `İPTAL ET (${current} / ${activeSceneRun.total})`);
+  } else if (btn.dataset.finished === 'true') {
+    btn.classList.remove('is-running', 'is-countdown');
+    btn.style.removeProperty('--countdown-duration');
+    btn.classList.add('is-done');
+    const closeSuffix = sceneAutoClose
+      ? ` • ${sceneAutoClose.remainingSec} SN SONRA KAPANIYOR`
+      : '';
+    btn.innerHTML = buildSceneStartInnerHTML('check', `TAMAMLANDI${closeSuffix}`);
+  } else {
+    btn.classList.remove('is-running', 'is-done', 'is-countdown');
+    btn.style.removeProperty('--countdown-duration');
+    btn.innerHTML = buildSceneStartInnerHTML(
+      'play',
+      `SENARYOYU BAŞLAT${total > 0 ? ` (${total} CİHAZ)` : ''}`
+    );
+  }
+}
+
+function updatePreCountdownLabelOnly() {
+  const btn = document.getElementById('scene-exec-start-btn');
+  if (!btn || !scenePreCountdown) return;
+  const textEl = btn.querySelector('.scene-start-text');
+  if (textEl) {
+    textEl.textContent = `${scenePreCountdown.remainingSec} SN İÇİNDE BAŞLIYOR — İPTAL ET`;
+  }
+}
+
+export function cancelScenePreCountdown() {
+  if (!scenePreCountdown) return false;
+  clearInterval(scenePreCountdown.intervalId);
+  scenePreCountdown = null;
+  syncSceneExecStartButton();
+  return true;
+}
+
+export function cancelSceneSequentialRun() {
+  cancelSceneAutoClose();
+  const cancelledPre = cancelScenePreCountdown();
+  if (!activeSceneRun) return cancelledPre;
+  if (activeSceneRun.timer) {
+    clearTimeout(activeSceneRun.timer);
+  }
+  const modal = document.getElementById('scene-exec-modal');
+  if (modal) {
+    modal.querySelectorAll('.device-card').forEach((card) => {
+      card.classList.remove('is-pending', 'is-pending-on', 'is-queued');
+      card.style.removeProperty('--safety-duration');
+    });
+  }
+  activeSceneRun = null;
+  syncSceneExecStartButton();
+  return true;
+}
+
+function processNextSceneStep() {
+  if (!activeSceneRun) return;
+  const { sceneId, steps, index, stepDelayMs } = activeSceneRun;
+
+  if (index >= steps.length) {
+    activeSceneRun = null;
+    const btn = document.getElementById('scene-exec-start-btn');
+    if (btn) btn.dataset.finished = 'true';
+    store.sendSceneApply(sceneId);
+    startSceneAutoCloseCountdown();
+    return;
+  }
+
+  const step = steps[index];
+  const modal = document.getElementById('scene-exec-modal');
+  const itemEl = modal?.querySelector(`[data-scene-step-idx="${index}"]`);
+  const card = itemEl?.querySelector('[data-device-card]');
+
+  syncSceneExecStartButton();
+
+  if (card) {
+    card.classList.remove('is-queued');
+    card.style.setProperty('--safety-duration', `${stepDelayMs}ms`);
+    card.classList.remove('is-pending', 'is-pending-on');
+    void card.offsetWidth;
+    card.classList.add('is-pending');
+    if (step.isTurningOn) card.classList.add('is-pending-on');
+    itemEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  activeSceneRun.timer = setTimeout(() => {
+    if (!activeSceneRun) return;
+    if (card) {
+      card.classList.remove('is-pending', 'is-pending-on');
+      card.style.removeProperty('--safety-duration');
+    }
+    if (itemEl) {
+      itemEl.classList.add('is-step-done');
+    }
+
+    store.sendDeviceUpdate(step.spaceId, step.device.id, step.patch);
+
+    activeSceneRun.completed += 1;
+    activeSceneRun.index += 1;
+    processNextSceneStep();
+  }, stepDelayMs);
+}
+
+function beginSceneSequentialSteps(sceneId) {
+  const snapshot = store.snapshot;
+  const scene = snapshot?.scenes?.find((s) => s.id === sceneId);
+  if (!scene) return;
+
+  const steps = buildSceneExecutionSteps(scene, snapshot);
+  const btn = document.getElementById('scene-exec-start-btn');
+  if (btn) btn.dataset.finished = 'false';
+
+  if (steps.length === 0) {
+    store.sendSceneApply(sceneId);
+    if (btn) btn.dataset.finished = 'true';
+    startSceneAutoCloseCountdown();
+    return;
+  }
+
+  const modal = document.getElementById('scene-exec-modal');
+  if (modal) {
+    modal.querySelectorAll('[data-scene-step-idx]').forEach((el) => {
+      el.classList.remove('is-step-done');
+      el.querySelector('[data-device-card]')?.classList.add('is-queued');
+    });
+  }
+
+  activeSceneRun = {
+    sceneId,
+    steps,
+    index: 0,
+    completed: 0,
+    total: steps.length,
+    stepDelayMs: getEffectiveSceneStepDelayMs(scene),
+    timer: null,
+  };
+
+  processNextSceneStep();
+}
+
+function startSceneSequentialRun(sceneId) {
+  // Geri sayım veya sıralı çalışma sürerken tıklanırsa iptal et
+  if (scenePreCountdown) {
+    cancelScenePreCountdown();
+    return;
+  }
+  if (activeSceneRun) {
+    cancelSceneSequentialRun();
+    return;
+  }
+
+  cancelSceneAutoClose();
+  const btn = document.getElementById('scene-exec-start-btn');
+  if (btn) btn.dataset.finished = 'false';
+
+  // 5'ten geriye sayım başlat; 5 sn bitince sıralı tetikleme başlar
+  scenePreCountdown = {
+    sceneId,
+    remainingSec: SCENE_PRE_COUNTDOWN_SEC,
+    intervalId: null,
+  };
+  syncSceneExecStartButton();
+
+  scenePreCountdown.intervalId = setInterval(() => {
+    if (!scenePreCountdown) return;
+    scenePreCountdown.remainingSec -= 1;
+    if (scenePreCountdown.remainingSec <= 0) {
+      const targetId = scenePreCountdown.sceneId;
+      clearInterval(scenePreCountdown.intervalId);
+      scenePreCountdown = null;
+      beginSceneSequentialSteps(targetId);
+      return;
+    }
+    updatePreCountdownLabelOnly();
+  }, 1000);
+}
+
+export function closeSceneExecModal(forceReturnToDash = false) {
+  const btn = document.getElementById('scene-exec-start-btn');
+  const wasFinished = btn?.dataset.finished === 'true';
+  cancelSceneSequentialRun();
+  const backdrop = document.getElementById('scene-exec-backdrop');
+  const modal = document.getElementById('scene-exec-modal');
+  if (backdrop) backdrop.classList.add('hidden');
+  if (modal) modal.innerHTML = '';
+
+  if (forceReturnToDash || wasFinished) {
+    const firstSpaceId = store.snapshot?.spaces?.[0]?.id || 'hub-main';
+    store.setFilter(firstSpaceId);
+  }
+}
+
+export function openSceneExecModal(sceneId) {
+  const snapshot = store.snapshot;
+  const scene = snapshot?.scenes?.find((s) => s.id === sceneId);
+  const backdrop = document.getElementById('scene-exec-backdrop');
+  const modal = document.getElementById('scene-exec-modal');
+  if (!scene || !backdrop || !modal) return;
+
+  cancelSceneSequentialRun();
+
+  const accent = scene.accent || '#38bdf8';
+  const steps = buildSceneExecutionSteps(scene, snapshot);
+  const descText =
+    scene.description ||
+    (scene.scope === 'close-others'
+      ? 'Seçilen cihazlar ayarlanır, diğer aktif cihazlar sırayla kapatılır'
+      : 'Senaryoya kayıtlı cihazlar sırayla uygulanır');
+
+  modal.style.setProperty('--scene-accent', accent);
+  modal.innerHTML = `
+    <div class="scene-exec-head">
+      <div class="scene-exec-title-group">
+        <div class="scene-exec-icon">${getIcon(scene.icon || 'sparkle')}</div>
+        <div class="scene-exec-titles">
+          <h3>${scene.name}</h3>
+          <p>${descText}</p>
+        </div>
+      </div>
+      <button type="button" class="scene-exec-close" data-scene-modal-close aria-label="Kapat">
+        ${getIcon('x')}
+      </button>
+    </div>
+
+    <div class="scene-exec-hero-action">
+      <button
+        type="button"
+        id="scene-exec-start-btn"
+        class="scene-exec-start-btn"
+        data-scene-exec-start="${scene.id}"
+        data-total-steps="${steps.length}"
+      >
+        ${buildSceneStartInnerHTML('play', `SENARYOYU BAŞLAT${steps.length > 0 ? ` (${steps.length} CİHAZ)` : ''}`)}
+      </button>
+    </div>
+
+    <div class="scene-exec-body">
+      <div class="scene-exec-list-head">
+        <span>Senaryodaki Cihazlar</span>
+        <span class="scene-exec-count-pill">${steps.length} Cihaz</span>
+      </div>
+      ${
+        steps.length === 0
+          ? `<div class="scene-exec-empty">Şu an kapatılacak veya değiştirilecek aktif cihaz bulunmuyor. Başlat'a basarak senaryoyu aktif olarak işaretleyebilirsiniz.</div>`
+          : `<div class="scene-exec-grid">
+              ${steps
+                .map((step, idx) => {
+                  const previewDev = { ...step.device, size: 'm' };
+                  return `
+                    <div
+                      class="scene-exec-item"
+                      data-scene-step-idx="${idx}"
+                      style="--space-accent:${step.spaceAccent}"
+                    >
+                      <div class="scene-exec-item-meta">
+                        <span class="scene-exec-room-tag">${step.spaceName}</span>
+                        <span class="scene-exec-target-tag ${step.isTurningOn ? 'is-on' : 'is-off'}">${step.targetLabel}</span>
+                      </div>
+                      ${buildDeviceCardHTML(step.spaceId, previewDev)}
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>`
+      }
+    </div>
+  `;
+
+  sceneModalOpenedAt = Date.now();
+  backdrop.classList.remove('hidden');
+
+  modal.querySelector('[data-scene-modal-close]')?.addEventListener('click', () => closeSceneExecModal());
+  modal.querySelector('[data-scene-exec-start]')?.addEventListener('click', () => {
+    startSceneSequentialRun(scene.id);
+  });
+
+  // Modal içindeki kartlara doğrudan tıklanırsa (çalışıyorsa iptal etsin)
+  modal.querySelector('.scene-exec-grid')?.addEventListener('click', (e) => {
+    const pendingRing = e.target.closest('[data-role="pending-ring"]');
+    if (pendingRing && activeSceneRun) {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelSceneSequentialRun();
+    }
+  });
+}
+
+export function cancelPendingScene(sceneId) {
+  const entry = pendingScenes.get(sceneId);
+  if (!entry) return false;
+  clearTimeout(entry.timer);
+  pendingScenes.delete(sceneId);
+  return true;
+}
+
+export function triggerSceneWithSafety(sceneId) {
+  openSceneExecModal(sceneId);
+}
 
 function getEffectiveSafetyDelayMs(spaceId, deviceId) {
   const snapshot = store.snapshot;
@@ -159,6 +638,12 @@ export function cancelSpaceBulkQueue(spaceId) {
 
 export function cancelAllPendingToggles(spaceId = null) {
   let cancelled = 0;
+  if (!spaceId) {
+    if (cancelSceneSequentialRun()) cancelled += 1;
+    for (const activeSceneId of [...pendingScenes.keys()]) {
+      if (cancelPendingScene(activeSceneId)) cancelled += 1;
+    }
+  }
   for (const activeSpaceId of [...bulkQueues.keys()]) {
     if (spaceId && activeSpaceId !== spaceId) continue;
     if (cancelSpaceBulkQueue(activeSpaceId)) cancelled += 1;
@@ -322,12 +807,14 @@ export function triggerSpaceBulkToggleWithSafety(spaceId, targetOn) {
  * DOM zaten çizilmişse ve oda meta verileri değişmemişse yalnızca aktif sınıfı ve rozetleri günceller (0ms reflow).
  */
 export function renderNavigation(navEl, snapshot, activeFilter) {
-  const navSignature = snapshot.spaces
-    .map((s) => `${s.id}|${s.name}|${s.icon}|${s.theme?.accent || ''}`)
-    .join(';;');
+  const scenesCount = Array.isArray(snapshot.scenes) ? snapshot.scenes.length : 0;
+  const navSignature =
+    snapshot.spaces
+      .map((s) => `${s.id}|${s.name}|${s.icon}|${s.theme?.accent || ''}`)
+      .join(';;') + `::scenes:${scenesCount}`;
 
   const existingBtns = navEl.querySelectorAll('[data-filter]');
-  if (existingBtns.length === snapshot.spaces.length && navEl.dataset.navSig === navSignature) {
+  if (existingBtns.length === snapshot.spaces.length + 1 && navEl.dataset.navSig === navSignature) {
     for (const space of snapshot.spaces) {
       const btn = navEl.querySelector(`[data-filter="${space.id}"]`);
       if (!btn) continue;
@@ -347,6 +834,11 @@ export function renderNavigation(navEl, snapshot, activeFilter) {
       } else if (badge) {
         badge.remove();
       }
+    }
+    const scenesBtn = navEl.querySelector('[data-filter="scenes"]');
+    if (scenesBtn) {
+      scenesBtn.classList.toggle('active', activeFilter === 'scenes');
+      scenesBtn.classList.toggle('has-active', Boolean(snapshot.activeScene));
     }
     return;
   }
@@ -377,37 +869,41 @@ export function renderNavigation(navEl, snapshot, activeFilter) {
     `;
   }
 
+  const sceneBadge = scenesCount > 0 ? `<span class="nav-badge">${scenesCount}</span>` : '';
+  html += `
+    <div class="nav-divider"></div>
+    <button
+      type="button"
+      class="nav-item ${activeFilter === 'scenes' ? 'active' : ''} ${snapshot.activeScene ? 'has-active' : ''}"
+      data-filter="scenes"
+      title="Hızlı Senaryolar (${scenesCount})"
+      style="--space-accent:#38bdf8;--space-glow:rgba(56, 189, 248, 0.22)"
+    >
+      <span class="nav-item-left">
+        ${getIcon('sparkle')}
+        <span class="nav-item-label">Senaryolar</span>
+      </span>
+      ${sceneBadge}
+    </button>
+  `;
+
   navEl.innerHTML = html;
 }
 
 /**
- * Üst Çubuk Kompakt İkonlu Hızlı Senaryo Butonları
+ * Senaryo sayfası açıkken aktif senaryo kartı sınıfını ve alt durum metnini günceller
  */
-export function renderScenes(scenesEl, snapshot) {
-  if (!scenesEl) return;
-  const existing = scenesEl.querySelectorAll('[data-scene-id]');
-  if (existing.length === snapshot.scenes.length) {
-    existing.forEach((btn) => {
-      btn.classList.toggle('active', snapshot.activeScene === btn.dataset.sceneId);
-    });
-    return;
-  }
-
-  scenesEl.innerHTML = snapshot.scenes
-    .map(
-      (scene) => `
-      <button
-        type="button"
-        class="topbar-scene-btn ${snapshot.activeScene === scene.id ? 'active' : ''}"
-        data-scene-id="${scene.id}"
-        title="${scene.name} — ${scene.description}"
-        aria-label="${scene.name}"
-      >
-        ${getIcon(scene.icon)}
-      </button>
-    `
-    )
-    .join('');
+export function renderScenes(_scenesEl, snapshot) {
+  const cards = document.querySelectorAll('[data-scene-card]');
+  if (cards.length === 0) return;
+  cards.forEach((card) => {
+    const isAct = snapshot.activeScene === card.dataset.sceneCard;
+    card.classList.toggle('is-on', isAct);
+    const st = card.querySelector('[data-role="scene-state-text"]');
+    if (st) {
+      st.textContent = isAct ? 'Aktif Senaryo' : card.dataset.sceneSub || '';
+    }
+  });
 }
 
 /**
@@ -730,10 +1226,7 @@ function applySurfaceSliderPreview(card, type, pct) {
 /**
  * Tek bir cihaz kartını DOM'da sıfırdan çizmeden akıcı şekilde günceller
  */
-export function patchDeviceCard(deviceId, device) {
-  const card = document.querySelector(`[data-device-card="${deviceId}"]`);
-  if (!card) return;
-
+function patchSingleDeviceCard(card, device) {
   // Kullanıcı şu an bu kartın yüzeyini parmağıyla/faresiyle sürüklüyorsa veya yeni bıraktıysa WebSocket yankısını ezme
   if (card.classList.contains('is-sliding')) return;
   const holdUntil = Number(card.dataset.slideHoldUntil || 0);
@@ -845,6 +1338,11 @@ export function patchDeviceCard(deviceId, device) {
   }
 }
 
+export function patchDeviceCard(deviceId, device) {
+  const cards = document.querySelectorAll(`[data-device-card="${deviceId}"]`);
+  cards.forEach((card) => patchSingleDeviceCard(card, device));
+}
+
 /**
  * Oda başlığı içindeki Tümünü Aç / Tümünü Kapat toplu kontrol butonları
  */
@@ -894,6 +1392,84 @@ export function renderDashboardContent(containerEl, snapshot, activeFilter) {
             `;
           })
           .join('')}
+      </div>
+    `;
+    return;
+  }
+
+  if (activeFilter === 'scenes') {
+    const scenes = Array.isArray(snapshot.scenes) ? snapshot.scenes : [];
+    if (scenes.length === 0) {
+      containerEl.innerHTML = `
+        <div class="scenes-empty-card">
+          ${getIcon('sparkle')}
+          <p>Henüz kayıtlı hızlı senaryo yok. <strong>/admin → Hızlı Senaryolar</strong> üzerinden yeni senaryo ekleyebilirsiniz.</p>
+        </div>
+      `;
+      return;
+    }
+
+    containerEl.innerHTML = `
+      <div class="spaces-stack is-single-room">
+        <section class="space-section" data-space-section="scenes">
+          <div class="devices-grid">
+            ${scenes
+              .map((scene) => {
+                const accent = scene.accent || '#38bdf8';
+                const isActive = snapshot.activeScene === scene.id;
+                const isPending = pendingScenes.has(scene.id);
+                const count = Array.isArray(scene.actions) ? scene.actions.length : 0;
+                const scopeShort =
+                  scene.scope === 'close-others'
+                    ? count > 0
+                      ? `${count} Cihaz • Diğerleri Kapanır`
+                      : 'Tümünü Kapat'
+                    : `${count} Cihaz`;
+                const subtitle = isActive ? 'Aktif Senaryo' : scopeShort;
+                return `
+                  <article
+                    class="device-card ${isActive ? 'is-on' : ''} ${isPending ? 'is-pending is-pending-on' : ''}"
+                    data-scene-card="${scene.id}"
+                    data-scene-sub="${scopeShort}"
+                    data-type="scene"
+                    data-size="m"
+                    data-right-control="power"
+                    style="--space-accent:${accent};--card-accent:${accent}"
+                    title="${scene.description || scene.name}"
+                  >
+                    <div class="device-top">
+                      <div class="device-identity">
+                        <div class="device-icon">
+                          ${getIcon(scene.icon || 'sparkle')}
+                        </div>
+                        <div class="device-info">
+                          <span class="device-name">${scene.name}</span>
+                          <span class="device-state-text" data-role="scene-state-text">${subtitle}</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        class="card-power-btn"
+                        data-action="scene-trigger"
+                        data-scene-id="${scene.id}"
+                        title="${scene.name} Senaryosunu Uygula"
+                        aria-label="${scene.name} Senaryosunu Uygula"
+                      >
+                        ${getIcon('power')}
+                      </button>
+                      <span class="card-pending-ring-btn" data-role="pending-ring" aria-label="İşlemi İptal Et" title="İptal etmek için dokun">
+                        ${getIcon('x')}
+                        <svg class="pending-ring-svg" viewBox="0 0 48 48" aria-hidden="true">
+                          <circle cx="24" cy="24" r="22.5"></circle>
+                        </svg>
+                      </span>
+                    </div>
+                  </article>
+                `;
+              })
+              .join('')}
+          </div>
+        </section>
       </div>
     `;
     return;
@@ -967,7 +1543,22 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
   scenesEl?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-scene-id]');
     if (!btn) return;
-    store.sendSceneApply(btn.dataset.sceneId);
+    openSceneExecModal(btn.dataset.sceneId);
+  });
+
+  document.getElementById('scene-exec-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'scene-exec-backdrop' && Date.now() - sceneModalOpenedAt > 250) {
+      closeSceneExecModal();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const backdrop = document.getElementById('scene-exec-backdrop');
+      if (backdrop && !backdrop.classList.contains('hidden')) {
+        closeSceneExecModal();
+      }
+    }
   });
 
   let justDragged = false;
@@ -1086,6 +1677,12 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
         '.touch-slider, .fan-steps, .climate-modes, .climate-bar, .radar-mode-toggle, [data-drag-handle]'
       )
     ) {
+      return;
+    }
+
+    const sceneCard = e.target.closest('[data-scene-card]');
+    if (sceneCard) {
+      openSceneExecModal(sceneCard.dataset.sceneCard);
       return;
     }
 

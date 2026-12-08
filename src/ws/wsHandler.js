@@ -7,6 +7,7 @@ import {
   verifySessionToken,
 } from '../security/auth.js';
 import { stateManager } from '../state/stateManager.js';
+import { esp32Manager } from '../services/esp32Manager.js';
 
 const MAX_WS_PAYLOAD = 16 * 1024; // 16 KB güvenlik sınırı
 
@@ -150,9 +151,11 @@ export function setupWebSockets(server) {
         return;
       }
 
-      // Gelecek aşamada ESP32 Ana Merkez'den gelen ESP-NOW telemetri ve durum güncellemeleri burada işlenecek
+      // ESP32 Ana Merkez'den gelen ESP-NOW telemetri, keşif ve durum güncellemeleri
       if (msg?.type === 'device:sync' && msg.spaceId && msg.deviceId && msg.patch) {
         stateManager.updateDevice(msg.spaceId, msg.deviceId, msg.patch, 'esp32-hub');
+      } else {
+        esp32Manager.handleHubMessage(msg);
       }
     });
 
@@ -161,6 +164,16 @@ export function setupWebSockets(server) {
       stateManager.setHubConnected(anyHubAlive);
       console.log('[ESP32-HUB] Ana Merkez bağlantısı kesildi.');
     });
+  });
+
+  // ESP32 Manager'a Ana Merkez (/ws/hub) gönderim kancasını bağla
+  esp32Manager.setHubSender((payload) => {
+    const serialized = JSON.stringify(payload);
+    for (const hub of hubWss.clients) {
+      if (hub.readyState === WebSocket.OPEN) {
+        hub.send(serialized);
+      }
+    }
   });
 
   // StateManager'dan gelen değişiklikleri tüm bağlı UI ve Hub istemcilerine yayınla

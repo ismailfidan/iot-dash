@@ -139,9 +139,11 @@
 
     <!-- Yan Menü (Header Altında Sol Sütun) -->
     <aside class="sidebar glass-panel">
-      <nav class="nav-list" id="space-nav" aria-label="Yaşam Alanları">
-        <!-- JS tarafından doldurulacak -->
-      </nav>
+      <div class="sidebar-scroll">
+        <nav class="nav-list" id="space-nav" aria-label="Yaşam Alanları">
+          <!-- JS tarafından doldurulacak -->
+        </nav>
+      </div>
 
       <div class="sidebar-footer">
         <button type="button" id="sidebar-toggle-btn" class="sidebar-toggle-icon-btn" title="Menüyü Daralt" aria-label="Menüyü Aç veya Daralt">
@@ -181,6 +183,11 @@
     aria-modal="false"
     aria-label="Cihaz Görünüm Ayarları"
   ></aside>
+
+  <!-- Hızlı Senaryo Çalıştırma Modalı -->
+  <div id="scene-exec-backdrop" class="scene-exec-backdrop hidden" role="dialog" aria-modal="true" aria-label="Senaryo Çalıştır">
+    <div id="scene-exec-modal" class="scene-exec-modal"></div>
+  </div>
 
   <!-- Bildirim Toast Alanı -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>

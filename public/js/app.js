@@ -26,6 +26,8 @@ import {
   triggerSpaceBulkToggleWithSafety,
 } from './components.js';
 import {
+  applyWidgetSettings,
+  getCalibratedSpaceSensors,
   startWeatherAutoRefresh,
   startWidgetClockTicker,
   updateMountedClockWidgets,
@@ -89,7 +91,7 @@ function setEditMode(enabled) {
 
 btnToggleEdit?.addEventListener('click', () => {
   closeDeviceSettings();
-  if (store.activeFilter === 'topology') {
+  if (store.activeFilter === 'topology' || store.activeFilter === 'scenes') {
     store.setFilter('hub-main');
   }
   setEditMode(true);
@@ -408,6 +410,19 @@ function updateHeaderTitles(snapshot, filter) {
     }
     pageHeadingEl?.style.setProperty('--space-accent', '#38bdf8');
     viewSensorsEl.innerHTML = `<span class="sensor-pill"><strong>${snapshot.spaces.length} Düğüm</strong></span>`;
+  } else if (filter === 'scenes') {
+    const scenes = Array.isArray(snapshot.scenes) ? snapshot.scenes : [];
+    const activeSceneObj = scenes.find((s) => s.id === snapshot.activeScene);
+    viewTitleEl.textContent = 'Hızlı Senaryolar';
+    if (viewSubtitleEl) viewSubtitleEl.textContent = 'Tek dokunuşla çoklu oda ve cihaz otomasyonu';
+    if (viewIconEl) {
+      viewIconEl.classList.remove('hidden');
+      viewIconEl.innerHTML = getIcon('sparkle');
+    }
+    pageHeadingEl?.style.setProperty('--space-accent', activeSceneObj?.accent || '#38bdf8');
+    viewSensorsEl.innerHTML = activeSceneObj
+      ? `<span class="sensor-pill"><strong>Aktif: ${activeSceneObj.name}</strong></span>`
+      : `<span class="sensor-pill"><strong>${scenes.length} Senaryo</strong></span>`;
   } else if (filter === 'topology') {
     viewTitleEl.textContent = 'ESP-NOW Ağı';
     if (viewSubtitleEl) viewSubtitleEl.textContent = 'Kablosuz Düğüm & Sinyal Topolojisi';
@@ -427,9 +442,10 @@ function updateHeaderTitles(snapshot, filter) {
         viewIconEl.innerHTML = getIcon(space.icon);
       }
       pageHeadingEl?.style.setProperty('--space-accent', space.theme?.accent || '#38bdf8');
+      const cal = getCalibratedSpaceSensors(space);
       viewSensorsEl.innerHTML = `
-        <span class="sensor-pill">${getIcon('thermometer')} <strong>${space.sensors.temperature.toFixed(1)}°C</strong></span>
-        <span class="sensor-pill">${getIcon('humidity')} <strong>%${space.sensors.humidity}</strong></span>
+        <span class="sensor-pill">${getIcon('thermometer')} <strong>${cal.temperature.toFixed(1)}°C</strong></span>
+        <span class="sensor-pill">${getIcon('humidity')} <strong>%${cal.humidity}</strong></span>
         <span class="node-pill">${getIcon('wifi')} <span>${space.node.rssi} dBm</span></span>
         ${buildSpaceBulkActionsHTML(space.id)}
       `;
@@ -463,6 +479,18 @@ store.subscribe((event, snapshot) => {
     return;
   }
 
+  if (event.type === 'scene:updated') {
+    renderNavigation(spaceNavEl, snapshot, store.activeFilter);
+    renderScenes(scenesGridEl, snapshot);
+    updateHeaderTitles(snapshot, store.activeFilter);
+    updateActiveDevicesBadge(snapshot);
+    const activeSc = snapshot.scenes?.find((s) => s.id === snapshot.activeScene);
+    if (activeSc && event.showToast) {
+      showToast(`"${activeSc.name}" uygulandı.`);
+    }
+    return;
+  }
+
   if (event.type === 'hub:status') {
     updateHeaderTitles(snapshot, store.activeFilter);
     showToast(snapshot.hubConnected ? 'ESP32 Ana Merkez bağlandı!' : 'ESP32 Ana Merkez bağlantısı kesildi.');
@@ -471,11 +499,13 @@ store.subscribe((event, snapshot) => {
 
   if (event.type === 'state:snapshot') {
     cancelAllPendingToggles();
+    applyWidgetSettings(snapshot.settings?.widgets, snapshot.serverTimeMs);
   }
 
   if (
     store.activeFilter !== 'all' &&
     store.activeFilter !== 'topology' &&
+    store.activeFilter !== 'scenes' &&
     snapshot.spaces?.length > 0 &&
     !snapshot.spaces.some((s) => s.id === store.activeFilter)
   ) {

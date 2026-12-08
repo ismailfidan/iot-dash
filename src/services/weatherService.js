@@ -1,23 +1,45 @@
 /**
- * Open-Meteo Tabanlı Canlı 7 Günlük Hava Durumu Servisi (Harici API anahtarı gerektirmez)
- * - 15 dakikalık sunucu içi önbellek
- * - Çevrimdışı / zaman aşımı durumunda güvenli yedek veri
+ * Open-Meteo Tabanlı Canlı 7 Günlük Hava Durumu & Konum Arama Servisi (API anahtarı gerektirmez)
+ * - /admin üzerinden yapılandırılan konum, enlem/boylam, saat dilimi ve yenileme süresini kullanır
+ * - Çevrimdışı / zaman aşımı durumunda güvenli yedek veri döner
  */
 
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const DEFAULT_CACHE_TTL_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6000;
 
 const DAYS_SHORT_TR = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 
 let cachedWeather = null;
 let cachedAt = 0;
+let cachedKey = '';
 
-function getWeatherConfig() {
-  const location = (process.env.WEATHER_LOCATION || 'Aydın, Efeler').trim();
-  const lat = Number(process.env.WEATHER_LAT) || 37.8444;
-  const lon = Number(process.env.WEATHER_LON) || 27.8458;
-  const timezone = (process.env.WEATHER_TIMEZONE || 'Europe/Istanbul').trim();
-  return { location, lat, lon, timezone };
+function resolveWeatherConfig(override = null) {
+  const location = String(
+    override?.location || process.env.WEATHER_LOCATION || 'Aydın, Efeler'
+  )
+    .trim()
+    .slice(0, 60);
+  const rawLat = override?.lat !== undefined ? Number(override.lat) : Number(process.env.WEATHER_LAT);
+  const rawLon = override?.lon !== undefined ? Number(override.lon) : Number(process.env.WEATHER_LON);
+  const lat = Number.isFinite(rawLat) && rawLat >= -90 && rawLat <= 90 ? rawLat : 37.8444;
+  const lon = Number.isFinite(rawLon) && rawLon >= -180 && rawLon <= 180 ? rawLon : 27.8458;
+  const timezone = String(
+    override?.timezone || process.env.WEATHER_TIMEZONE || 'Europe/Istanbul'
+  )
+    .trim()
+    .slice(0, 48);
+  const refreshMinutes = Number(override?.refreshMinutes);
+  const ttlMs =
+    Number.isFinite(refreshMinutes) && refreshMinutes >= 5 && refreshMinutes <= 180
+      ? refreshMinutes * 60 * 1000
+      : DEFAULT_CACHE_TTL_MS;
+  return { location, lat, lon, timezone, ttlMs };
+}
+
+export function invalidateWeatherCache() {
+  cachedWeather = null;
+  cachedAt = 0;
+  cachedKey = '';
 }
 
 function mapWmoCode(code) {
@@ -63,6 +85,9 @@ function buildFallbackWeather(cfg) {
 
   return {
     location: cfg.location,
+    lat: cfg.lat,
+    lon: cfg.lon,
+    timezone: cfg.timezone,
     source: 'fallback',
     updatedAt: Date.now(),
     current: {
@@ -78,11 +103,12 @@ function buildFallbackWeather(cfg) {
   };
 }
 
-export async function getWeatherSnapshot(forceRefresh = false) {
-  const cfg = getWeatherConfig();
+export async function getWeatherSnapshot(forceRefresh = false, overrideConfig = null) {
+  const cfg = resolveWeatherConfig(overrideConfig);
+  const cfgKey = `${cfg.location}|${cfg.lat.toFixed(4)}|${cfg.lon.toFixed(4)}|${cfg.timezone}`;
   const now = Date.now();
 
-  if (!forceRefresh && cachedWeather && now - cachedAt < CACHE_TTL_MS) {
+  if (!forceRefresh && cachedWeather && cachedKey === cfgKey && now - cachedAt < cfg.ttlMs) {
     return cachedWeather;
   }
 
@@ -127,6 +153,9 @@ export async function getWeatherSnapshot(forceRefresh = false) {
     const curMeta = mapWmoCode(cur.weather_code);
     const snapshot = {
       location: cfg.location,
+      lat: cfg.lat,
+      lon: cfg.lon,
+      timezone: cfg.timezone,
       source: 'open-meteo',
       updatedAt: Date.now(),
       current: {
@@ -143,12 +172,125 @@ export async function getWeatherSnapshot(forceRefresh = false) {
 
     cachedWeather = snapshot;
     cachedAt = Date.now();
+    cachedKey = cfgKey;
     return snapshot;
   } catch (err) {
     console.warn(`[Weather] Open-Meteo alınamadı (${err?.message || 'hata'}), yedek veri kullanılıyor.`);
-    if (cachedWeather) return cachedWeather;
+    if (cachedWeather && cachedKey === cfgKey) return cachedWeather;
     return buildFallbackWeather(cfg);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+function buildTurkishLocationLabel(item, fallbackName) {
+  const addr = item.address || {};
+  const province = addr.province || addr.state || addr.city || '';
+  const district = addr.town || addr.county || addr.city_district || addr.municipality || addr.suburb || '';
+  const rawName = item.name || fallbackName;
+
+  const parts = [];
+  if (province) parts.push(province);
+  if (district && district.toLowerCase() !== province.toLowerCase()) {
+    parts.push(district);
+  }
+  if (
+    rawName &&
+    !parts.some((p) => p.toLowerCase() === rawName.toLowerCase()) &&
+    parts.length < 2
+  ) {
+    parts.push(rawName);
+  }
+  return parts.join(', ') || rawName;
+}
+
+/**
+ * Şehir / ilçe / mahalle adından koordinat ve saat dilimi arar.
+ * Öncelik: OpenStreetMap Nominatim (Türkiye'deki tüm il/ilçe/mahalle desteği)
+ * Yedek: Open-Meteo Geocoding API
+ */
+export async function searchWeatherLocations(query) {
+  const q = String(query || '').trim().slice(0, 60);
+  if (q.length < 2) return [];
+
+  // 1) OpenStreetMap Nominatim (İl + İlçe aramalarında çok yüksek doğruluk)
+  const nomUrl = new URL('https://nominatim.openstreetmap.org/search');
+  nomUrl.searchParams.set('q', q);
+  nomUrl.searchParams.set('format', 'jsonv2');
+  nomUrl.searchParams.set('addressdetails', '1');
+  nomUrl.searchParams.set('accept-language', 'tr');
+  nomUrl.searchParams.set('limit', '8');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(nomUrl, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'tfr-iot-dashboard/1.0' },
+    });
+    if (res.ok) {
+      const list = await res.json();
+      if (Array.isArray(list) && list.length > 0) {
+        const seen = new Set();
+        const mapped = [];
+        for (const item of list) {
+          const lat = Math.round(Number(item.lat) * 10000) / 10000;
+          const lon = Math.round(Number(item.lon) * 10000) / 10000;
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+          const addr = item.address || {};
+          const label = buildTurkishLocationLabel(item, q);
+          const country = addr.country || '';
+          const dedupKey = `${label.toLowerCase()}|${country.toLowerCase()}`;
+          if (seen.has(dedupKey)) continue;
+          seen.add(dedupKey);
+          mapped.push({
+            name: item.name || label,
+            admin1: addr.province || addr.state || '',
+            country,
+            label,
+            lat,
+            lon,
+            timezone: String(addr.country_code || '').toLowerCase() === 'tr' ? 'Europe/Istanbul' : 'auto',
+          });
+          if (mapped.length >= 6) break;
+        }
+        if (mapped.length > 0) return mapped;
+      }
+    }
+  } catch {
+    // Nominatim erişilemezse Open-Meteo yedeğine düş
+  } finally {
+    clearTimeout(timer);
+  }
+
+  // 2) Yedek: Open-Meteo Geocoding API
+  const url = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  url.searchParams.set('name', q);
+  url.searchParams.set('count', '6');
+  url.searchParams.set('language', 'tr');
+  url.searchParams.set('format', 'json');
+
+  const fallbackController = new AbortController();
+  const fallbackTimer = setTimeout(() => fallbackController.abort(), FETCH_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(url, { signal: fallbackController.signal });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const results = Array.isArray(data.results) ? data.results : [];
+    return results.map((item) => ({
+      name: item.name || q,
+      admin1: item.admin1 || '',
+      country: item.country || '',
+      label: [item.admin1, item.name].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || item.name,
+      lat: Math.round(Number(item.latitude) * 10000) / 10000,
+      lon: Math.round(Number(item.longitude) * 10000) / 10000,
+      timezone: item.timezone || 'Europe/Istanbul',
+    }));
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(fallbackTimer);
   }
 }

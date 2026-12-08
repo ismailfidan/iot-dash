@@ -4,10 +4,320 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-09 01:09] — `/admin` Başlık Aksiyon ve Geri Butonları Birebir `44px` Simetri
+- **Özet:** `.admin-page-head .admin-btn` ve `.admin-back-btn` butonlarının tamamı `.admin-page-icon` ile birebir aynı **`44px`** yükseklik, `0 16px` yatay dolgu ve `700` ağırlığa eşitlendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/admin.css`
+  - `public/sw.js` (`tekfikir-iot-v94`)
+- **Geri Alma (Rollback):** `.admin-page-head .admin-btn` kuralı kaldırılabilir.
+
+---
+
+## [2026-12-09 01:08] — `/admin` Geri Dön Butonlarının Sağ Aksiyon Alanına Taşınması
+- **Özet:** Yeni Oda Ekle, Cihaz Ekle/Düzenle ve Hızlı Senaryo Ekle/Düzenle sayfalarındaki `.admin-back-btn` geri dönüş butonları başlığın solundan alınarak `+ Yeni Senaryo Ekle` / `+ Yeni Cihaz Ekle` butonlarıyla aynı konuma (sağ üst `.admin-actions-row` alanına) taşındı.
+- **Etkilenen Dosyalar:**
+  - `public/js/admin.js`
+  - `public/sw.js` (`tekfikir-iot-v93`)
+- **Geri Alma (Rollback):** 3 form başlığındaki `.admin-back-btn` blokları tekrar `.admin-page-title-group` içine alınabilir.
+
+---
+
+## [2026-12-09 01:06] — `/admin` Geri Butonu Yüksekliği (`44px`) ve Hızlı Senaryo Sol Blok Genişletmesi
+- **Özet:**
+  1. `.admin-back-btn` geri butonunun yüksekliği yanındaki `.admin-page-icon` kutucuğuyla birebir aynı (`44px`) yapıldı.
+  2. Hızlı Senaryo düzenleme sayfasındaki `.admin-split-layout` sol blok genişliği `minmax(520px, 1.08fr) minmax(0, 1fr)` olarak genişletilerek sağdaki gereksiz boşluk dengelendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/admin.css`
+  - `public/sw.js` (`tekfikir-iot-v92`)
+- **Geri Alma (Rollback):** `.admin-back-btn` ve `.admin-split-layout` değerleri eski haline döndürülebilir.
+
+---
+
+## [2026-12-09 01:02] — `/admin` Sidebar Buton Düzeltmesi (`renderScenesView` & Service Worker Admin Önbelleği)
+- **Özet:**
+  1. `public/js/admin.js` içinde `renderScenesView` satırında yanlışlıkla kalan `dev.id` referansı temizlenerek **Hızlı Senaryolar** sekmesinin tıklanmama hatası giderildi.
+  2. `public/sw.js` içinde `/admin` filtresi `url.pathname.includes('/admin')` yapılarak `/js/admin.js` ve `/css/admin.css` dosyalarının Service Worker önbelleğinden eski sürümle gelmesi engellendi.
+- **Etkilenen Dosyalar:**
+  - `public/js/admin.js`
+  - `public/sw.js` (`tekfikir-iot-v91`)
+- **Geri Alma (Rollback):** İlgili iki satır geri alınabilir.
+
+---
+
+## [2026-12-09 00:59] — `/admin` İnce UI/UX İyileştirmeleri (Özel Sayısal Stepper, Kalibrasyon, Sidebar, Güvenlik Önizleme & Kart Vurgusu)
+- **Özet:**
+  1. **Oda Kalibrasyon Satırları:** Oda adları büyütüldü (`1rem`), sağdaki sıfırlama (`0`) kutusu solundaki kalibreli sonuç kutusuyla birebir aynı yüksekliğe (`min-height: 48px`, `height: 100%`) getirildi.
+  2. **Özel Sayısal Stepper (`enhanceNumberInputs`):** Tüm sayısal inputlardaki native Web 2.0 tarayıcı okları gizlendi; yerine inputun sağında yan yana duran düz SVG `[▼][▲]` arttırma/azaltma butonları ve mouse tekerleği (scroll) desteği eklendi.
+  3. **Sidebar İnce Ayar:** Sağdaki numara kutucuklarının yazı ağırlığı `400` (regular) yapıldı; `+ Ekle` butonundaki artı işareti düz SVG ile dikeyde tam hizalandı.
+  4. **İkon Seçici:** Arama kutusunun sağındaki gereksiz `Seçili: ...` rozeti kaldırıldı.
+  5. **Güvenlik Süresi Sayfası:** Sol ayar bloğu genişletildi (`.safety-split-layout`) ve canlı önizleme kartı gerçek **Medium (M)** kart oranlarında (`92px` yükseklik, yatay yerleşim) gösterilecek şekilde düzenlendi.
+  6. **Özel Güvenlik Süresi → `Odaya Git` Vurgusu:** Listeden `Odaya Git` butonuna tıklandığında ilgili odadaki hedef cihaz kartının kenarlık rengi (`border-color`) boyut değiştirmeden 4 kez yanıp sönerek kullanıcıya yerini gösterir.
+- **Etkilenen Dosyalar:**
+  - `public/admin.html`
+  - `public/css/admin.css`
+  - `public/js/admin.js`
+  - `public/sw.js` (`tekfikir-iot-v90`)
+- **Geri Alma (Rollback):** `enhanceNumberInputs` ve `.is-highlight-pulse` blokları geri alınabilir.
+
+---
+
+## [2026-12-09 00:46] — `/admin` 3 Kartlı Sıcak Dock Sidebar ve Kompakt Yan Yana Form Düzeni
+- **Özet:**
+  1. **3 Kartlı Dock Sidebar (`admin.html`, `admin.css`, `admin.js`):** Üstteki soğuk/ayrı topbar kaldırılıp referans tasarıma uygun olarak sol kenarda **1) Marka Kartı (`TEK FİKİR • IOT SYSTEMS • V1.0 | 2026`)**, **2) 4 Renkli Hızlı Aksiyon Kutusu (`Dashboard`, `ESP32`, `Widget`, `Çıkış`)** ve **3) Ana Navigasyon Kartı** oluşturuldu.
+  2. **Sıcak Menü ve Sağ Numara Kutucukları:** Canlı camgöbeği (`#22d3ee`) bölüm başlıkları, çerçevesiz temiz pasif satırlar, aktif satırda yumuşak vurgulu çerçeve ve sağda büyütülmüş **`5px` radiuslu**, standart **`Plus Jakarta Sans` (`--font-sans` + `tabular-nums`)** fontlu numara kutucukları (`.admin-pill-mini`) uygulandı.
+  3. **Yan Yana Kompakt Form Alanları:** Widget Yönetimi (2'li / 3'lü / 4'lü satırlar), Senaryo Düzenleme (`Senaryo Adı` + `Kısa Açıklama`), Oda Sensörleri (`2×2` dengeli form) ve Güvenlik Süresi panellerindeki gereksiz tek satıra uzayan form alanları taşma ve kırpılma olmadan yan yana hizalandı.
+- **Etkilenen Dosyalar:**
+  - `public/admin.html`
+  - `public/css/admin.css`
+  - `public/js/admin.js`
+  - `public/sw.js` (`tekfikir-iot-v89`)
+- **Geri Alma (Rollback):** `admin.html`, `admin.css` ve `admin.js` bir önceki commit durumuna döndürülebilir.
+
+---
+
+## [2026-12-09 00:37] — Hava Durumu Konum Bulucu: Türkiye İl/İlçe Tam Desteği (Nominatim)
+- **Özet:** `src/services/weatherService.js` içindeki `searchWeatherLocations` fonksiyonu **OpenStreetMap Nominatim** öncelikli (+ Open-Meteo yedekli) hale getirildi. Böylece *"Aydın Efeler"*, *"Efeler"*, *"Aydın Nazilli"* gibi tüm Türkiye ilçe ve mahalleleri doğru `İl, İlçe` etiketi ve kesin koordinatlarıyla listeleniyor.
+- **Etkilenen Dosyalar:**
+  - `src/services/weatherService.js`
+- **Geri Alma (Rollback):** `searchWeatherLocations` içindeki Nominatim bloğu kaldırılarak yalnızca Open-Meteo bırakılabilir.
+
+---
+
+## [2026-12-09 00:24] — 77 İkonlu Arama/Kategori Seçici + `/admin` Widget Yönetimi & Sensör Kalibrasyonu
+- **Özet:**
+  1. **Genişletilmiş İkon Kütüphanesi (`public/js/icons.js`):** Harici CDN kullanmadan 77 adet tek renk (monokrom flat) SVG ikon ve 6 kategori (`Işık & Güç`, `İklim & Perde`, `Atölye`, `Teknoloji`, `Güvenlik`, `Odalar`) eklendi. `/admin` içindeki tüm ikon seçicilere anlık metin arama, kategori filtre butonları ve seçili ikon adı rozeti eklendi.
+  2. **Widget Yönetimi (`/admin` → `Widget Yönetimi`):**
+     - **Hava Durumu:** Konum adı, Enlem/Boylam (`lat`/`lon`), saat dilimi, yenileme sıklığı (`10–60 dk`), Open-Meteo şehir/ilçe koordinat bulucu (`/api/admin/weather/geocode`) ve **`Canlı Test Et`** (`/api/admin/weather/preview`).
+     - **Saat & Zaman Sayacı:** Sunucu saati (NTP) veya tarayıcı saati senkronu, saat dilimi, 24/12 saat biçimi, saniye gösterimi, sayaç bitiş sesi, ince saat ofseti (`±dk`) ve özelleştirilebilir hızlı sayaç süreleri.
+     - **Sıcaklık Kadranı & Oda Kalibrasyonu:** Kadran ölçek aralığı (`minTemp`–`maxTemp`), Serin/İdeal/Sıcak renk eşikleri ve her oda için bağımsız **`Sıcaklık (±°C)` / `Nem (±%)`** ofset kalibrasyonu (canlı sonuç önizlemeli).
+  3. **Canlı Dashboard Entegrasyonu:** `widgets.js`, `state.js` ve `app.js` güncellenerek yapılan widget ve kalibrasyon değişikliklerinin tüm açık dashboard ekranlarına (hem iklim kadranına hem oda üst bilgi bandına) anında yansıması sağlandı.
+- **Etkilenen Dosyalar:**
+  - `public/js/icons.js`
+  - `src/services/weatherService.js`
+  - `src/state/stateManager.js`
+  - `server.js`
+  - `public/js/widgets.js`, `public/js/state.js`, `public/js/app.js`
+  - `public/admin.html`, `public/js/admin.js`, `public/css/admin.css`
+  - `public/sw.js` (`tekfikir-iot-v88`)
+- **Geri Alma (Rollback):** `settings.widgets` ve `sensorCalibration` alanları isteğe bağlıdır; önceki sürüme dönüldüğünde varsayılan değerlerle sorunsuz çalışır.
+
+---
+
+## [2026-12-09 00:15] — `/admin` Tam Genişlikli Yan Yana 2 Sütunlu Grid Yerleşimi
+- **Özet:** Geniş ekranlarda sağ tarafta oluşan boşlukları kaldırmak için `max-width: 920px` kısıtı kaldırıldı ve tüm yönetim sayfaları taşma/kırpılma olmadan yan yana 2 sütunlu duyarlı düzene (`<= 1180px` altında tek sütuna düşen) geçirildi:
+  - **Cihaz Ekle / Düzenle:** Sol sütunda `1. Temel Bilgiler & İkon`, sağ sütunda `2. ESP32 Donanım Bağlantısı` + `3. Dashboard Görünümü & Güvenlik Süresi`, altta tam genişlikli kaydet çubuğu.
+  - **Oda Ayarları & Yeni Oda:** Sol sütunda `1. Oda Kimliği & İkon`, sağ sütunda `2. Oda Widget Kartları` (+ Tehlikeli Bölge).
+  - **Oda → Cihazlar:** 2 sütunlu cihaz kartları ızgarası (`.admin-devices-grid`).
+  - **Oda → ESP32 & Sensörler:** Solda bağlı ESP32 kartı, sağda oda sensörleri (`.admin-hw-split`).
+  - **ESP32 Modülleri:** Otomatik 2–3 sütunlu dengeli ızgara (`repeat(auto-fill, minmax(400px, 1fr))`).
+- **Etkilenen Dosyalar:**
+  - `public/css/admin.css`
+  - `public/js/admin.js`
+  - `public/sw.js` (`tekfikir-iot-v87`)
+- **Geri Alma (Rollback):** `.admin-steps-grid`, `.admin-devices-grid` ve `.admin-hw-split` blokları tek sütuna geri döndürülebilir.
+
+---
+
+## [2026-12-09 00:12] — `/admin` Paneli Sadeleştirme, Sekmeli Oda Düzeni ve Adım Adım Rehberli Formlar
+- **Özet:** Mevcut görsel estetik ve koyu frosted-glass tasarım dili korunarak tüm `/admin` sayfaları 3 ay sonra dahi ilk bakışta anlaşılacak şekilde yeniden düzenlendi:
+  1. **Oda Sayfaları (3 Net Sekme):** Oda bilgileri, cihaz listesi ve ESP32/sensörler üst üste yığılmak yerine **`Cihazlar`**, **`ESP32 & Sensörler`** ve **`Oda Ayarları`** sekmelerine ayrıldı; `Odayı Sil` ayrı bir **Tehlikeli Bölge** bloğuna izole edildi.
+  2. **Cihaz Ekle / Düzenle & Yeni Oda (Numaralı Adımlar):** Formlar `1 • 2 • 3` numaralı bölümlere (Temel Bilgiler → ESP32 Donanım Bağlantısı → Görünüm & Güvenlik) ve sabit alt kaydet çubuğuna taşındı; 2 butonlu donanım seçici `.segment-group.is-cols-2` ile tam simetrik hale getirildi.
+  3. **ESP32 Modülleri, Hızlı Senaryolar & Güvenlik Süresi:** Her sayfanın üstüne 1 satırlık "Nasıl Kullanılır / Adım Akışı" rehber şeridi eklendi; donanım hareket günlüğü kapalı akordeon (`<details>`) içine alınarak sayfa sadeleştirildi.
+- **Etkilenen Dosyalar:**
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/sw.js` (`tekfikir-iot-v86`)
+- **Geri Alma (Rollback):** `public/js/admin.js` ve `public/css/admin.css` bir önceki commit durumuna döndürülebilir.
+
+---
+
+## [2026-12-08 23:54] — Faz 4.1: `/admin` ESP32 Modül Yönetimi, Canlı UDP Keşif, Pin Çakışma Kilidi ve `docs/` Düzenlemesi
+- **Özet:**
+  1. Tüm `.md` dokümanları (`SYSTEM_PLAN_AND_RULES.md`, `ESP32_HARDWARE_ARCHITECTURE_PLAN.md`, `WOL_PC_ARCHITECTURE_PLAN.md`, `CHANGELOG.md`) `docs/` klasörüne taşındı ve `docs/README.md` indeksi oluşturuldu.
+  2. `src/services/esp32Manager.js` eklendi: Kart bazlı güvenli GPIO profilleri (`ESP32 C3 MINI`, `ESP32 WROOM 32D`, `ESP32-S3 MINI`), yerel ağ canlı UDP keşif dinleyicisi (`UDP :3005`), 60 sn tarama/eşleştirme penceresi, sanal kart simülasyonu, canlı/temsili LED & pin testi, konfigürasyon gönderimi (`Karta Gönder`) ve OTA ilerleme yönetimi.
+  3. `src/state/stateManager.js` ve `server.js` güncellendi: Cihaz başına donanım bağlantısı (`GPIO` / `PCF8574` / `MCP23017`, duvar anahtarı, `activeLow`, `bootState`), oda sensörleri (`SHT31`, `DHT22`, `MQ-2`, `ACS712`, `Radar`), sunucu + arayüz seviyesinde pin çakışma engeli ve `/api/admin/esp32/*` uçları eklendi.
+  4. `/admin` paneline (`public/admin.html`, `public/js/admin.js`, `public/css/admin.css`) **ESP32 Modülleri** sekmesi, cihaz düzenleme ekranına sade & hata korumalı **"Donanım Bağlantısı (ESP32)"** bölümü ve oda ekranına sensör yönetimi eklendi.
+  5. Gerçek `ESP32-C3 Mini` ile anında canlı tarama ve LED/pin testi için harici kütüphanesiz `firmware/esp32-c3-test/` (`esp32-c3-test.ino`, `platformio.ini`, `README.md`) oluşturuldu.
+- **Etkilenen Dosyalar:**
+  - `docs/README.md` (yeni), `docs/*.md` (taşındı)
+  - `src/services/esp32Manager.js` (yeni)
+  - `src/state/stateManager.js`
+  - `src/ws/wsHandler.js`
+  - `server.js`
+  - `public/admin.html`, `public/js/admin.js`, `public/css/admin.css`, `public/sw.js` (`tekfikir-iot-v85`)
+  - `firmware/esp32-c3-test/*` (yeni)
+- **Geri Alma (Rollback):** `esp32Manager.js` ve `firmware/esp32-c3-test/` kaldırılıp `server.js`, `stateManager.js`, `wsHandler.js` ve `/admin` dosyalarındaki ESP32 blokları geri alınabilir.
+
+---
+
+## [2026-12-08 23:44] — ESP32 Donanım, Kurulum & Yönetim Mimari Planı Eklendi
+- **Özet:** ESP32 Ana Merkez + Mini Merkezler (ESP-NOW), dinamik `/admin` pin/kanal yönetimi, I2C genişletici (`PCF8574`/`MCP23017`) ve sensör (`ADS1115`, `MQ-2`, `ACS712`, radar, sıcaklık/nem) desteği, Edge güvenlik refleksleri, Tailscale erişim ayrımı ve isteğe bağlı Wi-Fi OTA kararları sadeleştirilmiş 4 alt fazlı plan olarak kayıt altına alındı.
+- **Etkilenen Dosyalar:**
+  - `ESP32_HARDWARE_ARCHITECTURE_PLAN.md` (yeni)
+  - `SYSTEM_PLAN_AND_RULES.md` (Faz 4 referansı güncellendi)
+- **Geri Alma (Rollback):** `ESP32_HARDWARE_ARCHITECTURE_PLAN.md` silinebilir ve `SYSTEM_PLAN_AND_RULES.md` Faz 4 satırı eski haline döndürülebilir.
+
+---
+
+## [2026-12-08 23:14] — Senaryo Modalı Kapandıktan Sonra Ana Dashboard Ekranına Yönlendirme
+- **Özet:** Senaryo tamamlanıp modal otomatik (5 sn sonra) veya elle kapatıldığında sayfa artık senaryo listesinde kalmadan doğrudan ana dashboard odasına (`hub-main` / ilk oda) yönlendirilir.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js`
+  - `public/sw.js` (`tekfikir-iot-v84`)
+- **Geri Alma (Rollback):** `closeSceneExecModal` içindeki `store.setFilter(firstSpaceId)` bloğu kaldırılabilir.
+
+---
+
+## [2026-12-08 23:12] — Mobil Senaryo Modalı Hayalet Tıklama (Ghost Click) Düzeltmesi
+- **Özet:** `components.js` içindeki `pointerdown` olayında kalan fazladan `openSceneExecModal` çağrısı kaldırıldı; modal artık yalnızca `click` olayında açılır ve açılış sonrası 250ms arka plan tıklama koruması (`sceneModalOpenedAt`) eklendi. Böylece mobilde ilk dokunuşta açılıp anında kapanma sorunu giderildi.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js`
+  - `public/sw.js` (`tekfikir-iot-v83`)
+- **Geri Alma (Rollback):** `sceneModalOpenedAt` kontrolü kaldırılabilir.
+
+---
+
+## [2026-12-08 23:10] — Senaryo Modalı: 5 sn Otomatik Kapanış ve Başlat Butonu Tipografi/Simetri İyileştirmesi
+- **Özet:**
+  1. Senaryo tamamlandıktan sonra **`TAMAMLANDI • 5 SN SONRA KAPANIYOR`** canlı geri sayımı başlar ve 5 saniye sonunda modal penceresi otomatik kapanır.
+  2. Başlat/geri sayım/iptal/tamamlandı butonunun tüm metinleri büyük harfe (`SENARYOYU BAŞLAT`, `İPTAL ET`, `TAMAMLANDI`) geçirildi ve okunurluk için koyu tonda `text-shadow` eklendi.
+  3. Soldaki ikonlar `30×30px` gömülü yarı saydam kutucuk (`.scene-start-icon-box`) içine alındı ve buton içeriği dikeyde tam simetrik (`line-height: 1`, `align-items: center`) hizalandı.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js`
+  - `public/css/components.css`
+  - `public/sw.js` (`tekfikir-iot-v82`)
+- **Geri Alma (Rollback):** `startSceneAutoCloseCountdown` çağrısı ve `.scene-start-icon-box` kapsayıcısı geri alınabilir.
+
+---
+
+## [2026-12-08 23:06] — Cihaz Değişikliğinde Aktif Senaryo Temizleme ve 5 sn Başlatma Geri Sayımı
+- **Özet:**
+  1. Herhangi bir odadan tekil cihaz veya toplu oda değişikliği yapıldığında `public/js/state.js` tarafında `activeScene` anında `null` yapılarak **Senaryolar** sayfasındaki aktif senaryo kartı ve sol menü vurgusu temizlenir.
+  2. Senaryo Çalıştırma Modalı'ndaki **`Senaryoyu Başlat`** butonuna basıldığında işlem anında başlamaz; buton içinde ilerleme dolgusuyla birlikte **5'ten geriye sayım (`5 → 4 → 3 → 2 → 1`)** başlar. 5 saniye dolunca sıralı tetikleme başlar; geri sayım sırasında butona tekrar basılırsa işlem anında iptal edilir.
+- **Etkilenen Dosyalar:**
+  - `public/js/state.js`
+  - `public/js/components.js`
+  - `public/css/components.css`
+  - `public/sw.js` (`tekfikir-iot-v81`)
+- **Geri Alma (Rollback):** `SCENE_PRE_COUNTDOWN_SEC` kaldırılarak `beginSceneSequentialSteps` doğrudan çağrılabilir.
+
+---
+
+## [2026-12-08 23:02] — Senaryo Çalıştırma Modalı ve Sıralı Cihaz Kartı Akışı
+- **Özet:**
+  1. Senaryo kartlarına tıklandığında kart üstünde geri sayım başlatmak yerine özel **Senaryo Çalıştırma Modalı** (`#scene-exec-modal`) açılacak şekilde güncellendi.
+  2. Modalın en üstüne büyük **`Senaryoyu Başlat`** (çalışırken **`İptal Et (X / Y)`**, bitince **`Tamamlandı`**) butonu, altına ise senaryoya dahil (ve `Diğerlerini Kapat` modunda etkilenecek) cihazların oda içindeki gerçek `.device-card` görünümleriyle canlı listesi yerleştirildi.
+  3. **Başlat** butonuna basıldığında tüm cihazlar tek tek sırasıyla (her kart kendi yeşil açılış / kırmızı kapanış dairesel geri sayım halkasıyla) işlenir ve her kart kapandığında/açıldığında modal içindeki cihaz kartı oda içindekiyle birebir canlı güncellenir.
+- **Etkilenen Dosyalar:**
+  - `public/index.html`
+  - `public/js/components.js` (`openSceneExecModal`, `startSceneSequentialRun`, `patchDeviceCard` çoklu DOM desteği)
+  - `public/css/components.css` (`.scene-exec-*` stilleri)
+  - `public/sw.js` (`tekfikir-iot-v80`)
+- **Geri Alma (Rollback):** `[data-scene-card]` tıklaması eski `triggerSceneWithSafety` davranışına döndürülebilir.
+
+---
+
+## [2026-12-08 22:55] — Senaryo Kartı Uygulama Senkronizasyonu ve Canlı Güncelleme Düzeltmesi
+- **Özet:**
+  1. `state.js` içindeki `syncSnapshotDiff` fonksiyonu `activeScene` ve `scenes` / `widgets` değişikliklerini fark edecek şekilde güncellendi; senaryo uygulandığında cihaz durumları değişmese dahi `scene:updated` olayı tetiklenerek kart anında aktif duruma geçer ve bildirim (toast) gösterir.
+  2. `components.js` içindeki düzenleme modu dalında kalan fazladan `sceneCard` kontrolü temizlendi.
+- **Etkilenen Dosyalar:**
+  - `public/js/state.js`
+  - `public/js/app.js`
+  - `public/js/components.js`
+  - `public/sw.js` (`tekfikir-iot-v79`)
+- **Geri Alma (Rollback):** `scene:updated` olayı ve `scenes` imza kontrolü `state.js` ve `app.js` içinden geri alınabilir.
+
+---
+
+## [2026-12-08 22:52] — Senaryo Kartı Eski `.scene-card` CSS Çakışması Düzeltmesi
+- **Özet:** Senaryo kartlarındaki eski `.scene-card` sınıfı kaldırılarak `align-items: center` çakışması giderildi; senaryo kartları artık normal cihaz kartlarıyla birebir aynı tam genişlikli iç hizalamada (`.device-card[data-type="scene"]`) render ediliyor.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js`
+  - `public/sw.js` (`tekfikir-iot-v78`)
+- **Geri Alma (Rollback):** Kart sınıfına `scene-card` geri eklenebilir.
+
+---
+
+## [2026-12-08 22:50] — Sidebar Senaryolar Sayfası Filtre Düzeltmesi
+- **Özet:** `public/js/app.js` içindeki filtre sıfırlama kontrolüne `store.activeFilter !== 'scenes'` istisnası eklenerek sol menüden **Senaryolar** butonuna tıklandığında sayfanın açılmaması hatası giderildi.
+- **Etkilenen Dosyalar:**
+  - `public/js/app.js`
+  - `public/sw.js` (`tekfikir-iot-v77`)
+- **Geri Alma (Rollback):** `store.activeFilter !== 'scenes'` satırı kaldırılabilir.
+
+---
+
+## [2026-12-08 22:48] — Daraltılmış Sol Menüde Numara Rozeti Kırpılma Düzeltmesi
+- **Özet:** Daraltılmış sidebar (`.app-shell.is-collapsed`) içinde `.sidebar-scroll` kapsayıcısına `width: 100%` eklenerek sağ üstteki `.nav-badge` numara kutucuklarının sağdan kırpılması giderildi.
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css`
+  - `public/sw.js` (`tekfikir-iot-v76`)
+- **Geri Alma (Rollback):** `.app-shell.is-collapsed .sidebar-scroll` içindeki `width: 100%` satırı kaldırılabilir.
+
+---
+
+## [2026-12-08 22:43] — Admin Tam Satır Tıklama ve Dashboard Tekil Senaryolar Sayfası
+- **Özet:**
+  1. `/admin` senaryo cihaz seçim listesinde üst/alt boşluklar dahil tüm `.scene-device-row` satır alanı tıklanabilir hale getirildi (sağdaki kontrol butonları/slider/sıcaklık alanı tıklandığında satır seçimi bozulmaz) ve hover vurgusu eklendi.
+  2. Dashboard sol sidebar'ındaki çoklu senaryo listesi yerine odaların altında tek bir **`Senaryolar`** sayfası butonu (`data-filter="scenes"`) eklendi.
+  3. **`Senaryolar`** sayfasına tıklandığında tüm kayıtlı senaryolar normal cihaz kartlarıyla birebir aynı ızgara (`.devices-grid`) ve kart standardında (`.device-card`, `86px`, ikon kutusu, sağ güç butonu ve dairesel iptal edilebilir güvenlik geri sayım halkası) açılır.
+- **Etkilenen Dosyalar:**
+  - `public/css/admin.css`, `public/js/admin.js`
+  - `public/index.html`, `public/js/app.js`, `public/js/components.js`, `public/css/components.css`
+  - `public/sw.js` (`tekfikir-iot-v75`)
+- **Geri Alma (Rollback):** `renderNavigation` içindeki `data-filter="scenes"` butonu kaldırılıp `v72` sidebar senaryo listesine dönülebilir.
+
+---
+
+## [2026-12-08 22:36] — Admin İki Sütunlu Yan Yana Düzen ve Senaryo Cihaz Satırı Standardizasyonu
+- **Özet:**
+  1. `/admin` sayfalarındaki (Oda Bilgileri + Odadaki Cihazlar, Senaryo Bilgileri + Cihaz Seçimi, Güvenlik Süresi + Özel Cihazlar) alt alta uzanan bloklar geniş ekranlarda **iki sütunlu yan yana düzene (`.admin-split-layout`)** geçirildi: solda sabitlenen (`sticky`) form paneli, sağda geniş içerik/cihaz listesi yer alır; tek formlu sayfalar `max-width: 860px` ile dengelendi.
+  2. Senaryo cihaz seçim listesindeki aktif ve pasif tüm satırlar aynı yükseklikte (`min-height: 58px`) sabitlendi, satır başlık/ikon/etiket puntoları büyütüldü (`0.92rem`).
+  3. Klima (`Soğut / Isıt / Nem / Oto`, `°C` kutusu), `Aç / Kapa` ve `Radar` kontrol kutuları `38px` standart dış yüksekliğe büyütüldü; tarayıcı sayı okları gizlenerek tüm kutucuk içindeki metin ve rakamlar dikey/yatay birebir ortalandı.
+- **Etkilenen Dosyalar:**
+  - `public/css/admin.css`
+  - `public/js/admin.js`
+  - `public/sw.js` (`tekfikir-iot-v74`)
+- **Geri Alma (Rollback):** `.admin-split-layout` kapsayıcıları ve `min-height: 58px` satır kuralı geri alınabilir.
+
+---
+
+## [2026-12-08 22:30] — Admin Paneli: Modal Yerine Tam Sayfa Ekleme/Düzenleme Görünümleri
+- **Özet:**
+  1. `/admin` panelindeki **Yeni Oda Ekle**, **Cihaz Ekle / Düzenle** ve **Senaryo Oluştur / Düzenle** formları dar açılır modal penceresinden çıkarılarak ana çalışma alanı (`#admin-main`) içinde tam genişlikte açılan bağımsız sayfa görünümlerine dönüştürüldü (`← Geri` navigasyonlu).
+  2. Senaryo formunda iç içe çift kaydırma çubuğu (`.scene-device-picker` sabit yükseklik sınırı) kaldırılarak **Senaryo Bilgileri** ve **Cihaz Seçimi & Hedef Değerler** iki ferah kart halinde sayfa akışına yerleştirildi.
+  3. Kullanılmayan `#admin-modal-backdrop` katmanı `admin.html` içinden temizlendi.
+- **Etkilenen Dosyalar:**
+  - `public/admin.html`
+  - `public/css/admin.css`
+  - `public/js/admin.js`
+  - `public/sw.js` (`tekfikir-iot-v73`)
+- **Geri Alma (Rollback):** `subView` sayfa yönlendirmesi yerine modal kapsayıcısı geri eklenebilir.
+
+---
+
+## [2026-12-08 22:25] — Dinamik Hızlı Senaryolar Sistemi (Admin Yönetimi + Sol Sidebar)
+- **Özet:**
+  1. **Backend & Kalıcı Depolama:** `stateManager.js` ve `server.js` içine tam CRUD destekli (`/api/admin/scenes`, `/api/admin/scenes/:id`, `/api/admin/scenes-order`) dinamik hızlı senaryo motoru eklendi ve `data/admin-config.json` ile kalıcı hale getirildi.
+  2. **Akıllı Uygulama & Koruma:** Her senaryo seçilen cihazlara türüne özel hedef değerleri uygular (`Anahtar/WOL`: Aç/Kapa, `Dimmer/Perde/Fan`: Aç + % veya Kapa, `Klima`: Aç + °C + Mod veya Kapa, `Radar`: Oto / Sürekli Açık / Kapalı). `Seçilmeyen diğerlerini kapat` modunda seçilmemiş `wol` cihazları korunur, `radar` sensörler `Otomatik` beklemede kalır.
+  3. **Admin Paneli (`/admin`):** Sol menüde **Sistem → Hızlı Senaryolar** bölümü eklendi; tüm odalardan cihaz seçimi, oda bazlı toplu seçim, hedef değer ayarı, kapsam seçimi, güvenlik geri sayımı, renk/ikon seçimi ve sıralama (`↑/↓`) desteği sunuldu.
+  4. **Dashboard Sol Sidebar:** Odaların altında ince ayırıcıyla **SENARYOLAR** bölümü eklendi; her senaryo kendi ikonu/rengiyle görünür, daraltılmış sidebar moduna tam uyar ve tıklanınca iptal edilebilir güvenlik geri sayımıyla çalışır.
+- **Etkilenen Dosyalar:**
+  - `config/spaces.config.js`
+  - `src/state/stateManager.js`
+  - `server.js`
+  - `public/admin.html`, `public/css/admin.css`, `public/js/admin.js`
+  - `public/index.html`, `public/css/base.css`, `public/js/components.js`
+  - `public/sw.js` (`tekfikir-iot-v72`)
+- **Geri Alma (Rollback):** `public/index.html` içindeki `#sidebar-scenes-section` bölümü ve `/api/admin/scenes` rotaları kaldırılarak eski sabit `SCENES_CONFIG` yapısına dönülebilir.
+
+---
+
 ## [2026-12-08 18:48] — Radar Mod Kutucuğu Sabit Genişlik
 - **Özet:** `.radar-mode-toggle` kutucuğuna sabit genişlik (`96px`, mobilde `88px`, `S`/dar kartta `78px`) ve yatay ortalama eklendi; `OTOMATİK` ↔ `MANUEL` geçişinde kutucuk artık daralıp genişlemez.
 - **Etkilenen Dosyalar:**
-  - `public/css/components.css`
+  - `public/css/caomponents.css`
   - `public/sw.js` (`tekfikir-iot-v71`)
 - **Geri Alma (Rollback):** `.radar-mode-toggle` üzerindeki `width` kuralı kaldırılabilir.
 

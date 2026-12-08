@@ -58,12 +58,28 @@ class ClientStateStore {
       return;
     }
 
-    const prevSig = this.snapshot.spaces
-      .map((s) => `${s.id}:${s.name}:${s.devices.map((d) => d.id).join(',')}`)
-      .join('|');
-    const nextSig = nextSnapshot.spaces
-      .map((s) => `${s.id}:${s.name}:${s.devices.map((d) => d.id).join(',')}`)
-      .join('|');
+    const prevSig =
+      this.snapshot.spaces
+        .map(
+          (s) =>
+            `${s.id}:${s.name}:${(s.widgets || []).join(',')}:${JSON.stringify(s.sensorCalibration || {})}:${s.devices.map((d) => d.id).join(',')}`
+        )
+        .join('|') +
+      '::scenes=' +
+      JSON.stringify(this.snapshot.scenes || []) +
+      '::widgets=' +
+      JSON.stringify(this.snapshot.settings?.widgets || {});
+    const nextSig =
+      nextSnapshot.spaces
+        .map(
+          (s) =>
+            `${s.id}:${s.name}:${(s.widgets || []).join(',')}:${JSON.stringify(s.sensorCalibration || {})}:${s.devices.map((d) => d.id).join(',')}`
+        )
+        .join('|') +
+      '::scenes=' +
+      JSON.stringify(nextSnapshot.scenes || []) +
+      '::widgets=' +
+      JSON.stringify(nextSnapshot.settings?.widgets || {});
 
     if (prevSig !== nextSig) {
       this.snapshot = nextSnapshot;
@@ -71,10 +87,12 @@ class ClientStateStore {
       return;
     }
 
+    const prevActiveScene = this.snapshot.activeScene;
     this.snapshot.activeScene = nextSnapshot.activeScene;
     this.snapshot.hubConnected = nextSnapshot.hubConnected;
     this.snapshot.settings = nextSnapshot.settings;
 
+    let anyDeviceChanged = false;
     for (const nextSpace of nextSnapshot.spaces) {
       const prevSpace = this.snapshot.spaces.find((s) => s.id === nextSpace.id);
       if (!prevSpace) continue;
@@ -84,6 +102,7 @@ class ClientStateStore {
         const prevDev = prevSpace.devices[i];
         if (JSON.stringify(prevDev) !== JSON.stringify(nextDev)) {
           prevSpace.devices[i] = nextDev;
+          anyDeviceChanged = true;
           this.notify({
             type: 'device:updated',
             spaceId: nextSpace.id,
@@ -92,6 +111,15 @@ class ClientStateStore {
           });
         }
       }
+    }
+
+    const isLiveSceneApply = Boolean(nextSnapshot.source && nextSnapshot.activeScene);
+    if (prevActiveScene !== nextSnapshot.activeScene || isLiveSceneApply) {
+      this.notify({
+        type: 'scene:updated',
+        activeScene: nextSnapshot.activeScene,
+        showToast: isLiveSceneApply,
+      });
     }
   }
 
@@ -261,6 +289,7 @@ class ClientStateStore {
           device: msg.device,
         });
       } else if (msg.type === 'space:toggled') {
+        if (this.snapshot) this.snapshot.activeScene = null;
         this.applyLocalSpaceLayout(msg.spaceId, msg.devices);
         this.notify({
           type: 'space:toggled',
@@ -334,6 +363,7 @@ class ClientStateStore {
     const idx = space.devices.findIndex((d) => d.id === deviceId);
     if (idx !== -1) {
       space.devices[idx] = newDevice;
+      this.snapshot.activeScene = null;
     }
   }
 
@@ -420,6 +450,7 @@ class ClientStateStore {
       }
     }
 
+    this.snapshot.activeScene = null;
     this.notify({
       type: 'device:updated',
       spaceId,

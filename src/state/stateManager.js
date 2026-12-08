@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SPACES_CONFIG, SCENES_CONFIG } from '../../config/spaces.config.js';
+import { getBoardProfile } from '../services/esp32Manager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LAYOUT_FILE_PATH = path.join(__dirname, '../../data/layout.json');
@@ -12,8 +13,147 @@ const ALLOWED_DEVICE_TYPES = ['switch', 'dimmer', 'fan', 'slider', 'climate', 'w
 const ALLOWED_SIZES = ['s', 'm', 'l'];
 const ALLOWED_RIGHT_CONTROLS = ['power', 'metric'];
 const ALLOWED_SENSOR_MODES = ['auto', 'manual'];
+const ALLOWED_CLIMATE_MODES = ['cool', 'heat', 'dry', 'auto'];
+const ALLOWED_SCENE_SCOPES = ['selected-only', 'close-others'];
 const ALLOWED_WIDGET_IDS = ['widget-clock', 'widget-climate-gauge', 'widget-weather'];
 const DEFAULT_MASTER_WIDGETS = ['widget-clock', 'widget-climate-gauge', 'widget-weather'];
+const ALLOWED_HW_DRIVERS = ['gpio', 'pcf8574', 'mcp23017'];
+const ALLOWED_BOOT_STATES = ['off', 'on', 'last'];
+const ALLOWED_SWITCH_MODES = ['toggle', 'momentary'];
+const ALLOWED_SENSOR_KINDS = ['sht31', 'dht22', 'mq2', 'acs712', 'radar_presence'];
+const ALLOWED_SENSOR_DRIVERS = ['gpio', 'i2c', 'ads1115'];
+const ALLOWED_CLOCK_SOURCES = ['server', 'browser'];
+const ALLOWED_HOUR_FORMATS = ['24', '12'];
+
+function getDefaultWidgetSettings() {
+  return {
+    weather: {
+      location: String(process.env.WEATHER_LOCATION || 'Aydın, Efeler').trim().slice(0, 60),
+      lat: Number(process.env.WEATHER_LAT) || 37.8444,
+      lon: Number(process.env.WEATHER_LON) || 27.8458,
+      timezone: String(process.env.WEATHER_TIMEZONE || 'Europe/Istanbul').trim().slice(0, 48),
+      refreshMinutes: 15,
+    },
+    clock: {
+      syncSource: 'server',
+      timezone: String(process.env.WEATHER_TIMEZONE || 'Europe/Istanbul').trim().slice(0, 48),
+      hourFormat: '24',
+      showSeconds: true,
+      offsetMinutes: 0,
+      timerPresetsMin: [1, 5, 10, 15, 30],
+      soundEnabled: true,
+    },
+    climate: {
+      minTemp: 10,
+      maxTemp: 35,
+      coolBelow: 19,
+      warmAbove: 24,
+    },
+  };
+}
+
+function sanitizeSensorCalibration(raw) {
+  const tempRaw = Number(raw?.tempOffset);
+  const humRaw = Number(raw?.humidityOffset);
+  const tempOffset = Number.isFinite(tempRaw)
+    ? Math.max(-10, Math.min(10, Math.round(tempRaw * 10) / 10))
+    : 0;
+  const humidityOffset = Number.isFinite(humRaw)
+    ? Math.max(-25, Math.min(25, Math.round(humRaw)))
+    : 0;
+  return { tempOffset, humidityOffset };
+}
+
+function sanitizeWidgetSettings(raw, current = null) {
+  const base = current ? structuredClone(current) : getDefaultWidgetSettings();
+  if (!raw || typeof raw !== 'object') return base;
+
+  if (raw.weather && typeof raw.weather === 'object') {
+    const w = raw.weather;
+    if (typeof w.location === 'string' && w.location.trim()) {
+      base.weather.location = w.location.trim().slice(0, 60);
+    }
+    if (w.lat !== undefined) {
+      const lat = Number(w.lat);
+      if (Number.isFinite(lat) && lat >= -90 && lat <= 90) {
+        base.weather.lat = Math.round(lat * 10000) / 10000;
+      }
+    }
+    if (w.lon !== undefined) {
+      const lon = Number(w.lon);
+      if (Number.isFinite(lon) && lon >= -180 && lon <= 180) {
+        base.weather.lon = Math.round(lon * 10000) / 10000;
+      }
+    }
+    if (typeof w.timezone === 'string' && /^[A-Za-z0-9_/+.-]{2,48}$/.test(w.timezone.trim())) {
+      base.weather.timezone = w.timezone.trim();
+    }
+    if (w.refreshMinutes !== undefined) {
+      const rm = Number(w.refreshMinutes);
+      if (Number.isFinite(rm)) {
+        base.weather.refreshMinutes = Math.max(5, Math.min(180, Math.round(rm)));
+      }
+    }
+  }
+
+  if (raw.clock && typeof raw.clock === 'object') {
+    const c = raw.clock;
+    if (ALLOWED_CLOCK_SOURCES.includes(c.syncSource)) {
+      base.clock.syncSource = c.syncSource;
+    }
+    if (typeof c.timezone === 'string' && /^[A-Za-z0-9_/+.-]{2,48}$/.test(c.timezone.trim())) {
+      base.clock.timezone = c.timezone.trim();
+    }
+    if (ALLOWED_HOUR_FORMATS.includes(String(c.hourFormat))) {
+      base.clock.hourFormat = String(c.hourFormat);
+    }
+    if (typeof c.showSeconds === 'boolean') {
+      base.clock.showSeconds = c.showSeconds;
+    }
+    if (c.offsetMinutes !== undefined) {
+      const om = Number(c.offsetMinutes);
+      if (Number.isFinite(om)) {
+        base.clock.offsetMinutes = Math.max(-720, Math.min(720, Math.round(om)));
+      }
+    }
+    if (Array.isArray(c.timerPresetsMin)) {
+      const cleanPresets = [
+        ...new Set(
+          c.timerPresetsMin
+            .map((v) => Math.round(Number(v)))
+            .filter((v) => Number.isFinite(v) && v >= 1 && v <= 180)
+        ),
+      ]
+        .sort((a, b) => a - b)
+        .slice(0, 6);
+      if (cleanPresets.length > 0) {
+        base.clock.timerPresetsMin = cleanPresets;
+      }
+    }
+    if (typeof c.soundEnabled === 'boolean') {
+      base.clock.soundEnabled = c.soundEnabled;
+    }
+  }
+
+  if (raw.climate && typeof raw.climate === 'object') {
+    const cl = raw.climate;
+    let minT = cl.minTemp !== undefined ? Number(cl.minTemp) : base.climate.minTemp;
+    let maxT = cl.maxTemp !== undefined ? Number(cl.maxTemp) : base.climate.maxTemp;
+    let coolB = cl.coolBelow !== undefined ? Number(cl.coolBelow) : base.climate.coolBelow;
+    let warmA = cl.warmAbove !== undefined ? Number(cl.warmAbove) : base.climate.warmAbove;
+    if (!Number.isFinite(minT)) minT = 10;
+    if (!Number.isFinite(maxT)) maxT = 35;
+    minT = Math.max(-10, Math.min(25, Math.round(minT)));
+    maxT = Math.max(minT + 10, Math.min(60, Math.round(maxT)));
+    if (!Number.isFinite(coolB)) coolB = 19;
+    if (!Number.isFinite(warmA)) warmA = 24;
+    coolB = Math.max(minT + 1, Math.min(maxT - 3, Math.round(coolB * 10) / 10));
+    warmA = Math.max(coolB + 1, Math.min(maxT - 1, Math.round(warmA * 10) / 10));
+    base.climate = { minTemp: minT, maxTemp: maxT, coolBelow: coolB, warmAbove: warmA };
+  }
+
+  return base;
+}
 
 function sanitizeWidgets(val, fallback = []) {
   if (!Array.isArray(val)) return [...fallback];
@@ -47,6 +187,69 @@ function sanitizeHoldTime(val) {
   return Math.max(5, Math.min(600, Math.round(num)));
 }
 
+function sanitizeHexColor(val, fallback = '#38bdf8') {
+  const hex = String(val || '').trim();
+  return /^#[0-9a-f]{6}$/i.test(hex) ? hex : fallback;
+}
+
+function sanitizeSceneActions(actions) {
+  if (!Array.isArray(actions)) return [];
+  const seen = new Set();
+  const clean = [];
+  for (const act of actions) {
+    if (!act || typeof act !== 'object') continue;
+    const spaceId = typeof act.spaceId === 'string' ? act.spaceId.trim() : '';
+    const deviceId = typeof act.deviceId === 'string' ? act.deviceId.trim() : '';
+    if (!spaceId || !deviceId) continue;
+    const key = `${spaceId}::${deviceId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const entry = {
+      spaceId,
+      deviceId,
+      on: Boolean(act.on),
+    };
+    if (typeof act.value === 'number' && Number.isFinite(act.value)) {
+      entry.value = Math.max(0, Math.min(100, Math.round(act.value)));
+    }
+    if (typeof act.pwm === 'number' && Number.isFinite(act.pwm)) {
+      entry.pwm = Math.max(0, Math.min(100, Math.round(act.pwm)));
+    }
+    if (typeof act.targetTemp === 'number' && Number.isFinite(act.targetTemp)) {
+      entry.targetTemp = Math.max(10, Math.min(35, Math.round(act.targetTemp)));
+    }
+    if (typeof act.mode === 'string' && ALLOWED_CLIMATE_MODES.includes(act.mode)) {
+      entry.mode = act.mode;
+    }
+    if (typeof act.sensorMode === 'string' && ALLOWED_SENSOR_MODES.includes(act.sensorMode)) {
+      entry.sensorMode = act.sensorMode;
+    }
+    clean.push(entry);
+  }
+  return clean;
+}
+
+function normalizeScene(raw, fallbackIdx = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id =
+    typeof raw.id === 'string' && /^[a-zA-Z0-9_-]{1,48}$/.test(raw.id.trim())
+      ? raw.id.trim()
+      : `scene-${Date.now().toString(36)}-${fallbackIdx}`;
+  const name = sanitizeText(raw.name, 36);
+  if (!name) return null;
+  return {
+    id,
+    name,
+    description: sanitizeText(raw.description, 90, ''),
+    icon: sanitizeIcon(raw.icon, 'sparkle'),
+    accent: sanitizeHexColor(raw.accent, '#38bdf8'),
+    scope: ALLOWED_SCENE_SCOPES.includes(raw.scope) ? raw.scope : 'selected-only',
+    safetyDelaySec: sanitizeDelay(raw.safetyDelaySec, true),
+    actions: sanitizeSceneActions(raw.actions),
+  };
+}
+
 function hexToGlow(hex, alpha = 0.22) {
   if (typeof hex !== 'string') return `rgba(56, 189, 248, ${alpha})`;
   const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());
@@ -78,6 +281,163 @@ function sanitizeDelay(val, allowNull = false) {
   if (!Number.isFinite(num)) return allowNull ? null : 0;
   const clamped = Math.max(0, Math.min(10, num));
   return Math.round(clamped * 10) / 10;
+}
+
+function sanitizeBusAddress(val, fallback = '0x20') {
+  if (typeof val !== 'string') return fallback;
+  const clean = val.trim().toLowerCase();
+  return /^0x[0-9a-f]{2}$/.test(clean) ? clean : fallback;
+}
+
+function sanitizeChannel(val, driver = 'pcf8574') {
+  const num = Number(val);
+  if (!Number.isInteger(num)) return 0;
+  const max = driver === 'mcp23017' ? 15 : driver === 'ads1115' ? 3 : 7;
+  return Math.max(0, Math.min(max, num));
+}
+
+function sanitizeHardwareConfig(raw, boardModel = 'ESP32 C3 MINI') {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.enabled === false) return null;
+
+  const profile = getBoardProfile(boardModel);
+  const driver = ALLOWED_HW_DRIVERS.includes(raw.driver) ? raw.driver : 'gpio';
+  const hw = {
+    driver,
+    activeLow: raw.activeLow !== undefined ? Boolean(raw.activeLow) : true,
+    bootState: ALLOWED_BOOT_STATES.includes(raw.bootState) ? raw.bootState : 'off',
+  };
+
+  if (driver === 'gpio') {
+    const gpioNum = Number(raw.gpio);
+    if (!Number.isInteger(gpioNum) || !profile.safeGpios.includes(gpioNum)) {
+      return null;
+    }
+    hw.gpio = gpioNum;
+  } else {
+    hw.busAddress = sanitizeBusAddress(raw.busAddress, '0x20');
+    hw.channel = sanitizeChannel(raw.channel, driver);
+  }
+
+  if (raw.wallSwitch && typeof raw.wallSwitch === 'object' && raw.wallSwitch.enabled) {
+    const wsDriver = ALLOWED_HW_DRIVERS.includes(raw.wallSwitch.driver) ? raw.wallSwitch.driver : 'gpio';
+    const ws = {
+      enabled: true,
+      mode: ALLOWED_SWITCH_MODES.includes(raw.wallSwitch.mode) ? raw.wallSwitch.mode : 'toggle',
+      driver: wsDriver,
+    };
+    const allowedInputGpios = [...profile.safeGpios, ...(profile.inputOnlyGpios || [])];
+    if (wsDriver === 'gpio') {
+      const wsGpio = Number(raw.wallSwitch.gpio);
+      if (Number.isInteger(wsGpio) && allowedInputGpios.includes(wsGpio)) {
+        ws.gpio = wsGpio;
+        hw.wallSwitch = ws;
+      }
+    } else {
+      ws.busAddress = sanitizeBusAddress(raw.wallSwitch.busAddress, '0x21');
+      ws.channel = sanitizeChannel(raw.wallSwitch.channel, wsDriver);
+      hw.wallSwitch = ws;
+    }
+  }
+
+  return hw;
+}
+
+function sanitizeSensorsConfig(list, boardModel = 'ESP32 C3 MINI') {
+  if (!Array.isArray(list)) return [];
+  const profile = getBoardProfile(boardModel);
+  const allowedInputGpios = [...profile.safeGpios, ...(profile.inputOnlyGpios || [])];
+  const clean = [];
+  const seenIds = new Set();
+
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!item || typeof item !== 'object') continue;
+    const kind = ALLOWED_SENSOR_KINDS.includes(item.kind) ? item.kind : null;
+    if (!kind) continue;
+
+    const id =
+      typeof item.id === 'string' && /^[a-zA-Z0-9_-]{1,48}$/.test(item.id.trim())
+        ? item.id.trim()
+        : `sens-${kind}-${i + 1}`;
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    const driver = ALLOWED_SENSOR_DRIVERS.includes(item.driver) ? item.driver : 'i2c';
+    const entry = {
+      id,
+      name: sanitizeText(item.name, 40, kind.toUpperCase()),
+      kind,
+      driver,
+    };
+
+    if (driver === 'gpio') {
+      const gpioNum = Number(item.gpio);
+      if (!Number.isInteger(gpioNum) || !allowedInputGpios.includes(gpioNum)) continue;
+      entry.gpio = gpioNum;
+    } else if (driver === 'ads1115') {
+      entry.busAddress = sanitizeBusAddress(item.busAddress, '0x48');
+      entry.channel = sanitizeChannel(item.channel, 'ads1115');
+    } else {
+      entry.busAddress = sanitizeBusAddress(item.busAddress, '0x44');
+    }
+
+    if (item.threshold !== undefined && item.threshold !== null && item.threshold !== '') {
+      const th = Number(item.threshold);
+      if (Number.isFinite(th) && th >= 0) {
+        entry.threshold = Math.round(th * 10) / 10;
+      }
+    }
+
+    if (item.emergencyAction && typeof item.emergencyAction === 'object') {
+      entry.emergencyAction = {
+        forceFanMax: sanitizeText(item.emergencyAction.forceFanMax, 48, '') || null,
+        cutRelay: sanitizeText(item.emergencyAction.cutRelay, 48, '') || null,
+        notifyServer: item.emergencyAction.notifyServer !== false,
+      };
+    }
+
+    clean.push(entry);
+  }
+
+  return clean;
+}
+
+function normalizeNode(rawNode, fallbackIdx = 0) {
+  const base = rawNode && typeof rawNode === 'object' ? { ...rawNode } : {};
+  const configVersion = Number.isInteger(base.configVersion) && base.configVersion > 0 ? base.configVersion : 1;
+  const syncedVersion =
+    Number.isInteger(base.syncedVersion) && base.syncedVersion >= 0 ? base.syncedVersion : configVersion;
+  return {
+    nodeId: sanitizeText(base.nodeId, 32, `ESP32-MINI-${String(fallbackIdx).padStart(2, '0')}`),
+    role: base.role || (fallbackIdx === 0 ? 'gateway' : 'mini'),
+    model: sanitizeText(base.model, 32, fallbackIdx === 0 ? 'ESP32 WROOM 32D' : 'ESP32 C3 MINI'),
+    protocol: sanitizeText(base.protocol, 40, fallbackIdx === 0 ? 'Wi-Fi + ESP-NOW Master' : 'ESP-NOW Peer'),
+    macAddress: sanitizeMac(base.macAddress) || `AA:BB:CC:00:${String(fallbackIdx).padStart(2, '0')}:01`,
+    online: base.online !== undefined ? Boolean(base.online) : true,
+    rssi: Number.isFinite(Number(base.rssi)) ? Math.round(Number(base.rssi)) : -55,
+    firmware: sanitizeText(base.firmware, 24, 'v0.1-design'),
+    ip: typeof base.ip === 'string' && base.ip.trim() ? base.ip.trim().slice(0, 45) : null,
+    transport: sanitizeText(base.transport, 24, 'simulation'),
+    isRealHardware: Boolean(base.isRealHardware),
+    lastSeenAt: Number.isFinite(Number(base.lastSeenAt)) ? Number(base.lastSeenAt) : null,
+    configVersion,
+    syncedVersion,
+    syncStatus: syncedVersion >= configVersion ? 'synced' : 'pending',
+    sensorsConfig: sanitizeSensorsConfig(base.sensorsConfig, base.model),
+  };
+}
+
+function makePinKey(driver, gpio, busAddress, channel) {
+  if (driver === 'gpio') return `gpio:${gpio}`;
+  if (driver === 'i2c') return `i2c:${String(busAddress || '').toLowerCase()}`;
+  return `${driver}:${String(busAddress || '').toLowerCase()}:ch${channel}`;
+}
+
+function formatPinLabel(driver, gpio, busAddress, channel) {
+  if (driver === 'gpio') return `GPIO ${gpio}`;
+  if (driver === 'i2c') return `I2C (${busAddress})`;
+  return `${driver.toUpperCase()} ${busAddress} • CH${channel}`;
 }
 
 function normalizeDeviceForType(device, nextType) {
@@ -127,6 +487,9 @@ function normalizeDeviceForType(device, nextType) {
   } else {
     device.safetyDelaySec = null;
   }
+  if (type === 'wol') {
+    delete device.hardware;
+  }
   return device;
 }
 
@@ -139,15 +502,20 @@ function normalizeDeviceForType(device, nextType) {
 class StateManager extends EventEmitter {
   constructor() {
     super();
-    this.spaces = structuredClone(SPACES_CONFIG).map((s) => ({
+    this.spaces = structuredClone(SPACES_CONFIG).map((s, idx) => ({
       ...s,
+      node: normalizeNode(s.node, idx),
+      sensorCalibration: sanitizeSensorCalibration(s.sensorCalibration),
       widgets: resolveDefaultSpaceWidgets(s),
     }));
-    this.scenes = structuredClone(SCENES_CONFIG);
+    this.scenes = structuredClone(SCENES_CONFIG)
+      .map((sc, idx) => normalizeScene(sc, idx))
+      .filter(Boolean);
     this.settings = {
       safetyDelaySec: 3, // Genel güvenlik geri sayım süresi (sn, 0 = kapalı)
+      widgets: getDefaultWidgetSettings(),
     };
-    this.activeScene = 'home';
+    this.activeScene = null;
     this.hubConnected = false; // Gerçek ESP32 Ana Merkez bağlı mı?
     this.lastSyncAt = Date.now();
     const loadedAdminConfig = this.loadAdminConfigFromDisk();
@@ -165,16 +533,35 @@ class StateManager extends EventEmitter {
 
       if (saved.settings && typeof saved.settings === 'object') {
         this.settings.safetyDelaySec = sanitizeDelay(saved.settings.safetyDelaySec, false);
+        this.settings.widgets = sanitizeWidgetSettings(saved.settings.widgets, this.settings.widgets);
       }
 
       if (Array.isArray(saved.spaces) && saved.spaces.length > 0) {
-        this.spaces = saved.spaces.map((s) => ({
-          ...s,
-          widgets: resolveDefaultSpaceWidgets(s),
-          devices: Array.isArray(s.devices)
-            ? s.devices.map((d) => normalizeDeviceForType({ ...d }, d.type))
-            : [],
-        }));
+        this.spaces = saved.spaces.map((s, idx) => {
+          const node = normalizeNode(s.node, idx);
+          return {
+            ...s,
+            node,
+            sensorCalibration: sanitizeSensorCalibration(s.sensorCalibration),
+            widgets: resolveDefaultSpaceWidgets(s),
+            devices: Array.isArray(s.devices)
+              ? s.devices.map((d) => {
+                  const dev = normalizeDeviceForType({ ...d }, d.type);
+                  if (dev.type !== 'wol' && d.hardware) {
+                    const cleanHw = sanitizeHardwareConfig(d.hardware, node.model);
+                    if (cleanHw) dev.hardware = cleanHw;
+                    else delete dev.hardware;
+                  }
+                  return dev;
+                })
+              : [],
+          };
+        });
+      }
+      if (Array.isArray(saved.scenes)) {
+        this.scenes = saved.scenes
+          .map((sc, idx) => normalizeScene(sc, idx))
+          .filter(Boolean);
       }
       return true;
     } catch {
@@ -191,6 +578,7 @@ class StateManager extends EventEmitter {
       const payload = {
         settings: this.settings,
         spaces: this.spaces,
+        scenes: this.scenes,
         updatedAt: Date.now(),
       };
       fs.writeFileSync(ADMIN_CONFIG_PATH, JSON.stringify(payload, null, 2), 'utf8');
@@ -274,6 +662,7 @@ class StateManager extends EventEmitter {
       activeScene: this.activeScene,
       hubConnected: this.hubConnected,
       lastSyncAt: this.lastSyncAt,
+      serverTimeMs: Date.now(),
       mode: this.hubConnected ? 'live-esp32' : 'design-simulation',
     };
   }
@@ -484,66 +873,117 @@ class StateManager extends EventEmitter {
   }
 
   /**
-   * Hazır senaryo uygular
+   * Özel veya yerleşik hızlı senaryoyu tüm sistem cihazlarına uygular
    */
   applyScene(sceneId, source = 'client') {
-    const exists = this.scenes.some((s) => s.id === sceneId);
-    if (!exists) return null;
+    const scene = this.scenes.find((s) => s.id === sceneId);
+    if (!scene) return null;
+
+    const actionByPair = new Map();
+    const actionByDevice = new Map();
+    for (const act of scene.actions || []) {
+      actionByPair.set(`${act.spaceId}::${act.deviceId}`, act);
+      actionByDevice.set(act.deviceId, act);
+    }
+
+    const closeOthers = scene.scope === 'close-others';
 
     for (const space of this.spaces) {
       for (const device of space.devices) {
-        if (sceneId === 'all-off') {
-          device.on = false;
-          if (device.type === 'fan') {
-            device.speed = 0;
-            device.pwm = 0;
-            device.autoMode = false;
-          }
-          if (device.type === 'dimmer') {
-            device.value = 0;
-          }
-        } else if (sceneId === 'away') {
-          device.on = false;
-          if (device.type === 'fan') {
-            device.speed = 0;
-            device.pwm = 0;
-          }
-          if (device.type === 'slider') {
-            device.value = 0; // Perde/panjur kapat
-          }
-        } else if (sceneId === 'night') {
-          if (device.id === 'koridor-light-amb') {
-            device.on = true;
-            device.value = 20;
-          } else if (device.id === 'gozcu-camera-power') {
-            device.on = true;
-          } else if (device.type === 'slider') {
-            device.on = false;
-            device.value = 0;
-          } else {
-            device.on = false;
-            if (device.type === 'fan') {
-              device.speed = 0;
+        const act = actionByPair.get(`${space.id}::${device.id}`) || actionByDevice.get(device.id);
+
+        if (act) {
+          if (device.type === 'radar') {
+            if (act.sensorMode === 'auto') {
+              device.sensorMode = 'auto';
+              device.on = Boolean(device.motionDetected);
+            } else {
+              device.sensorMode = 'manual';
+              device.on = Boolean(act.on);
+            }
+          } else if (device.type === 'dimmer' || device.type === 'slider') {
+            const min = device.min ?? 0;
+            const max = device.max ?? 100;
+            if (act.on) {
+              const targetVal =
+                typeof act.value === 'number'
+                  ? Math.max(min, Math.min(max, Math.round(act.value)))
+                  : device.lastValue || 80;
+              device.value = targetVal;
+              device.on = targetVal > 0;
+              if (targetVal > 0) device.lastValue = targetVal;
+            } else {
+              if (device.value > 0) device.lastValue = device.value;
+              device.value = 0;
+              device.on = false;
+            }
+          } else if (device.type === 'fan') {
+            if (act.on) {
+              const targetPwm =
+                typeof act.pwm === 'number'
+                  ? Math.max(0, Math.min(100, Math.round(act.pwm)))
+                  : device.lastPwm || 55;
+              device.pwm = targetPwm;
+              device.on = targetPwm > 0;
+              device.speed = targetPwm === 0 ? 0 : targetPwm <= 35 ? 1 : targetPwm <= 70 ? 2 : 3;
+              if (targetPwm > 0) device.lastPwm = targetPwm;
+            } else {
+              if (device.pwm > 0) device.lastPwm = device.pwm;
               device.pwm = 0;
+              device.speed = 0;
+              device.autoMode = false;
+              device.on = false;
             }
-          }
-        } else if (sceneId === 'home') {
-          if (space.id === 'hub-main' || space.id === 'mini-1' || space.id === 'mini-2' || space.id === 'mini-3') {
-            if (device.type === 'dimmer') {
+          } else if (device.type === 'climate') {
+            if (act.on) {
               device.on = true;
-              device.value = 80;
-            } else if (device.type === 'switch' && device.icon !== 'power') {
-              device.on = true;
-            } else if (device.type === 'slider') {
-              device.on = true;
-              device.value = 80;
+              const min = device.min ?? 16;
+              const max = device.max ?? 30;
+              if (typeof act.targetTemp === 'number') {
+                device.targetTemp = Math.max(min, Math.min(max, Math.round(act.targetTemp)));
+              }
+              if (typeof act.mode === 'string' && ALLOWED_CLIMATE_MODES.includes(act.mode)) {
+                device.mode = act.mode;
+              }
+            } else {
+              device.on = false;
             }
+          } else {
+            // switch / wol
+            device.on = Boolean(act.on);
           }
+          continue;
+        }
+
+        if (!closeOthers) continue;
+
+        // 'Seçilmeyen diğer tüm cihazları kapat' koruması:
+        // - WOL (Bilgisayar/Sunucu) yanlışlıkla kapanmaması için hariç tutulur
+        // - Radar sensörlü lambalar Otomatik sensör bekleme modunda kalır
+        if (device.type === 'wol') {
+          continue;
+        }
+        if (device.type === 'radar') {
+          device.sensorMode = 'auto';
+          device.motionDetected = false;
+          device.on = false;
+          continue;
+        }
+
+        device.on = false;
+        if (device.type === 'fan') {
+          if (device.pwm > 0) device.lastPwm = device.pwm;
+          device.speed = 0;
+          device.pwm = 0;
+          device.autoMode = false;
+        } else if (device.type === 'dimmer' || device.type === 'slider') {
+          if (device.value > 0) device.lastValue = device.value;
+          device.value = 0;
         }
       }
     }
 
-    this.activeScene = sceneId;
+    this.activeScene = scene.id;
     this.lastSyncAt = Date.now();
 
     const payload = {
@@ -557,13 +997,114 @@ class StateManager extends EventEmitter {
   }
 
   /**
-   * Admin: Genel sistem güvenlik ayarlarını günceller
+   * Admin: Yeni hızlı senaryo oluşturur
+   */
+  createScene(data, source = 'admin') {
+    if (!data || typeof data !== 'object') return null;
+    const id = `scene-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const scene = normalizeScene({ ...data, id });
+    if (!scene) return null;
+
+    this.scenes.push(scene);
+    this.saveAdminConfigToDisk();
+    return { scene: structuredClone(scene), snapshot: this.broadcastFullSnapshot(source) };
+  }
+
+  /**
+   * Admin: Mevcut hızlı senaryoyu günceller
+   */
+  updateScene(sceneId, patch, source = 'admin') {
+    const idx = this.scenes.findIndex((s) => s.id === sceneId);
+    if (idx === -1 || !patch || typeof patch !== 'object') return null;
+
+    const current = this.scenes[idx];
+    const merged = normalizeScene({
+      ...current,
+      ...patch,
+      id: current.id,
+      actions: patch.actions !== undefined ? patch.actions : current.actions,
+    });
+    if (!merged) return null;
+
+    this.scenes[idx] = merged;
+    this.saveAdminConfigToDisk();
+    return { scene: structuredClone(merged), snapshot: this.broadcastFullSnapshot(source) };
+  }
+
+  /**
+   * Admin: Hızlı senaryoyu siler
+   */
+  deleteScene(sceneId, source = 'admin') {
+    const idx = this.scenes.findIndex((s) => s.id === sceneId);
+    if (idx === -1) return null;
+
+    this.scenes.splice(idx, 1);
+    if (this.activeScene === sceneId) {
+      this.activeScene = null;
+    }
+    this.saveAdminConfigToDisk();
+    return { deletedId: sceneId, snapshot: this.broadcastFullSnapshot(source) };
+  }
+
+  /**
+   * Admin: Hızlı senaryoların sırasını günceller
+   */
+  reorderScenes(sceneIds, source = 'admin') {
+    if (!Array.isArray(sceneIds)) return null;
+    const map = new Map(this.scenes.map((s) => [s.id, s]));
+    const next = [];
+    for (const id of sceneIds) {
+      if (typeof id === 'string' && map.has(id)) {
+        next.push(map.get(id));
+        map.delete(id);
+      }
+    }
+    for (const leftover of map.values()) next.push(leftover);
+    this.scenes = next;
+    this.saveAdminConfigToDisk();
+    return { scenes: structuredClone(this.scenes), snapshot: this.broadcastFullSnapshot(source) };
+  }
+
+  /**
+   * Admin: Genel sistem güvenlik ve widget ayarlarını günceller
    */
   updateSettings(patch, source = 'admin') {
     if (!patch || typeof patch !== 'object') return null;
     if (patch.safetyDelaySec !== undefined) {
       this.settings.safetyDelaySec = sanitizeDelay(patch.safetyDelaySec, false);
     }
+    if (patch.widgets && typeof patch.widgets === 'object') {
+      this.settings.widgets = sanitizeWidgetSettings(patch.widgets, this.settings.widgets);
+    }
+    this.saveAdminConfigToDisk();
+    return this.broadcastFullSnapshot(source);
+  }
+
+  /**
+   * Admin: Widget ayarları (Hava Durumu, Saat, İklim Kadranı) + oda bazlı sensör kalibrasyonlarını topluca günceller
+   */
+  updateWidgetConfig(data, source = 'admin') {
+    if (!data || typeof data !== 'object') return null;
+
+    if (data.weather || data.clock || data.climate) {
+      this.settings.widgets = sanitizeWidgetSettings(
+        {
+          weather: data.weather,
+          clock: data.clock,
+          climate: data.climate,
+        },
+        this.settings.widgets
+      );
+    }
+
+    if (data.calibrations && typeof data.calibrations === 'object') {
+      for (const space of this.spaces) {
+        if (data.calibrations[space.id]) {
+          space.sensorCalibration = sanitizeSensorCalibration(data.calibrations[space.id]);
+        }
+      }
+    }
+
     this.saveAdminConfigToDisk();
     return this.broadcastFullSnapshot(source);
   }
@@ -591,16 +1132,19 @@ class StateManager extends EventEmitter {
         accent,
         glow: hexToGlow(accent),
       },
-      node: {
-        nodeId: `ESP32-MINI-${String(nextIdx).padStart(2, '0')}`,
-        role: 'peer',
-        model: 'ESP32 C3 MINI',
-        protocol: 'ESP-NOW Peer',
-        macAddress: `AA:BB:CC:00:${String(nextIdx).padStart(2, '0')}:01`,
-        online: true,
-        rssi: -58,
-        firmware: 'v0.1-design',
-      },
+      node: normalizeNode(
+        {
+          nodeId: `ESP32-MINI-${String(nextIdx).padStart(2, '0')}`,
+          role: 'mini',
+          model: 'ESP32 C3 MINI',
+          protocol: 'ESP-NOW Peer',
+          macAddress: `AA:BB:CC:00:${String(nextIdx).padStart(2, '0')}:01`,
+          online: true,
+          rssi: -58,
+          firmware: 'v0.1-design',
+        },
+        nextIdx
+      ),
       sensors: {
         temperature: 22.0,
         humidity: 45,
@@ -656,9 +1200,199 @@ class StateManager extends EventEmitter {
     if (idx === -1) return null;
 
     this.spaces.splice(idx, 1);
+    for (const scene of this.scenes) {
+      if (Array.isArray(scene.actions)) {
+        scene.actions = scene.actions.filter((a) => a.spaceId !== spaceId);
+      }
+    }
     this.saveAdminConfigToDisk();
     this.saveLayoutToDisk();
     return { deletedId: spaceId, snapshot: this.broadcastFullSnapshot(source) };
+  }
+
+  /**
+   * Bir odadaki ESP32'de kullanılan tüm GPIO / I2C pin/kanallarını döner (çakışma önleme)
+   */
+  getSpacePinUsage(spaceId, excludeDeviceId = null) {
+    const space = this.spaces.find((s) => s.id === spaceId);
+    if (!space) return {};
+    const usage = {};
+
+    for (const dev of space.devices) {
+      if (excludeDeviceId && dev.id === excludeDeviceId) continue;
+      const hw = dev.hardware;
+      if (!hw) continue;
+
+      const outKey = makePinKey(hw.driver, hw.gpio, hw.busAddress, hw.channel);
+      usage[outKey] = {
+        key: outKey,
+        pinLabel: formatPinLabel(hw.driver, hw.gpio, hw.busAddress, hw.channel),
+        ownerId: dev.id,
+        ownerName: dev.name,
+        kind: 'output',
+      };
+
+      if (hw.wallSwitch?.enabled) {
+        const ws = hw.wallSwitch;
+        const wsKey = makePinKey(ws.driver, ws.gpio, ws.busAddress, ws.channel);
+        usage[wsKey] = {
+          key: wsKey,
+          pinLabel: formatPinLabel(ws.driver, ws.gpio, ws.busAddress, ws.channel),
+          ownerId: dev.id,
+          ownerName: `${dev.name} (Duvar Anahtarı)`,
+          kind: 'wallSwitch',
+        };
+      }
+    }
+
+    for (const sens of space.node?.sensorsConfig || []) {
+      if (sens.driver === 'gpio') {
+        const sKey = makePinKey('gpio', sens.gpio);
+        usage[sKey] = {
+          key: sKey,
+          pinLabel: `GPIO ${sens.gpio}`,
+          ownerId: sens.id,
+          ownerName: `${sens.name} (Sensör)`,
+          kind: 'sensor',
+        };
+      } else if (sens.driver === 'ads1115') {
+        const sKey = makePinKey('ads1115', null, sens.busAddress, sens.channel);
+        usage[sKey] = {
+          key: sKey,
+          pinLabel: `ADS1115 ${sens.busAddress} • A${sens.channel}`,
+          ownerId: sens.id,
+          ownerName: `${sens.name} (Sensör)`,
+          kind: 'sensor',
+        };
+      }
+    }
+
+    return usage;
+  }
+
+  validateDeviceHardware(space, hw, excludeDeviceId = null) {
+    if (!hw) return null;
+    const usage = this.getSpacePinUsage(space.id, excludeDeviceId);
+    const outKey = makePinKey(hw.driver, hw.gpio, hw.busAddress, hw.channel);
+    if (usage[outKey]) {
+      return `Pin çakışması: ${usage[outKey].pinLabel} zaten "${usage[outKey].ownerName}" tarafından kullanılıyor.`;
+    }
+    if (hw.wallSwitch?.enabled) {
+      const ws = hw.wallSwitch;
+      const wsKey = makePinKey(ws.driver, ws.gpio, ws.busAddress, ws.channel);
+      if (wsKey === outKey) {
+        return `Pin çakışması: Duvar anahtarı girişi cihaz çıkışıyla aynı pin (${formatPinLabel(ws.driver, ws.gpio, ws.busAddress, ws.channel)}) olamaz.`;
+      }
+      if (usage[wsKey]) {
+        return `Pin çakışması: ${usage[wsKey].pinLabel} zaten "${usage[wsKey].ownerName}" tarafından kullanılıyor.`;
+      }
+    }
+    return null;
+  }
+
+  markSpaceConfigDirty(space) {
+    if (!space?.node) return;
+    space.node.configVersion = (space.node.configVersion || 1) + 1;
+    space.node.syncStatus = 'pending';
+  }
+
+  /**
+   * Admin: Keşfedilen veya mevcut bir ESP32 kartını odaya bağlar / değiştirir (mevcut pin haritasını korur)
+   */
+  assignNodeToSpace(spaceId, nodeInfo, source = 'admin:esp32') {
+    const space = this.spaces.find((s) => s.id === spaceId);
+    if (!space || !nodeInfo || typeof nodeInfo !== 'object') return null;
+
+    const cleanMac = sanitizeMac(nodeInfo.macAddress);
+    if (!cleanMac) return { error: 'Geçerli bir MAC adresi gereklidir.' };
+
+    // Aynı MAC başka bir odada takılıysa uyar (çift atama engeli)
+    const otherSpace = this.spaces.find(
+      (s) => s.id !== spaceId && sanitizeMac(s.node?.macAddress) === cleanMac
+    );
+    if (otherSpace) {
+      return { error: `Bu ESP32 (${cleanMac}) zaten "${otherSpace.name}" odasına bağlı.` };
+    }
+
+    space.node = normalizeNode(
+      {
+        ...space.node,
+        macAddress: cleanMac,
+        model: nodeInfo.model || space.node?.model || 'ESP32 C3 MINI',
+        firmware: nodeInfo.firmware || space.node?.firmware || 'v1.0.0',
+        rssi: nodeInfo.rssi ?? space.node?.rssi ?? -52,
+        ip: nodeInfo.ip ?? null,
+        transport: nodeInfo.transport || 'simulation',
+        isRealHardware: Boolean(nodeInfo.isRealHardware),
+        online: nodeInfo.online !== undefined ? Boolean(nodeInfo.online) : true,
+        lastSeenAt: nodeInfo.lastSeenAt || Date.now(),
+        configVersion: (space.node?.configVersion || 1) + 1,
+        syncedVersion: space.node?.syncedVersion || 0,
+      },
+      this.spaces.indexOf(space)
+    );
+    space.node.syncStatus = 'pending';
+
+    this.saveAdminConfigToDisk();
+    return { space: structuredClone(space), snapshot: this.broadcastFullSnapshot(source) };
+  }
+
+  markSpaceNodeSynced(spaceId, source = 'admin:esp32') {
+    const space = this.spaces.find((s) => s.id === spaceId);
+    if (!space?.node) return null;
+    space.node.syncedVersion = space.node.configVersion || 1;
+    space.node.syncStatus = 'synced';
+    space.node.lastSeenAt = Date.now();
+    this.saveAdminConfigToDisk();
+    return { space: structuredClone(space), snapshot: this.broadcastFullSnapshot(source) };
+  }
+
+  /**
+   * Admin: Oda bazlı donanım sensörlerini (SHT31, DHT22, MQ-2, ACS712, Radar) günceller
+   */
+  updateSpaceSensors(spaceId, sensorsList, source = 'admin:esp32') {
+    const space = this.spaces.find((s) => s.id === spaceId);
+    if (!space || !Array.isArray(sensorsList)) return null;
+
+    const cleanSensors = sanitizeSensorsConfig(sensorsList, space.node?.model);
+
+    // Mevcut cihaz pinleriyle ve sensörlerin kendi aralarındaki çakışmayı kontrol et
+    const deviceOnlyUsage = {};
+    for (const dev of space.devices) {
+      if (!dev.hardware) continue;
+      const outKey = makePinKey(dev.hardware.driver, dev.hardware.gpio, dev.hardware.busAddress, dev.hardware.channel);
+      deviceOnlyUsage[outKey] = dev.name;
+      if (dev.hardware.wallSwitch?.enabled) {
+        const ws = dev.hardware.wallSwitch;
+        const wsKey = makePinKey(ws.driver, ws.gpio, ws.busAddress, ws.channel);
+        deviceOnlyUsage[wsKey] = `${dev.name} (Duvar Anahtarı)`;
+      }
+    }
+
+    const seenSensorPins = new Map();
+    for (const sens of cleanSensors) {
+      if (sens.driver === 'gpio') {
+        const key = makePinKey('gpio', sens.gpio);
+        if (deviceOnlyUsage[key]) {
+          return { error: `Pin çakışması: GPIO ${sens.gpio} zaten "${deviceOnlyUsage[key]}" tarafından kullanılıyor.` };
+        }
+        if (seenSensorPins.has(key)) {
+          return { error: `Pin çakışması: GPIO ${sens.gpio} birden fazla sensöre atanamaz.` };
+        }
+        seenSensorPins.set(key, sens.name);
+      } else if (sens.driver === 'ads1115') {
+        const key = makePinKey('ads1115', null, sens.busAddress, sens.channel);
+        if (seenSensorPins.has(key)) {
+          return { error: `Kanal çakışması: ADS1115 ${sens.busAddress} A${sens.channel} birden fazla sensöre atanamaz.` };
+        }
+        seenSensorPins.set(key, sens.name);
+      }
+    }
+
+    space.node.sensorsConfig = cleanSensors;
+    this.markSpaceConfigDirty(space);
+    this.saveAdminConfigToDisk();
+    return { space: structuredClone(space), snapshot: this.broadcastFullSnapshot(source) };
   }
 
   /**
@@ -673,6 +1407,15 @@ class StateManager extends EventEmitter {
 
     const type = ALLOWED_DEVICE_TYPES.includes(data.type) ? data.type : 'switch';
     const id = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+    let cleanHardware = null;
+    if (type !== 'wol' && data.hardware) {
+      cleanHardware = sanitizeHardwareConfig(data.hardware, space.node?.model);
+      if (cleanHardware) {
+        const conflictErr = this.validateDeviceHardware(space, cleanHardware, null);
+        if (conflictErr) return { error: conflictErr };
+      }
+    }
 
     const device = normalizeDeviceForType(
       {
@@ -707,19 +1450,23 @@ class StateManager extends EventEmitter {
         holdTimeSec: type === 'radar' ? sanitizeHoldTime(data.holdTimeSec) : undefined,
         motionDetected: type === 'radar' ? false : undefined,
         safetyDelaySec: sanitizeDelay(data.safetyDelaySec, true),
+        hardware: cleanHardware || undefined,
         on: false,
       },
       type
     );
 
     space.devices.push(device);
+    if (cleanHardware) {
+      this.markSpaceConfigDirty(space);
+    }
     this.saveAdminConfigToDisk();
     this.saveLayoutToDisk();
     return { device: structuredClone(device), snapshot: this.broadcastFullSnapshot(source) };
   }
 
   /**
-   * Admin: Cihaz adı, türü, ikonu, boyutu, sağ kontrol stili ve güvenlik süresini günceller
+   * Admin: Cihaz adı, türü, ikonu, boyutu, sağ kontrol stili, donanım pini ve güvenlik süresini günceller
    */
   updateDeviceConfig(spaceId, deviceId, patch, source = 'admin') {
     const space = this.spaces.find((s) => s.id === spaceId);
@@ -727,6 +1474,29 @@ class StateManager extends EventEmitter {
 
     const device = space.devices.find((d) => d.id === deviceId);
     if (!device) return null;
+
+    const nextType = patch.type !== undefined ? patch.type : device.type;
+
+    let hardwareChanged = false;
+    if (patch.hardware !== undefined) {
+      if (nextType === 'wol' || patch.hardware === null || patch.hardware?.enabled === false) {
+        if (device.hardware) hardwareChanged = true;
+        delete device.hardware;
+      } else {
+        const cleanHw = sanitizeHardwareConfig(patch.hardware, space.node?.model);
+        if (cleanHw) {
+          const conflictErr = this.validateDeviceHardware(space, cleanHw, device.id);
+          if (conflictErr) return { error: conflictErr };
+          if (JSON.stringify(device.hardware || null) !== JSON.stringify(cleanHw)) {
+            hardwareChanged = true;
+          }
+          device.hardware = cleanHw;
+        } else {
+          if (device.hardware) hardwareChanged = true;
+          delete device.hardware;
+        }
+      }
+    }
 
     if (patch.name !== undefined) {
       const cleanName = sanitizeText(patch.name, 40);
@@ -754,8 +1524,10 @@ class StateManager extends EventEmitter {
       device.holdTimeSec = sanitizeHoldTime(patch.holdTimeSec);
     }
 
-    const nextType = patch.type !== undefined ? patch.type : device.type;
     normalizeDeviceForType(device, nextType);
+    if (hardwareChanged) {
+      this.markSpaceConfigDirty(space);
+    }
 
     this.saveAdminConfigToDisk();
     this.saveLayoutToDisk();
@@ -772,6 +1544,13 @@ class StateManager extends EventEmitter {
     if (idx === -1) return null;
 
     space.devices.splice(idx, 1);
+    for (const scene of this.scenes) {
+      if (Array.isArray(scene.actions)) {
+        scene.actions = scene.actions.filter(
+          (a) => !(a.spaceId === spaceId && a.deviceId === deviceId)
+        );
+      }
+    }
     this.saveAdminConfigToDisk();
     this.saveLayoutToDisk();
     return { deletedId: deviceId, snapshot: this.broadcastFullSnapshot(source) };

@@ -50,14 +50,87 @@ const MONTHS_TR = [
   'Aralık',
 ];
 
-// Yuvarlak Sıcaklık Halkası Geometri Sabitleri (10°C – 35°C, 250° açık at nalı yay)
+// Yuvarlak Sıcaklık Halkası Geometri Sabitleri (250° açık at nalı yay)
 const GAUGE_CX = 90;
 const GAUGE_CY = 94;
 const GAUGE_R = 77;
 const START_DEG = 145;
 const SWEEP_DEG = 250;
-const MIN_TEMP = 10;
-const MAX_TEMP = 35;
+
+let widgetPrefs = {
+  weather: {
+    location: 'Aydın, Efeler',
+    lat: 37.8444,
+    lon: 27.8458,
+    timezone: 'Europe/Istanbul',
+    refreshMinutes: 15,
+  },
+  clock: {
+    syncSource: 'server',
+    timezone: 'Europe/Istanbul',
+    hourFormat: '24',
+    showSeconds: true,
+    offsetMinutes: 0,
+    timerPresetsMin: [1, 5, 10, 15, 30],
+    soundEnabled: true,
+  },
+  climate: {
+    minTemp: 10,
+    maxTemp: 35,
+    coolBelow: 19,
+    warmAbove: 24,
+  },
+};
+
+let serverTimeOffsetMs = 0;
+let lastWeatherCfgSig = '';
+
+export function getCalibratedSpaceSensors(space) {
+  const rawTemp = Number(space?.sensors?.temperature);
+  const rawHum = Number(space?.sensors?.humidity);
+  const tempOffset = Number(space?.sensorCalibration?.tempOffset) || 0;
+  const humOffset = Number(space?.sensorCalibration?.humidityOffset) || 0;
+  const temperature = Math.round(((Number.isFinite(rawTemp) ? rawTemp : 23.4) + tempOffset) * 10) / 10;
+  const humidity = Math.max(0, Math.min(100, Math.round((Number.isFinite(rawHum) ? rawHum : 46) + humOffset)));
+  return {
+    temperature,
+    humidity,
+    tempOffset,
+    humidityOffset: humOffset,
+  };
+}
+
+export function applyWidgetSettings(nextWidgets, serverTimeMs = null) {
+  if (Number.isFinite(Number(serverTimeMs))) {
+    serverTimeOffsetMs = Number(serverTimeMs) - Date.now();
+  }
+  if (!nextWidgets || typeof nextWidgets !== 'object') return;
+
+  const prevRefreshMin = widgetPrefs.weather.refreshMinutes;
+  if (nextWidgets.weather) {
+    widgetPrefs.weather = { ...widgetPrefs.weather, ...nextWidgets.weather };
+  }
+  if (nextWidgets.clock) {
+    widgetPrefs.clock = { ...widgetPrefs.clock, ...nextWidgets.clock };
+  }
+  if (nextWidgets.climate) {
+    widgetPrefs.climate = { ...widgetPrefs.climate, ...nextWidgets.climate };
+  }
+
+  const nextWeatherSig = `${widgetPrefs.weather.location}|${widgetPrefs.weather.lat}|${widgetPrefs.weather.lon}|${widgetPrefs.weather.timezone}`;
+  if (lastWeatherCfgSig && nextWeatherSig !== lastWeatherCfgSig) {
+    loadWeatherData(true);
+  }
+  lastWeatherCfgSig = nextWeatherSig;
+
+  if (weatherRefreshTimer && prevRefreshMin !== widgetPrefs.weather.refreshMinutes) {
+    clearInterval(weatherRefreshTimer);
+    weatherRefreshTimer = null;
+    startWeatherAutoRefresh();
+  }
+
+  rerenderClockCards();
+}
 
 function polarToCartesian(cx, cy, r, angleDeg) {
   const rad = (angleDeg * Math.PI) / 180;
@@ -117,6 +190,7 @@ export function getMasterWidgetsForSpace(spaceId) {
 }
 
 function playTimerChime() {
+  if (widgetPrefs.clock.soundEnabled === false) return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -157,16 +231,46 @@ function showInlineToast(message) {
 }
 
 function getClockParts() {
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  return {
-    hm: `${hh}:${mm}`,
-    sec: ss,
-    dateText: `${dd} ${MONTHS_TR[now.getMonth()]} ${now.getFullYear()} ${DAYS_TR[now.getDay()]}`,
-  };
+  const clkCfg = widgetPrefs.clock || {};
+  const baseNowMs = clkCfg.syncSource === 'server' ? Date.now() + serverTimeOffsetMs : Date.now();
+  const offsetMs = (Number(clkCfg.offsetMinutes) || 0) * 60 * 1000;
+  const now = new Date(baseNowMs + offsetMs);
+  const hour12 = clkCfg.hourFormat === '12';
+
+  try {
+    const fmt = new Intl.DateTimeFormat('tr-TR', {
+      timeZone: clkCfg.timezone || 'Europe/Istanbul',
+      year: 'numeric',
+      month: 'long',
+      day: '2-digit',
+      weekday: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12,
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(now).map((p) => [p.type, p.value]));
+    const period = hour12 && parts.dayPeriod ? ` ${parts.dayPeriod}` : '';
+    return {
+      hm: `${parts.hour || '00'}:${parts.minute || '00'}`,
+      sec: `${parts.second || '00'}${period}`,
+      showSeconds: clkCfg.showSeconds !== false,
+      dateText: `${parts.day || ''} ${parts.month || ''} ${parts.year || ''} ${parts.weekday || ''}`.trim(),
+    };
+  } catch {
+    const rawH = now.getHours();
+    const displayH = hour12 ? rawH % 12 || 12 : rawH;
+    const hh = String(displayH).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return {
+      hm: `${hh}:${mm}`,
+      sec: ss,
+      showSeconds: clkCfg.showSeconds !== false,
+      dateText: `${dd} ${MONTHS_TR[now.getMonth()]} ${now.getFullYear()} ${DAYS_TR[now.getDay()]}`,
+    };
+  }
 }
 
 function getStopwatchElapsedMs() {
@@ -268,10 +372,15 @@ function buildClockInnerHTML() {
       clockState.tmDurationMs > 0 ? Math.max(0, Math.min(100, (rem / clockState.tmDurationMs) * 100)) : 0;
     const isModified = rem !== clockState.tmDurationMs || clockState.tmRunning || clockState.tmFinished;
 
+    const activePresets =
+      Array.isArray(widgetPrefs.clock.timerPresetsMin) && widgetPrefs.clock.timerPresetsMin.length > 0
+        ? widgetPrefs.clock.timerPresetsMin
+        : TIMER_PRESETS_MIN;
+
     const presetsHTML = !clockState.tmRunning
       ? `
         <div class="clock-presets" role="group" aria-label="Hızlı Süreler">
-          ${TIMER_PRESETS_MIN.map((m) => {
+          ${activePresets.map((m) => {
             const active = !isModified && clockState.tmDurationMs === m * 60 * 1000;
             return `<button type="button" class="clock-preset-btn ${active ? 'is-active' : ''}" data-timer-preset="${m}">${m}dk</button>`;
           }).join('')}
@@ -308,7 +417,11 @@ function buildClockInnerHTML() {
   return `
     ${tabsHTML}
     <div class="clock-center">
-      <div class="clock-hm"><span data-widget-clock-hm>${clk.hm}</span><span class="clock-sec-wrap"><span class="clock-sec-colon">:</span><span data-widget-clock-sec class="clock-sec-inline">${clk.sec}</span></span></div>
+      <div class="clock-hm"><span data-widget-clock-hm>${clk.hm}</span>${
+        clk.showSeconds
+          ? `<span class="clock-sec-wrap"><span class="clock-sec-colon">:</span><span data-widget-clock-sec class="clock-sec-inline">${clk.sec}</span></span>`
+          : ''
+      }</div>
       <div data-widget-clock-date class="clock-date">${clk.dateText}</div>
     </div>
   `;
@@ -400,19 +513,26 @@ export function handleClockWidgetClick(e, card) {
 }
 
 function getGaugeMetrics(tempC) {
+  const clCfg = widgetPrefs.climate || {};
+  const minTemp = Number.isFinite(Number(clCfg.minTemp)) ? Number(clCfg.minTemp) : 10;
+  const maxTemp = Number.isFinite(Number(clCfg.maxTemp)) ? Number(clCfg.maxTemp) : 35;
+  const coolBelow = Number.isFinite(Number(clCfg.coolBelow)) ? Number(clCfg.coolBelow) : 19;
+  const warmAbove = Number.isFinite(Number(clCfg.warmAbove)) ? Number(clCfg.warmAbove) : 24;
+
   const numeric = Number(tempC);
   const safeTemp = Number.isFinite(numeric) ? numeric : 23.4;
-  const clamped = Math.max(MIN_TEMP, Math.min(MAX_TEMP, safeTemp));
-  const ratio = (clamped - MIN_TEMP) / (MAX_TEMP - MIN_TEMP);
+  const clamped = Math.max(minTemp, Math.min(maxTemp, safeTemp));
+  const span = Math.max(1, maxTemp - minTemp);
+  const ratio = (clamped - minTemp) / span;
   const angleDeg = START_DEG + ratio * SWEEP_DEG;
   const pt = polarToCartesian(GAUGE_CX, GAUGE_CY, GAUGE_R, angleDeg);
 
   let color = '#14b8a6';
   let status = 'İdeal';
-  if (clamped < 19) {
+  if (safeTemp < coolBelow) {
     color = '#38bdf8';
     status = 'Serin';
-  } else if (clamped > 24) {
+  } else if (safeTemp > warmAbove) {
     color = '#fb923c';
     status = 'Sıcak';
   }
@@ -476,7 +596,7 @@ function buildWeatherInnerHTML(weather) {
         </div>
         <div class="weather-hero-meta">
           <div class="weather-hero-cond">Yükleniyor...</div>
-          <div class="weather-hero-loc"><strong>Aydın, Efeler</strong></div>
+          <div class="weather-hero-loc"><strong>${widgetPrefs.weather.location || 'Aydın, Efeler'}</strong></div>
         </div>
       </div>
       <div class="weather-divider"></div>
@@ -561,8 +681,9 @@ export function buildWidgetCardHTML(space, widgetMeta, sizeOverride = null) {
   }
 
   if (widgetMeta.kind === 'climate-gauge') {
-    const temp = space?.sensors?.temperature ?? 23.4;
-    const hum = space?.sensors?.humidity ?? 46;
+    const cal = getCalibratedSpaceSensors(space);
+    const temp = cal.temperature;
+    const hum = cal.humidity;
     const g = getGaugeMetrics(temp);
     return `
       <article
@@ -745,8 +866,9 @@ export function patchMountedClimateGauge(space) {
     `[data-space-section="${space.id}"] [data-widget="climate-gauge"]`
   );
   if (!card) return;
-  const temp = space.sensors?.temperature ?? 23.4;
-  const hum = space.sensors?.humidity ?? 46;
+  const cal = getCalibratedSpaceSensors(space);
+  const temp = cal.temperature;
+  const hum = cal.humidity;
   const g = getGaugeMetrics(temp);
   card.style.setProperty('--gauge-color', g.color);
   const prog = card.querySelector('[data-gauge-progress]');
@@ -807,9 +929,10 @@ export async function loadWeatherData(forceRefresh = false) {
 export function startWeatherAutoRefresh() {
   loadWeatherData(false);
   if (weatherRefreshTimer) return;
+  const refreshMs = Math.max(5, Number(widgetPrefs.weather.refreshMinutes) || 15) * 60 * 1000;
   weatherRefreshTimer = setInterval(() => {
     if (document.visibilityState !== 'hidden') {
       loadWeatherData(false);
     }
-  }, 15 * 60 * 1000);
+  }, refreshMs);
 }

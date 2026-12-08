@@ -19,7 +19,12 @@ import {
 } from './src/security/auth.js';
 import { stateManager } from './src/state/stateManager.js';
 import { setupWebSockets } from './src/ws/wsHandler.js';
-import { getWeatherSnapshot } from './src/services/weatherService.js';
+import {
+  getWeatherSnapshot,
+  invalidateWeatherCache,
+  searchWeatherLocations,
+} from './src/services/weatherService.js';
+import { esp32Manager } from './src/services/esp32Manager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3004;
@@ -160,6 +165,37 @@ app.put('/api/admin/settings', requireAdminAuth, (req, res) => {
   return res.json(result);
 });
 
+app.put('/api/admin/widgets', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateWidgetConfig(req.body || {}, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(400).json({ error: 'Geçersiz widget ayarları.' });
+  }
+  invalidateWeatherCache();
+  return res.json(result);
+});
+
+app.get('/api/admin/weather/geocode', requireAdminAuth, async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2) {
+    return res.json({ results: [] });
+  }
+  const results = await searchWeatherLocations(q);
+  return res.json({ results });
+});
+
+app.get('/api/admin/weather/preview', requireAdminAuth, async (req, res) => {
+  const baseWeather = stateManager.settings?.widgets?.weather || {};
+  const override = {
+    location: req.query.location ? String(req.query.location) : baseWeather.location,
+    lat: req.query.lat !== undefined ? Number(req.query.lat) : baseWeather.lat,
+    lon: req.query.lon !== undefined ? Number(req.query.lon) : baseWeather.lon,
+    timezone: req.query.timezone ? String(req.query.timezone) : baseWeather.timezone,
+    refreshMinutes: baseWeather.refreshMinutes,
+  };
+  const data = await getWeatherSnapshot(true, override);
+  return res.json(data);
+});
+
 app.post('/api/admin/spaces', requireAdminAuth, (req, res) => {
   const result = stateManager.createSpace(req.body || {}, `admin:${req.adminUser?.sub || 'sysadmin'}`);
   if (!result) {
@@ -200,6 +236,9 @@ app.post('/api/admin/spaces/:spaceId/devices', requireAdminAuth, (req, res) => {
   if (!result) {
     return res.status(400).json({ error: 'Oda bulunamadı veya cihaz adı geçersiz.' });
   }
+  if (result.error) {
+    return res.status(400).json({ error: result.error });
+  }
   return res.status(201).json(result);
 });
 
@@ -212,6 +251,9 @@ app.put('/api/admin/spaces/:spaceId/devices/:deviceId', requireAdminAuth, (req, 
   );
   if (!result) {
     return res.status(404).json({ error: 'Oda veya cihaz bulunamadı.' });
+  }
+  if (result.error) {
+    return res.status(400).json({ error: result.error });
   }
   return res.json(result);
 });
@@ -228,6 +270,125 @@ app.delete('/api/admin/spaces/:spaceId/devices/:deviceId', requireAdminAuth, (re
   return res.json(result);
 });
 
+app.post('/api/admin/scenes', requireAdminAuth, (req, res) => {
+  const result = stateManager.createScene(req.body || {}, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(400).json({ error: 'Senaryo adı zorunludur.' });
+  }
+  return res.status(201).json(result);
+});
+
+app.put('/api/admin/scenes/:sceneId', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateScene(
+    req.params.sceneId,
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Senaryo bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.delete('/api/admin/scenes/:sceneId', requireAdminAuth, (req, res) => {
+  const result = stateManager.deleteScene(
+    req.params.sceneId,
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Senaryo bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.put('/api/admin/scenes-order', requireAdminAuth, (req, res) => {
+  const { sceneIds } = req.body || {};
+  const result = stateManager.reorderScenes(sceneIds, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(400).json({ error: 'Geçersiz sıralama listesi.' });
+  }
+  return res.json(result);
+});
+
+// --- Korumalı /admin ESP32 Donanım & Keşif API'leri ---
+app.get('/api/admin/esp32/status', requireAdminAuth, (req, res) => {
+  return res.json(esp32Manager.getStatusSnapshot());
+});
+
+app.post('/api/admin/esp32/scan/start', requireAdminAuth, (req, res) => {
+  const durationSec = Math.max(15, Math.min(120, Number(req.body?.durationSec) || 60));
+  const scan = esp32Manager.startScan(durationSec * 1000);
+  return res.json({ ok: true, scan, status: esp32Manager.getStatusSnapshot() });
+});
+
+app.post('/api/admin/esp32/scan/stop', requireAdminAuth, (req, res) => {
+  const scan = esp32Manager.stopScan(true);
+  return res.json({ ok: true, scan, status: esp32Manager.getStatusSnapshot() });
+});
+
+app.post('/api/admin/esp32/scan/simulate', requireAdminAuth, (req, res) => {
+  const model = typeof req.body?.model === 'string' ? req.body.model : 'ESP32 C3 MINI';
+  const node = esp32Manager.simulateDiscover(model);
+  return res.status(201).json({ ok: true, node, status: esp32Manager.getStatusSnapshot() });
+});
+
+app.delete('/api/admin/esp32/discovered/:mac', requireAdminAuth, (req, res) => {
+  esp32Manager.removeDiscovered(req.params.mac);
+  return res.json({ ok: true, status: esp32Manager.getStatusSnapshot() });
+});
+
+app.post('/api/admin/esp32/assign', requireAdminAuth, (req, res) => {
+  const { spaceId, macAddress, model } = req.body || {};
+  if (typeof spaceId !== 'string' || typeof macAddress !== 'string') {
+    return res.status(400).json({ error: 'Oda ve MAC adresi zorunludur.' });
+  }
+  const result = esp32Manager.assignNodeToSpace(spaceId, macAddress, model);
+  if (!result || result.error) {
+    return res.status(400).json({ error: result?.error || 'Eşleştirme başarısız.' });
+  }
+  return res.json({ ...result, esp32: esp32Manager.getStatusSnapshot() });
+});
+
+app.post('/api/admin/esp32/push/:spaceId', requireAdminAuth, (req, res) => {
+  const result = esp32Manager.pushConfigToSpace(req.params.spaceId);
+  if (!result || result.error) {
+    return res.status(400).json({ error: result?.error || 'Gönderim başarısız.' });
+  }
+  return res.json({ ...result, esp32: esp32Manager.getStatusSnapshot() });
+});
+
+app.post('/api/admin/esp32/test-pin', requireAdminAuth, (req, res) => {
+  const result = esp32Manager.testPin(req.body || {});
+  if (!result || result.error) {
+    return res.status(400).json({ error: result?.error || 'Pin testi başarısız.' });
+  }
+  return res.json({ ...result, esp32: esp32Manager.getStatusSnapshot() });
+});
+
+app.post('/api/admin/esp32/ota/:spaceId', requireAdminAuth, (req, res) => {
+  const result = esp32Manager.startOta(req.params.spaceId);
+  if (!result || result.error) {
+    return res.status(400).json({ error: result?.error || 'OTA başlatılamadı.' });
+  }
+  return res.json({ ...result, esp32: esp32Manager.getStatusSnapshot() });
+});
+
+app.put('/api/admin/spaces/:spaceId/sensors', requireAdminAuth, (req, res) => {
+  const { sensors } = req.body || {};
+  const result = stateManager.updateSpaceSensors(
+    req.params.spaceId,
+    sensors,
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Oda bulunamadı.' });
+  }
+  if (result.error) {
+    return res.status(400).json({ error: result.error });
+  }
+  return res.json({ ...result, esp32: esp32Manager.getStatusSnapshot() });
+});
+
 // --- Korumalı State API (WebSocket fallback & ilk yükleme) ---
 app.get('/api/state', requireAuth, (req, res) => {
   return res.json(stateManager.getSnapshot());
@@ -235,7 +396,7 @@ app.get('/api/state', requireAuth, (req, res) => {
 
 app.get('/api/weather', requireAuth, async (req, res) => {
   const force = req.query.refresh === '1';
-  const data = await getWeatherSnapshot(force);
+  const data = await getWeatherSnapshot(force, stateManager.settings?.widgets?.weather || null);
   return res.json(data);
 });
 
@@ -323,6 +484,7 @@ const server = http.createServer(app);
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
 setupWebSockets(server);
+esp32Manager.attach(stateManager);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n[IoT Dashboard] Sunucu çalışıyor: http://localhost:${PORT} (ve ağ/Tailscale IP:3004)`);

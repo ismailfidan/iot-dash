@@ -44,61 +44,89 @@
     </div>
   </section>
 
-  <!-- Ana Admin Kabuğu -->
+  <!-- Ana Admin Kabuğu (3 Kartlı Dock Sidebar + Tam Yükseklik İçerik) -->
   <div id="admin-shell" class="admin-shell hidden">
-    <header class="topbar admin-topbar">
-      <div class="brand topbar-brand">
-        <img src="/img/logo-mini.svg" alt="TEK FİKİR - IOT Logo" class="brand-logo-img" />
-        <div class="brand-text">
-          <span class="brand-title">TEK FİKİR - IOT</span>
-          <span class="brand-sub">YÖNETİM PANELİ (/ADMIN)</span>
+    <aside class="admin-sidebar" aria-label="Yönetim Menüsü">
+      <!-- 1. Kart: Marka & Sürüm -->
+      <div class="admin-side-card admin-brand-card">
+        <img src="/img/logo-mini.svg" alt="TEK FİKİR Logo" class="admin-brand-logo" />
+        <div class="admin-brand-meta">
+          <span class="admin-brand-name">TEK FİKİR</span>
+          <span class="admin-brand-sub">IOT SYSTEMS</span>
+          <span class="admin-brand-ver">V1.0 | 2026</span>
         </div>
       </div>
 
-      <div class="topbar-right">
-        <a href="/" target="_blank" rel="noopener noreferrer" class="admin-top-link" title="Dashboard'ı Yeni Sekmede Aç">
-          <span id="admin-open-dash-icon"></span>
-          <span>Dashboard</span>
+      <!-- 2. Kart: 4 Hızlı İkon Aksiyonu -->
+      <div class="admin-side-card admin-dock-card" role="toolbar" aria-label="Hızlı Erişim">
+        <a href="/" target="_blank" rel="noopener noreferrer" class="admin-dock-btn is-blue" title="Ana Dashboard'ı Aç" aria-label="Ana Dashboard'ı Aç">
+          <span id="dock-home-icon"></span>
         </a>
-        <button type="button" id="admin-logout-btn" class="topbar-action-btn is-logout" title="Admin Oturumunu Kapat" aria-label="Admin Oturumunu Kapat">
+        <button type="button" id="dock-esp32-btn" class="admin-dock-btn is-teal" title="ESP32 Modülleri" aria-label="ESP32 Modülleri">
+          <span id="dock-esp32-icon"></span>
+        </button>
+        <button type="button" id="dock-widgets-btn" class="admin-dock-btn is-violet" title="Widget Yönetimi" aria-label="Widget Yönetimi">
+          <span id="dock-widgets-icon"></span>
+        </button>
+        <button type="button" id="admin-logout-btn" class="admin-dock-btn is-rose" title="Admin Oturumunu Kapat" aria-label="Admin Oturumunu Kapat">
           <span id="admin-logout-icon"></span>
         </button>
       </div>
-    </header>
 
-    <aside class="admin-sidebar glass-panel">
-      <div class="admin-sidebar-section">
-        <span class="admin-sidebar-heading">Sistem</span>
-        <button type="button" class="nav-item active" data-admin-view="safety" id="nav-safety-btn">
-          <span class="nav-item-left">
-            <span id="nav-safety-icon"></span>
-            <span class="nav-item-label">Güvenlik Süresi</span>
-          </span>
-          <span class="admin-pill-mini" id="nav-safety-badge">3 sn</span>
-        </button>
-      </div>
-
-      <div class="nav-divider"></div>
-
-      <div class="admin-sidebar-section admin-rooms-section">
-        <div class="admin-sidebar-heading-row">
-          <span class="admin-sidebar-heading">Odalar</span>
-          <button type="button" id="btn-open-new-space" class="admin-mini-add-btn" title="Yeni Oda Ekle">
-            <span>+ Ekle</span>
-          </button>
+      <!-- 3. Kart: Ana Navigasyon Menüsü -->
+      <div class="admin-side-card admin-nav-card">
+        <div class="admin-sidebar-section">
+          <span class="admin-sidebar-heading">Sistem &amp; Yönetim</span>
+          <div class="admin-menu-group">
+            <button type="button" class="admin-menu-item active" data-admin-view="safety" id="nav-safety-btn">
+              <span class="admin-menu-left">
+                <span class="admin-menu-icon" id="nav-safety-icon"></span>
+                <span class="admin-menu-label">Güvenlik Süresi</span>
+              </span>
+              <span class="admin-pill-mini" id="nav-safety-badge">3 sn</span>
+            </button>
+            <button type="button" class="admin-menu-item" data-admin-view="scenes" id="nav-scenes-btn">
+              <span class="admin-menu-left">
+                <span class="admin-menu-icon" id="nav-scenes-icon"></span>
+                <span class="admin-menu-label">Hızlı Senaryolar</span>
+              </span>
+              <span class="admin-pill-mini" id="nav-scenes-badge">0</span>
+            </button>
+            <button type="button" class="admin-menu-item" data-admin-view="esp32" id="nav-esp32-btn">
+              <span class="admin-menu-left">
+                <span class="admin-menu-icon" id="nav-esp32-icon"></span>
+                <span class="admin-menu-label">ESP32 Modülleri</span>
+              </span>
+              <span class="admin-pill-mini" id="nav-esp32-badge">0</span>
+            </button>
+            <button type="button" class="admin-menu-item" data-admin-view="widgets" id="nav-widgets-btn">
+              <span class="admin-menu-left">
+                <span class="admin-menu-icon" id="nav-widgets-icon"></span>
+                <span class="admin-menu-label">Widget Yönetimi</span>
+              </span>
+              <span class="admin-pill-mini" id="nav-widgets-badge">3</span>
+            </button>
+          </div>
         </div>
-        <nav class="nav-list admin-nav-list" id="admin-space-nav" aria-label="Oda Listesi"></nav>
+
+        <div class="admin-menu-divider"></div>
+
+        <div class="admin-sidebar-section admin-rooms-section">
+          <div class="admin-sidebar-heading-row">
+            <span class="admin-sidebar-heading">Odalar</span>
+            <button type="button" id="btn-open-new-space" class="admin-mini-add-btn" title="Yeni Oda Ekle">
+              <svg class="admin-mini-plus" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              <span>Ekle</span>
+            </button>
+          </div>
+          <nav class="admin-menu-group admin-nav-list" id="admin-space-nav" aria-label="Oda Listesi"></nav>
+        </div>
       </div>
     </aside>
 
     <main class="admin-main" id="admin-main">
       <!-- Dinamik İçerik (JS tarafından doldurulur) -->
     </main>
-  </div>
-
-  <!-- Modal Kapsayıcı (Yeni Oda / Cihaz Ekle & Düzenle) -->
-  <div id="admin-modal-backdrop" class="admin-modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="admin-modal glass-panel" id="admin-modal-content"></div>
   </div>
 
   <!-- Toast Bildirimleri -->

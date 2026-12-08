@@ -57,4 +57,4 @@ Bu doküman, projenin temel mimarisini, geliştirme kurallarını ve güvenlik s
 - [x] **Faz 2:** Sistem Planı, Değişiklik Günlüğü (`CHANGELOG.md`) ve `npm run push` GitHub otomasyonu.
 - [ ] **Faz 3:** Tasarım iyileştirmeleri (ikonlar, animasyonlar, özel oda/cihaz düzenlemeleri).
 - [ ] **Faz 3.5 (Sıradaki Öncelik):** Bilgisayar & Sunucu (WOL) Canlı Mimari Entegrasyonu — Detaylı plan: `WOL_PC_ARCHITECTURE_PLAN.md` (Durum Makinesi, Güç Menüsü, UDP WOL, Ping/TCP, `/ws/agent` & SSH).
-- [ ] **Faz 4:** ESP32 Ana Merkez + 4 Mini Merkez ESP-NOW firmware ve `/ws/hub` canlı senkronizasyon entegrasyonu.
+- [ ] **Faz 4:** ESP32 Ana Merkez + Mini Merkezler ESP-NOW, `/admin` Donanım Yönetimi ve `/ws/hub` canlı senkronizasyon entegrasyonu — Detaylı plan: `ESP32_HARDWARE_ARCHITECTURE_PLAN.md` (Sadeleştirilmiş 4 alt fazlı yol haritası, simülasyonlu `/admin` eşleştirme/pin yönetimi, Edge güvenlik ve OTA).

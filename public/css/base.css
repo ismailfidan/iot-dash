@@ -245,19 +245,126 @@ body::before {
   text-overflow: ellipsis;
 }
 
+.sidebar-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 .nav-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-top: 0;
   padding: 6px 0;
-  flex: 1;
-  overflow-y: auto;
-  scrollbar-width: none;
+  flex: 0 0 auto;
 }
 
-.nav-list::-webkit-scrollbar {
+/* --- Sol Sidebar Hızlı Senaryolar Bölümü --- */
+.sidebar-scenes-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0 8px;
+  flex-shrink: 0;
+}
+
+.sidebar-section-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 2px 6px 0;
+}
+
+.sidebar-scenes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scene-nav-item {
+  overflow: hidden;
+  min-height: 44px;
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--scene-accent, #38bdf8) 72%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 4px 10px -2px rgba(2, 6, 23, 0.5);
+}
+
+.scene-nav-item .nav-item-left {
+  position: relative;
+  z-index: 2;
+}
+
+.scene-nav-item .nav-item-left svg {
+  color: var(--scene-accent, #38bdf8);
+}
+
+.scene-progress-bar {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--scene-accent, #38bdf8) 38%, rgba(56, 189, 248, 0.25)) 0%,
+    color-mix(in srgb, var(--scene-accent, #38bdf8) 58%, rgba(34, 197, 94, 0.35)) 100%
+  );
+  transform-origin: left center;
+  transform: scaleX(0);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.scene-nav-item.is-scene-pending {
+  border-color: color-mix(in srgb, var(--scene-accent, #38bdf8) 85%, #ffffff);
+}
+
+.scene-nav-item.is-scene-pending .scene-progress-bar {
+  opacity: 1;
+  animation: sceneProgressFill var(--scene-safety-duration, 2000ms) linear forwards;
+}
+
+@keyframes sceneProgressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.scene-pending-cancel {
+  position: relative;
+  z-index: 2;
   display: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ef4444;
+  color: #ffffff;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.scene-pending-cancel svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+}
+
+.scene-nav-item.is-scene-pending .scene-pending-cancel {
+  display: inline-flex;
 }
 
 .nav-item {
@@ -1010,6 +1117,41 @@ body.is-edit-mode .edit-actions {
   justify-content: center;
 }
 
+.app-shell.is-collapsed .sidebar-scroll {
+  width: 100%;
+  align-items: center;
+}
+
+.app-shell.is-collapsed .sidebar-scenes-section {
+  align-items: center;
+  width: 100%;
+}
+
+.app-shell.is-collapsed .sidebar-section-label {
+  display: none;
+}
+
+.app-shell.is-collapsed .sidebar-scenes-list {
+  align-items: center;
+  width: 100%;
+}
+
+.app-shell.is-collapsed .scene-nav-item {
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0;
+  justify-content: center;
+}
+
+.app-shell.is-collapsed .scene-nav-item.is-scene-pending .nav-item-left {
+  display: none;
+}
+
+.app-shell.is-collapsed .scene-nav-item.is-scene-pending .scene-pending-cancel {
+  display: inline-flex;
+}
+
 .app-shell.is-collapsed .hub-status-card {
   width: 48px;
   height: 48px;
@@ -1130,6 +1272,20 @@ body.is-edit-mode .edit-actions {
   }
 
   .app-shell.is-collapsed .nav-item {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+  }
+
+  .sidebar-scenes-list {
+    gap: 6px;
+  }
+
+  .scene-nav-item {
+    min-height: 36px;
+  }
+
+  .app-shell.is-collapsed .scene-nav-item {
     width: 38px;
     height: 38px;
     min-height: 38px;

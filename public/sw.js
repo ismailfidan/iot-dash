@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tekfikir-iot-v71';
+const CACHE_NAME = 'tekfikir-iot-v94';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -48,11 +48,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // API, WebSocket ve /admin isteklerini her zaman doğrudan ağdan geçir
+  // API, WebSocket ve /admin (admin.html, admin.js, admin.css) isteklerini her zaman doğrudan ağdan geçir
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/ws/') ||
-    url.pathname.startsWith('/admin')
+    url.pathname.includes('/admin')
   ) {
     return;
   }

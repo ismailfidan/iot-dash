@@ -1,4 +1,4 @@
-import { getIcon, ICON_CATALOG } from './icons.js';
+import { getIcon, ICON_CATALOG, ICON_CATEGORIES } from './icons.js';
 
 const DEVICE_TYPES = [
   { id: 'switch', label: 'Anahtar / Priz (Aç-Kapa)' },
@@ -24,6 +24,18 @@ const RIGHT_CONTROL_OPTIONS = [
 const RADAR_MODE_OPTIONS = [
   { id: 'auto', label: 'Otomatik (Radar Sensör Aktif)' },
   { id: 'manual', label: 'Manuel (Sabit / Vavien Kontrol)' },
+];
+
+const SCENE_SCOPE_OPTIONS = [
+  { id: 'selected-only', label: 'Sadece seçilen cihazları uygula' },
+  { id: 'close-others', label: 'Seçilmeyen diğerlerini kapat (WOL korunur, Radar Oto)' },
+];
+
+const SCENE_CLIMATE_MODES = [
+  { id: 'cool', label: 'Soğut' },
+  { id: 'heat', label: 'Isıt' },
+  { id: 'dry', label: 'Nem' },
+  { id: 'auto', label: 'Oto' },
 ];
 
 const ACCENT_PRESETS = [
@@ -64,19 +76,35 @@ const loginForm = document.getElementById('admin-login-form');
 const authError = document.getElementById('admin-auth-error');
 const spaceNavEl = document.getElementById('admin-space-nav');
 const mainEl = document.getElementById('admin-main');
-const modalBackdrop = document.getElementById('admin-modal-backdrop');
-const modalContent = document.getElementById('admin-modal-content');
 const toastContainer = document.getElementById('toast-container');
 const navSafetyBtn = document.getElementById('nav-safety-btn');
 const navSafetyBadge = document.getElementById('nav-safety-badge');
+const navScenesBtn = document.getElementById('nav-scenes-btn');
+const navScenesBadge = document.getElementById('nav-scenes-badge');
+const navEsp32Btn = document.getElementById('nav-esp32-btn');
+const navEsp32Badge = document.getElementById('nav-esp32-badge');
+const navWidgetsBtn = document.getElementById('nav-widgets-btn');
+const navWidgetsBadge = document.getElementById('nav-widgets-badge');
+const dockEsp32Btn = document.getElementById('dock-esp32-btn');
+const dockWidgetsBtn = document.getElementById('dock-widgets-btn');
 
 document.getElementById('admin-auth-icon').innerHTML = getIcon('shield');
-document.getElementById('admin-open-dash-icon').innerHTML = getIcon('grid');
+document.getElementById('dock-home-icon').innerHTML = getIcon('home');
+document.getElementById('dock-esp32-icon').innerHTML = getIcon('cpu');
+document.getElementById('dock-widgets-icon').innerHTML = getIcon('sliders');
 document.getElementById('admin-logout-icon').innerHTML = getIcon('logout');
 document.getElementById('nav-safety-icon').innerHTML = getIcon('shield');
+document.getElementById('nav-scenes-icon').innerHTML = getIcon('sparkle');
+document.getElementById('nav-esp32-icon').innerHTML = getIcon('cpu');
+document.getElementById('nav-widgets-icon').innerHTML = getIcon('sliders');
 
 let configState = null;
-let activeView = 'safety'; // 'safety' veya spaceId
+let esp32Status = null;
+let esp32PollTimer = null;
+let activeView = 'safety'; // 'safety' | 'scenes' | 'esp32' | 'widgets' | spaceId
+let activeSpaceTab = 'devices'; // 'devices' | 'hardware' | 'settings'
+let highlightedDeviceId = null;
+let subView = null; // null | { type: 'new-space' | 'device-form' | 'scene-form', ... }
 let previewTimer = null;
 
 function showToast(msg) {
@@ -118,19 +146,102 @@ async function apiRequest(url, options = {}) {
 }
 
 async function loadConfig() {
-  configState = await apiRequest('/api/admin/config');
-  if (activeView !== 'safety' && !configState.spaces.some((s) => s.id === activeView)) {
+  const [cfg, esp] = await Promise.all([
+    apiRequest('/api/admin/config'),
+    apiRequest('/api/admin/esp32/status').catch(() => null),
+  ]);
+  configState = cfg;
+  if (esp) esp32Status = esp;
+  if (
+    activeView !== 'safety' &&
+    activeView !== 'scenes' &&
+    activeView !== 'esp32' &&
+    activeView !== 'widgets' &&
+    !configState.spaces.some((s) => s.id === activeView)
+  ) {
     activeView = 'safety';
   }
   renderAll();
 }
 
+async function refreshEsp32Only(reRender = true) {
+  try {
+    const nextStatus = await apiRequest('/api/admin/esp32/status');
+    const prevOtaDone = Object.values(esp32Status?.otaJobs || {}).filter((j) => j.state === 'done').length;
+    const nextOtaDone = Object.values(nextStatus?.otaJobs || {}).filter((j) => j.state === 'done').length;
+    esp32Status = nextStatus;
+    if (nextOtaDone > prevOtaDone) {
+      configState = await apiRequest('/api/admin/config');
+    }
+    if (reRender && activeView === 'esp32' && !subView) {
+      // Kullanıcı açık bir select menüsündeyken DOM'u bozmamak için kontrol et
+      if (!document.querySelector('.custom-select.is-open')) {
+        renderSidebar();
+        renderEsp32View();
+      }
+    } else {
+      renderSidebar();
+    }
+    syncEsp32Polling();
+  } catch {
+    // Sessizce sonraki döngüyü bekle
+  }
+}
+
+function stopEsp32Polling() {
+  if (esp32PollTimer) {
+    clearInterval(esp32PollTimer);
+    esp32PollTimer = null;
+  }
+}
+
+function syncEsp32Polling() {
+  const hasActiveOta = Object.values(esp32Status?.otaJobs || {}).some(
+    (j) => j.state === 'downloading' || j.state === 'flashing'
+  );
+  const shouldPoll = activeView === 'esp32' && !subView && (Boolean(esp32Status?.scan?.active) || hasActiveOta);
+  if (shouldPoll && !esp32PollTimer) {
+    esp32PollTimer = setInterval(() => {
+      refreshEsp32Only(true);
+    }, 1500);
+  } else if (!shouldPoll && esp32PollTimer) {
+    stopEsp32Polling();
+  }
+}
+
 function renderAll() {
   renderSidebar();
-  if (activeView === 'safety') {
+  if (subView?.type === 'new-space') {
+    renderNewSpacePage();
+  } else if (subView?.type === 'device-form') {
+    renderDeviceFormPage(subView.spaceId, subView.deviceId);
+  } else if (subView?.type === 'scene-form') {
+    renderSceneFormPage(subView.sceneId);
+  } else if (activeView === 'safety') {
     renderSafetyView();
+  } else if (activeView === 'scenes') {
+    renderScenesView();
+  } else if (activeView === 'esp32') {
+    renderEsp32View();
+  } else if (activeView === 'widgets') {
+    renderWidgetsView();
   } else {
     renderSpaceView(activeView);
+  }
+  enhanceNumberInputs(mainEl);
+  syncEsp32Polling();
+  if (highlightedDeviceId) {
+    const targetRow = mainEl.querySelector(`[data-device-row-id="${CSS.escape(highlightedDeviceId)}"]`);
+    if (targetRow) {
+      targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const clearId = highlightedDeviceId;
+    setTimeout(() => {
+      if (highlightedDeviceId === clearId) highlightedDeviceId = null;
+      targetRow?.classList.remove('is-highlight-pulse');
+    }, 3100);
+  } else {
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 }
 
@@ -139,6 +250,30 @@ function renderSidebar() {
   const globalSec = configState.settings?.safetyDelaySec ?? 3;
   navSafetyBadge.textContent = globalSec === 0 ? 'Kapalı' : `${globalSec} sn`;
   navSafetyBtn.classList.toggle('active', activeView === 'safety');
+  navScenesBadge.textContent = String((configState.scenes || []).length);
+  navScenesBtn.classList.toggle('active', activeView === 'scenes');
+
+  const discoveredCount = (esp32Status?.discovered || []).length;
+  const pendingSyncCount = configState.spaces.filter((s) => s.node?.syncStatus === 'pending').length;
+  if (discoveredCount > 0) {
+    navEsp32Badge.textContent = `+${discoveredCount} Yeni`;
+  } else if (pendingSyncCount > 0) {
+    navEsp32Badge.textContent = `${pendingSyncCount} Bekl.`;
+  } else {
+    navEsp32Badge.textContent = String(configState.spaces.length);
+  }
+  navEsp32Btn.classList.toggle('active', activeView === 'esp32');
+  dockEsp32Btn?.classList.toggle('active', activeView === 'esp32');
+  const activeCalCount = configState.spaces.filter(
+    (s) =>
+      (Number(s.sensorCalibration?.tempOffset) || 0) !== 0 ||
+      (Number(s.sensorCalibration?.humidityOffset) || 0) !== 0
+  ).length;
+  if (navWidgetsBadge) {
+    navWidgetsBadge.textContent = activeCalCount > 0 ? `3 • ${activeCalCount}` : '3';
+  }
+  navWidgetsBtn?.classList.toggle('active', activeView === 'widgets');
+  dockWidgetsBtn?.classList.toggle('active', activeView === 'widgets');
 
   spaceNavEl.innerHTML = configState.spaces
     .map((space) => {
@@ -147,13 +282,13 @@ function renderSidebar() {
       return `
         <button
           type="button"
-          class="nav-item ${isActive ? 'active' : ''}"
+          class="admin-menu-item ${isActive ? 'active' : ''}"
           data-admin-view="${escapeHtml(space.id)}"
           style="--space-accent:${escapeHtml(accent)}"
         >
-          <span class="nav-item-left">
-            ${getIcon(space.icon)}
-            <span class="nav-item-label">${escapeHtml(space.name)}</span>
+          <span class="admin-menu-left">
+            <span class="admin-menu-icon">${getIcon(space.icon)}</span>
+            <span class="admin-menu-label">${escapeHtml(space.name)}</span>
           </span>
           <span class="admin-pill-mini">${space.devices.length}</span>
         </button>
@@ -164,36 +299,154 @@ function renderSidebar() {
 
 function buildIconPickerHTML(inputName, selectedIcon) {
   return `
-    <div class="icon-picker-grid" data-icon-picker="${inputName}">
-      ${ICON_CATALOG.map(
-        (ic) => `
-        <button
-          type="button"
-          class="icon-pick-btn ${ic.id === selectedIcon ? 'active' : ''}"
-          data-pick-icon="${ic.id}"
-          title="${escapeHtml(ic.label)}"
-          aria-label="${escapeHtml(ic.label)}"
-        >
-          ${getIcon(ic.id)}
-        </button>
-      `
-      ).join('')}
+    <div class="icon-picker-wrap" data-icon-picker-wrap="${escapeHtml(inputName)}">
+      <div class="icon-picker-toolbar">
+        <input
+          type="search"
+          class="icon-search-input"
+          data-icon-search
+          placeholder="İkon ara... (ör: lazer, priz, fan, duman, kamera)"
+          autocomplete="off"
+        />
+      </div>
+      <div class="icon-cat-row" data-icon-cats>
+        ${ICON_CATEGORIES.map(
+          (cat) => `
+          <button type="button" class="icon-cat-btn ${cat.id === 'all' ? 'active' : ''}" data-icon-cat="${escapeHtml(cat.id)}">
+            ${escapeHtml(cat.label)}${cat.id === 'all' ? ` (${ICON_CATALOG.length})` : ''}
+          </button>
+        `
+        ).join('')}
+      </div>
+      <div class="icon-picker-grid" data-icon-picker="${escapeHtml(inputName)}">
+        ${ICON_CATALOG.map(
+          (ic) => `
+          <button
+            type="button"
+            class="icon-pick-btn ${ic.id === selectedIcon ? 'active' : ''}"
+            data-pick-icon="${escapeHtml(ic.id)}"
+            data-icon-cat-val="${escapeHtml(ic.cat || 'rooms')}"
+            data-icon-search-text="${escapeHtml(`${ic.label} ${ic.id}`.toLocaleLowerCase('tr-TR'))}"
+            title="${escapeHtml(ic.label)}"
+            aria-label="${escapeHtml(ic.label)}"
+          >
+            ${getIcon(ic.id)}
+          </button>
+        `
+        ).join('')}
+      </div>
+      <input type="hidden" name="${escapeHtml(inputName)}" value="${escapeHtml(selectedIcon || 'bulb')}" />
     </div>
-    <input type="hidden" name="${inputName}" value="${escapeHtml(selectedIcon || 'bulb')}" />
   `;
 }
 
 function bindIconPickers(root) {
-  root.querySelectorAll('[data-icon-picker]').forEach((grid) => {
-    const inputName = grid.dataset.iconPicker;
-    const hidden = root.querySelector(`input[name="${inputName}"]`);
-    grid.addEventListener('click', (e) => {
+  root.querySelectorAll('[data-icon-picker-wrap]').forEach((wrap) => {
+    const grid = wrap.querySelector('[data-icon-picker]');
+    const inputName = grid?.dataset.iconPicker;
+    const hidden = wrap.querySelector(`input[name="${inputName}"]`);
+    const searchInput = wrap.querySelector('[data-icon-search]');
+    const catBtns = wrap.querySelectorAll('[data-icon-cat]');
+    const iconBtns = [...wrap.querySelectorAll('[data-pick-icon]')];
+    let activeCat = 'all';
+
+    const applyFilter = () => {
+      const q = (searchInput?.value || '').trim().toLocaleLowerCase('tr-TR');
+      for (const btn of iconBtns) {
+        const matchesCat = activeCat === 'all' || btn.dataset.iconCatVal === activeCat;
+        const matchesQuery = !q || (btn.dataset.iconSearchText || '').includes(q);
+        btn.classList.toggle('hidden', !(matchesCat && matchesQuery));
+      }
+    };
+
+    searchInput?.addEventListener('input', applyFilter);
+
+    catBtns.forEach((catBtn) => {
+      catBtn.addEventListener('click', () => {
+        activeCat = catBtn.dataset.iconCat || 'all';
+        catBtns.forEach((b) => b.classList.toggle('active', b === catBtn));
+        applyFilter();
+      });
+    });
+
+    grid?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pick-icon]');
       if (!btn) return;
-      grid.querySelectorAll('.icon-pick-btn').forEach((b) => b.classList.remove('active'));
+      iconBtns.forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       if (hidden) hidden.value = btn.dataset.pickIcon;
     });
+  });
+}
+
+function getStepPrecision(step) {
+  const s = String(step);
+  const dot = s.indexOf('.');
+  return dot === -1 ? 0 : s.length - dot - 1;
+}
+
+function adjustNumberInput(input, direction) {
+  const rawStep = Number(input.step);
+  const step = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : 1;
+  const min = input.min !== '' ? Number(input.min) : -Infinity;
+  const max = input.max !== '' ? Number(input.max) : Infinity;
+  const current = input.value === '' ? 0 : Number(input.value);
+  const base = Number.isFinite(current) ? current : 0;
+  const precision = getStepPrecision(step);
+  let next = base + direction * step;
+  if (Number.isFinite(min)) next = Math.max(min, next);
+  if (Number.isFinite(max)) next = Math.min(max, next);
+  const rounded = precision > 0 ? Number(next.toFixed(precision)) : Math.round(next);
+  input.value = String(rounded);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function enhanceNumberInputs(root) {
+  if (!root) return;
+  const downSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+  const upSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+
+  root.querySelectorAll('input[type="number"].admin-input').forEach((input) => {
+    if (input.closest('.num-stepper')) return;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'num-stepper';
+
+    const btns = document.createElement('div');
+    btns.className = 'num-stepper-btns';
+
+    const decBtn = document.createElement('button');
+    decBtn.type = 'button';
+    decBtn.className = 'num-stepper-btn';
+    decBtn.title = 'Azalt';
+    decBtn.setAttribute('aria-label', 'Azalt');
+    decBtn.innerHTML = downSvg;
+
+    const incBtn = document.createElement('button');
+    incBtn.type = 'button';
+    incBtn.className = 'num-stepper-btn';
+    incBtn.title = 'Arttır';
+    incBtn.setAttribute('aria-label', 'Arttır');
+    incBtn.innerHTML = upSvg;
+
+    btns.appendChild(decBtn);
+    btns.appendChild(incBtn);
+
+    input.parentNode.insertBefore(wrapper, input);
+    wrapper.appendChild(input);
+    wrapper.appendChild(btns);
+
+    decBtn.addEventListener('click', () => adjustNumberInput(input, -1));
+    incBtn.addEventListener('click', () => adjustNumberInput(input, 1));
+
+    wrapper.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        adjustNumberInput(input, e.deltaY < 0 ? 1 : -1);
+      },
+      { passive: false }
+    );
   });
 }
 
@@ -269,7 +522,10 @@ function closeAllCustomSelects(exceptEl = null) {
 }
 
 function buildCustomSelectHTML(id, name, options, selectedValue) {
-  const activeOpt = options.find((o) => o.id === selectedValue) || options[0];
+  const activeOpt =
+    options.find((o) => String(o.id) === String(selectedValue) && !o.disabled) ||
+    options.find((o) => !o.disabled) ||
+    options[0];
   return `
     <div class="custom-select" data-custom-select="${escapeHtml(id)}">
       <input type="hidden" id="${escapeHtml(id)}" name="${escapeHtml(name)}" value="${escapeHtml(activeOpt?.id ?? '')}" />
@@ -286,14 +542,16 @@ function buildCustomSelectHTML(id, name, options, selectedValue) {
       <div class="custom-select-menu" role="listbox">
         ${options
           .map((opt) => {
-            const isSelected = opt.id === activeOpt?.id;
+            const isSelected = String(opt.id) === String(activeOpt?.id);
+            const isOccupied = Boolean(opt.disabled);
             return `
               <button
                 type="button"
-                class="custom-select-option ${isSelected ? 'active' : ''}"
+                class="custom-select-option ${isSelected ? 'active' : ''} ${isOccupied ? 'is-occupied' : ''}"
                 role="option"
                 aria-selected="${isSelected ? 'true' : 'false'}"
                 data-select-option="${escapeHtml(opt.id)}"
+                ${isOccupied ? 'disabled' : ''}
               >
                 <span class="custom-select-option-label">${escapeHtml(opt.label)}</span>
                 <span class="custom-select-option-check">${getIcon('check')}</span>
@@ -355,7 +613,7 @@ function bindCustomSelects(root) {
 
     selectRoot.addEventListener('click', (e) => {
       const optBtn = e.target.closest('[data-select-option]');
-      if (!optBtn) return;
+      if (!optBtn || optBtn.disabled) return;
       e.preventDefault();
       e.stopPropagation();
       setCustomSelectValue(selectRoot, optBtn.dataset.selectOption, true);
@@ -376,6 +634,443 @@ document.addEventListener('keydown', (e) => {
     closeAllCustomSelects();
   }
 });
+
+function renderWidgetsView() {
+  const wCfg = configState.settings?.widgets || {};
+  const weather = {
+    location: 'Aydın, Efeler',
+    lat: 37.8444,
+    lon: 27.8458,
+    timezone: 'Europe/Istanbul',
+    refreshMinutes: 15,
+    ...(wCfg.weather || {}),
+  };
+  const clock = {
+    syncSource: 'server',
+    timezone: 'Europe/Istanbul',
+    hourFormat: '24',
+    showSeconds: true,
+    offsetMinutes: 0,
+    timerPresetsMin: [1, 5, 10, 15, 30],
+    soundEnabled: true,
+    ...(wCfg.clock || {}),
+  };
+  const climate = {
+    minTemp: 10,
+    maxTemp: 35,
+    coolBelow: 19,
+    warmAbove: 24,
+    ...(wCfg.climate || {}),
+  };
+
+  const refreshOptions = [
+    { id: '10', label: '10 dakikada bir' },
+    { id: '15', label: '15 dakikada bir (Önerilen)' },
+    { id: '30', label: '30 dakikada bir' },
+    { id: '60', label: '60 dakikada bir' },
+  ];
+  const clockSourceOptions = [
+    { id: 'server', label: 'Sunucu Saati (Önerilen — NTP Senkron)' },
+    { id: 'browser', label: 'Cihaz / Tablet Tarayıcı Saati' },
+  ];
+  const hourFormatOptions = [
+    { id: '24', label: '24 Saat (14:30)' },
+    { id: '12', label: '12 Saat (02:30 ÖS)' },
+  ];
+  const boolOptions = [
+    { id: 'true', label: 'Açık' },
+    { id: 'false', label: 'Kapalı' },
+  ];
+  const tzOptions = [
+    { id: 'Europe/Istanbul', label: 'Europe/Istanbul (UTC+3)' },
+    { id: 'UTC', label: 'UTC (Evrensel Saat)' },
+    { id: 'Europe/Berlin', label: 'Europe/Berlin (CET)' },
+    { id: 'Europe/London', label: 'Europe/London (GMT/BST)' },
+    { id: 'Asia/Dubai', label: 'Asia/Dubai (UTC+4)' },
+  ];
+  if (!tzOptions.some((o) => o.id === weather.timezone)) {
+    tzOptions.unshift({ id: weather.timezone, label: weather.timezone });
+  }
+  const clockTzOptions = tzOptions.some((o) => o.id === clock.timezone)
+    ? tzOptions
+    : [{ id: clock.timezone, label: clock.timezone }, ...tzOptions];
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:#38bdf8">${getIcon('sliders')}</div>
+        <div>
+          <h2>Widget Yönetimi &amp; Sensör Kalibrasyonu</h2>
+          <p>Hava durumu konumu/koordinatları, saat senkronizasyonu ve odalardaki sıcaklık/nem kalibrasyonlarını tek yerden yönetin</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="admin-guide-bar">
+      <span><strong>Nasıl Çalışır?</strong> Buradaki ayarlar tüm odalardaki <strong>Hava Durumu</strong>, <strong>Saat</strong> ve <strong>Oda Sıcaklık &amp; Nem</strong> kartlarına anında uygulanır. Hangi odada hangi widget'ın görüneceğini ilgili odanın <em>Oda Ayarları</em> sekmesinden seçebilirsiniz.</span>
+    </div>
+
+    <form id="admin-widgets-form" class="admin-steps-form">
+      <div class="admin-steps-grid">
+        <div class="admin-steps-col">
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">1</span>
+                <div>
+                  <div class="admin-step-title">Hava Durumu Widget'ı (Konum &amp; Koordinat)</div>
+                  <div class="admin-step-desc">Şehir arayarak koordinatları otomatik doldurun veya doğrudan Enlem / Boylam girin</div>
+                </div>
+              </div>
+              <button type="button" id="btn-weather-test" class="admin-icon-action">Canlı Test Et</button>
+            </div>
+
+            <div class="admin-form-grid">
+              <div class="admin-field is-full">
+                <label for="w-geo-query">Şehir / İlçe Ara (Koordinat Bulucu)</label>
+                <div class="weather-geo-row">
+                  <input id="w-geo-query" type="text" class="admin-input" placeholder="Örn: Aydın Efeler, İzmir Bornova, Ankara..." autocomplete="off" />
+                  <button type="button" id="btn-weather-geo-search" class="admin-btn admin-btn-accent" style="height:40px;flex-shrink:0">Konum Bul</button>
+                </div>
+                <div id="w-geo-results" class="weather-geo-results hidden"></div>
+              </div>
+
+              <div class="admin-field">
+                <label for="w-location">Kartta Görünecek Konum Adı</label>
+                <input id="w-location" name="weatherLocation" type="text" class="admin-input" value="${escapeHtml(weather.location)}" required maxlength="60" />
+              </div>
+
+              <div class="admin-field">
+                <label>Saat Dilimi</label>
+                ${buildCustomSelectHTML('w-tz', 'weatherTimezone', tzOptions, weather.timezone)}
+              </div>
+
+              <div class="admin-field is-full">
+                <div class="admin-form-grid-3">
+                  <div class="admin-field">
+                    <label for="w-lat">Enlem (Lat)</label>
+                    <input id="w-lat" name="weatherLat" type="number" step="0.0001" min="-90" max="90" class="admin-input" value="${weather.lat}" required />
+                  </div>
+                  <div class="admin-field">
+                    <label for="w-lon">Boylam (Lon)</label>
+                    <input id="w-lon" name="weatherLon" type="number" step="0.0001" min="-180" max="180" class="admin-input" value="${weather.lon}" required />
+                  </div>
+                  <div class="admin-field">
+                    <label>Yenileme</label>
+                    ${buildCustomSelectHTML('w-refresh', 'weatherRefresh', refreshOptions, String(weather.refreshMinutes))}
+                  </div>
+                </div>
+              </div>
+
+              <div class="admin-field is-full hidden" id="w-preview-box"></div>
+            </div>
+          </section>
+
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">2</span>
+                <div>
+                  <div class="admin-step-title">Saat, Kronometre &amp; Zaman Sayacı</div>
+                  <div class="admin-step-desc">Sunucu saatiyle otomatik senkronizasyon, saat biçimi ve hızlı sayaç süreleri</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-form-grid">
+              <div class="admin-field">
+                <label>Saat Senkronizasyon Kaynağı</label>
+                ${buildCustomSelectHTML('clk-source', 'clockSource', clockSourceOptions, clock.syncSource)}
+              </div>
+
+              <div class="admin-field">
+                <label>Saat Dilimi</label>
+                ${buildCustomSelectHTML('clk-tz', 'clockTimezone', clockTzOptions, clock.timezone)}
+              </div>
+
+              <div class="admin-field is-full">
+                <div class="admin-form-grid-3">
+                  <div class="admin-field">
+                    <label>Saat Biçimi</label>
+                    ${buildCustomSelectHTML('clk-fmt', 'clockHourFormat', hourFormatOptions, String(clock.hourFormat))}
+                  </div>
+                  <div class="admin-field">
+                    <label>Saniye Gösterimi</label>
+                    ${buildCustomSelectHTML('clk-sec', 'clockShowSeconds', boolOptions, String(clock.showSeconds !== false))}
+                  </div>
+                  <div class="admin-field">
+                    <label>Sayaç Bitiş Sesi</label>
+                    ${buildCustomSelectHTML('clk-sound', 'clockSoundEnabled', boolOptions, String(clock.soundEnabled !== false))}
+                  </div>
+                </div>
+              </div>
+
+              <div class="admin-field">
+                <label for="clk-offset">İnce Saat Ofseti (dk)</label>
+                <input id="clk-offset" name="clockOffset" type="number" min="-720" max="720" step="1" class="admin-input" value="${clock.offsetMinutes ?? 0}" />
+              </div>
+              <div class="admin-field">
+                <label for="clk-presets">Hızlı Sayaç Süreleri (dk)</label>
+                <input id="clk-presets" name="clockPresets" type="text" class="admin-input" value="${escapeHtml((clock.timerPresetsMin || [1, 5, 10, 15, 30]).join(', '))}" placeholder="1, 5, 10, 15, 30" />
+              </div>
+              <span class="admin-field-hint is-full">Sunucu Saati seçiliyken tablet saati kaymış olsa bile tüm ekranlar doğru saati gösterir.</span>
+            </div>
+          </section>
+        </div>
+
+        <div class="admin-steps-col">
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">3</span>
+                <div>
+                  <div class="admin-step-title">Sıcaklık Kadranı Ölçeği &amp; Konfor Eşikleri</div>
+                  <div class="admin-step-desc">Oda İklim Kadranı skala aralığını ve Serin / İdeal / Sıcak eşiklerini belirleyin</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-form-grid-4">
+              <div class="admin-field">
+                <label for="cl-min">Alt Sınır (°C)</label>
+                <input id="cl-min" name="climateMin" type="number" min="-10" max="25" step="1" class="admin-input" value="${climate.minTemp}" />
+              </div>
+              <div class="admin-field">
+                <label for="cl-max">Üst Sınır (°C)</label>
+                <input id="cl-max" name="climateMax" type="number" min="20" max="60" step="1" class="admin-input" value="${climate.maxTemp}" />
+              </div>
+              <div class="admin-field">
+                <label for="cl-cool">Serin (&lt; °C)</label>
+                <input id="cl-cool" name="climateCoolBelow" type="number" min="5" max="30" step="0.5" class="admin-input" value="${climate.coolBelow}" />
+              </div>
+              <div class="admin-field">
+                <label for="cl-warm">Sıcak (&gt; °C)</label>
+                <input id="cl-warm" name="climateWarmAbove" type="number" min="15" max="45" step="0.5" class="admin-input" value="${climate.warmAbove}" />
+              </div>
+            </div>
+            <span class="admin-field-hint">Serin ile Sıcak arasında kalan aralık kadranda otomatik olarak <strong>İdeal (Yeşil/Teal)</strong> gösterilir.</span>
+          </section>
+
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">4</span>
+                <div>
+                  <div class="admin-step-title">Oda Sıcaklık &amp; Nem Sensör Kalibrasyonu (± Ofset)</div>
+                  <div class="admin-step-desc">Sensör gerçek termometreye göre farklı ölçüyorsa ofset girin (ör: 1.2°C fazla ölçüyorsa -1.2 yazın)</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="cal-list" id="cal-list">
+              ${configState.spaces
+                .map((sp) => {
+                  const rawT = Number(sp.sensors?.temperature ?? 23.0);
+                  const rawH = Number(sp.sensors?.humidity ?? 45);
+                  const offT = Number(sp.sensorCalibration?.tempOffset) || 0;
+                  const offH = Number(sp.sensorCalibration?.humidityOffset) || 0;
+                  const finalT = (rawT + offT).toFixed(1);
+                  const finalH = Math.max(0, Math.min(100, Math.round(rawH + offH)));
+                  return `
+                    <div class="cal-row" data-cal-space="${escapeHtml(sp.id)}" data-raw-temp="${rawT}" data-raw-hum="${rawH}">
+                      <div class="cal-room-info">
+                        <div class="cal-room-name">${escapeHtml(sp.name)}</div>
+                        <div class="cal-room-raw">Ham: ${rawT.toFixed(1)}°C • %${rawH}</div>
+                      </div>
+                      <div class="cal-input-group">
+                        <label>Sıcaklık (±°C)</label>
+                        <input type="number" class="admin-input" data-cal-temp step="0.1" min="-10" max="10" value="${offT}" />
+                      </div>
+                      <div class="cal-input-group">
+                        <label>Nem (±%)</label>
+                        <input type="number" class="admin-input" data-cal-hum step="1" min="-25" max="25" value="${offH}" />
+                      </div>
+                      <div class="cal-result-box" data-cal-result>
+                        <span>${finalT}°C • %${finalH}</span>
+                        <span class="cal-result-sub">Kalibreli</span>
+                      </div>
+                      <button type="button" class="admin-icon-action cal-reset-btn" data-cal-reset title="Ofseti 0 yap">0</button>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="admin-form-footer">
+        <span class="admin-field-hint">Kaydedildiğinde hava durumu yeni koordinatla güncellenir; saat ve kalibreli oda dereceleri tüm ekranlara anında yansır.</span>
+        <button type="submit" class="admin-btn admin-btn-primary">
+          ${getIcon('check')}
+          <span>Widget &amp; Kalibrasyon Ayarlarını Kaydet</span>
+        </button>
+      </div>
+    </form>
+  `;
+
+  const form = document.getElementById('admin-widgets-form');
+  bindCustomSelects(form);
+
+  // Şehir / İlçe arama (Open-Meteo Geocoding)
+  const geoInput = document.getElementById('w-geo-query');
+  const geoResultsEl = document.getElementById('w-geo-results');
+  const runGeoSearch = async () => {
+    const q = (geoInput?.value || '').trim();
+    if (q.length < 2) {
+      showToast('Aramak için en az 2 harf yazın.');
+      return;
+    }
+    try {
+      const data = await apiRequest(`/api/admin/weather/geocode?q=${encodeURIComponent(q)}`);
+      const results = data.results || [];
+      if (results.length === 0) {
+        geoResultsEl.innerHTML = `<div class="admin-empty-state" style="padding:10px">Sonuç bulunamadı. Doğrudan Enlem ve Boylam girebilirsiniz.</div>`;
+        geoResultsEl.classList.remove('hidden');
+        return;
+      }
+      geoResultsEl.innerHTML = results
+        .map(
+          (item, i) => `
+          <button type="button" class="weather-geo-item" data-geo-idx="${i}">
+            <span><strong>${escapeHtml(item.label)}</strong>${item.country ? ` • ${escapeHtml(item.country)}` : ''}</span>
+            <span class="weather-geo-coords">${item.lat}, ${item.lon}</span>
+          </button>
+        `
+        )
+        .join('');
+      geoResultsEl.classList.remove('hidden');
+      geoResultsEl.querySelectorAll('[data-geo-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const picked = results[Number(btn.dataset.geoIdx)];
+          if (!picked) return;
+          document.getElementById('w-location').value = picked.label;
+          document.getElementById('w-lat').value = picked.lat;
+          document.getElementById('w-lon').value = picked.lon;
+          const tzSel = form.querySelector('[data-custom-select="w-tz"]');
+          setCustomSelectValue(tzSel, picked.timezone, false);
+          geoResultsEl.classList.add('hidden');
+          showToast(`Konum dolduruldu: ${picked.label} (${picked.lat}, ${picked.lon})`);
+        });
+      });
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  document.getElementById('btn-weather-geo-search')?.addEventListener('click', runGeoSearch);
+  geoInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runGeoSearch();
+    }
+  });
+
+  // Canlı hava durumu testi
+  document.getElementById('btn-weather-test')?.addEventListener('click', async () => {
+    const loc = document.getElementById('w-location')?.value || '';
+    const lat = document.getElementById('w-lat')?.value || '';
+    const lon = document.getElementById('w-lon')?.value || '';
+    const tz = document.getElementById('w-tz')?.value || 'Europe/Istanbul';
+    const previewBox = document.getElementById('w-preview-box');
+    try {
+      const data = await apiRequest(
+        `/api/admin/weather/preview?location=${encodeURIComponent(loc)}&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&timezone=${encodeURIComponent(tz)}`
+      );
+      const cur = data.current || {};
+      previewBox.innerHTML = `
+        <div class="weather-preview-pill">
+          <span><strong>${escapeHtml(data.location)}</strong> • ${cur.temp ?? '--'}°C • Nem %${cur.humidity ?? '--'} • ${escapeHtml(cur.label || '')}</span>
+          <span class="esp-badge ${data.source === 'open-meteo' ? 'is-live' : 'is-pending'}">${data.source === 'open-meteo' ? 'Canlı Open-Meteo' : 'Yedek Veri'}</span>
+        </div>
+      `;
+      previewBox.classList.remove('hidden');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  // Kalibrasyon canlı önizleme & sıfırlama
+  const updateCalRow = (row) => {
+    const rawT = Number(row.dataset.rawTemp) || 0;
+    const rawH = Number(row.dataset.rawHum) || 0;
+    const offT = Number(row.querySelector('[data-cal-temp]')?.value) || 0;
+    const offH = Number(row.querySelector('[data-cal-hum]')?.value) || 0;
+    const finalT = (rawT + offT).toFixed(1);
+    const finalH = Math.max(0, Math.min(100, Math.round(rawH + offH)));
+    const resBox = row.querySelector('[data-cal-result] span:first-child');
+    if (resBox) resBox.textContent = `${finalT}°C • %${finalH}`;
+  };
+
+  form.querySelectorAll('[data-cal-space]').forEach((row) => {
+    row.querySelector('[data-cal-temp]')?.addEventListener('input', () => updateCalRow(row));
+    row.querySelector('[data-cal-hum]')?.addEventListener('input', () => updateCalRow(row));
+    row.querySelector('[data-cal-reset]')?.addEventListener('click', () => {
+      const tIn = row.querySelector('[data-cal-temp]');
+      const hIn = row.querySelector('[data-cal-hum]');
+      if (tIn) tIn.value = '0';
+      if (hIn) hIn.value = '0';
+      updateCalRow(row);
+    });
+  });
+
+  // Tüm widget ve kalibrasyon ayarlarını kaydet
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const presetsList = String(fd.get('clockPresets') || '')
+      .split(/[,;\s]+/)
+      .map((s) => Math.round(Number(s)))
+      .filter((n) => Number.isFinite(n) && n >= 1 && n <= 180);
+
+    const calibrations = {};
+    form.querySelectorAll('[data-cal-space]').forEach((row) => {
+      const sid = row.dataset.calSpace;
+      calibrations[sid] = {
+        tempOffset: Number(row.querySelector('[data-cal-temp]')?.value) || 0,
+        humidityOffset: Number(row.querySelector('[data-cal-hum]')?.value) || 0,
+      };
+    });
+
+    const payload = {
+      weather: {
+        location: String(fd.get('weatherLocation') || '').trim(),
+        lat: Number(fd.get('weatherLat')),
+        lon: Number(fd.get('weatherLon')),
+        timezone: String(fd.get('weatherTimezone') || 'Europe/Istanbul'),
+        refreshMinutes: Number(fd.get('weatherRefresh')) || 15,
+      },
+      clock: {
+        syncSource: String(fd.get('clockSource') || 'server'),
+        timezone: String(fd.get('clockTimezone') || 'Europe/Istanbul'),
+        hourFormat: String(fd.get('clockHourFormat') || '24'),
+        showSeconds: fd.get('clockShowSeconds') !== 'false',
+        offsetMinutes: Number(fd.get('clockOffset')) || 0,
+        timerPresetsMin: presetsList.length > 0 ? presetsList : [1, 5, 10, 15, 30],
+        soundEnabled: fd.get('clockSoundEnabled') !== 'false',
+      },
+      climate: {
+        minTemp: Number(fd.get('climateMin')),
+        maxTemp: Number(fd.get('climateMax')),
+        coolBelow: Number(fd.get('climateCoolBelow')),
+        warmAbove: Number(fd.get('climateWarmAbove')),
+      },
+      calibrations,
+    };
+
+    try {
+      const updated = await apiRequest('/api/admin/widgets', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      configState = updated;
+      renderAll();
+      showToast('Widget ve sensör kalibrasyon ayarları kaydedildi; tüm ekranlar güncellendi.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+}
 
 function renderSafetyView() {
   const globalSec = configState.settings?.safetyDelaySec ?? 3;
@@ -401,13 +1096,18 @@ function renderSafetyView() {
       </div>
     </div>
 
-    <section class="admin-card">
-      <div class="admin-card-head">
-        <div>
-          <div class="admin-card-title">Genel Sistem Güvenlik Süresi</div>
-          <div class="admin-card-sub">Tüm cihazlar ve "Tümünü Aç / Kapat" işlemleri için varsayılan bekleme süresi. 0 sn seçilirse anında çalışır.</div>
+    <div class="admin-guide-bar">
+      <span><strong>Nedir?</strong> Dashboard ekranında bir cihaza yanlışlıkla dokunulduğunda hemen tetiklenmesini önleyen onay geri sayımıdır. Özel süre vermek isterseniz soldan ilgili odaya girip cihazı düzenleyebilirsiniz.</span>
+    </div>
+
+    <div class="safety-split-layout">
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <div class="admin-card-title">Genel Sistem Güvenlik Süresi</div>
+            <div class="admin-card-sub">Tüm cihazlar ve "Tümünü Aç / Kapat" işlemleri için varsayılan bekleme süresi. 0 sn seçilirse anında çalışır.</div>
+          </div>
         </div>
-      </div>
 
       <div class="safety-control-grid">
         <div class="safety-slider-box">
@@ -507,7 +1207,7 @@ function renderSafetyView() {
                     </div>
                   </div>
                   <div class="admin-row-actions">
-                    <button type="button" class="admin-icon-action" data-jump-space="${escapeHtml(space.id)}">Odaya Git</button>
+                    <button type="button" class="admin-icon-action" data-jump-space="${escapeHtml(space.id)}" data-jump-device="${escapeHtml(dev.id)}">Odaya Git</button>
                   </div>
                 </div>
               `
@@ -515,7 +1215,8 @@ function renderSafetyView() {
                 .join('')}
             </div>`
       }
-    </section>
+      </section>
+    </div>
   `;
 
   const rangeEl = document.getElementById('safety-delay-range');
@@ -587,6 +1288,494 @@ function renderSafetyView() {
   mainEl.querySelectorAll('[data-jump-space]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activeView = btn.dataset.jumpSpace;
+      activeSpaceTab = 'devices';
+      highlightedDeviceId = btn.dataset.jumpDevice || null;
+      renderAll();
+    });
+  });
+}
+
+function getBoardProfileForModel(model) {
+  const boards = esp32Status?.catalog?.boards || {};
+  const key = String(model || '').toUpperCase();
+  if (key.includes('WROOM') || key.includes('32D')) {
+    return boards['ESP32 WROOM 32D'] || {
+      id: 'ESP32 WROOM 32D',
+      safeGpios: [4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33],
+      inputOnlyGpios: [34, 35, 36, 39],
+      onboardLedPin: 2,
+    };
+  }
+  if (key.includes('S3')) {
+    return boards['ESP32-S3 MINI'] || {
+      id: 'ESP32-S3 MINI',
+      safeGpios: [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+      inputOnlyGpios: [],
+      onboardLedPin: 21,
+    };
+  }
+  return boards['ESP32 C3 MINI'] || {
+    id: 'ESP32 C3 MINI',
+    safeGpios: [0, 1, 3, 4, 5, 6, 7, 10, 20, 21],
+    inputOnlyGpios: [],
+    onboardLedPin: 8,
+  };
+}
+
+function formatHardwareBadge(hw) {
+  if (!hw) return null;
+  if (hw.driver === 'gpio') return `GPIO ${hw.gpio}`;
+  return `${String(hw.driver || '').toUpperCase()} ${hw.busAddress || '0x20'} • CH${hw.channel ?? 0}`;
+}
+
+function formatTimeShort(ts) {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function getSpacePinUsageClient(space, excludeDeviceId = null) {
+  const usage = {};
+  if (!space) return usage;
+  for (const dev of space.devices || []) {
+    if (excludeDeviceId && dev.id === excludeDeviceId) continue;
+    const hw = dev.hardware;
+    if (!hw) continue;
+    const outKey = hw.driver === 'gpio' ? `gpio:${hw.gpio}` : `${hw.driver}:${hw.busAddress}:ch${hw.channel}`;
+    usage[outKey] = dev.name;
+    if (hw.wallSwitch?.enabled) {
+      const ws = hw.wallSwitch;
+      const wsKey = ws.driver === 'gpio' ? `gpio:${ws.gpio}` : `${ws.driver}:${ws.busAddress}:ch${ws.channel}`;
+      usage[wsKey] = `${dev.name} (Anahtar)`;
+    }
+  }
+  for (const sens of space.node?.sensorsConfig || []) {
+    if (sens.driver === 'gpio') {
+      usage[`gpio:${sens.gpio}`] = `${sens.name} (Sensör)`;
+    } else if (sens.driver === 'ads1115') {
+      usage[`ads1115:${sens.busAddress}:ch${sens.channel}`] = `${sens.name} (Sensör)`;
+    }
+  }
+  return usage;
+}
+
+function renderEsp32View() {
+  const status = esp32Status || {
+    udp: { ready: false, port: 3005 },
+    network: { serverPort: 3004, lanIps: [] },
+    hubConnected: false,
+    liveNodeCount: 0,
+    liveMacs: [],
+    scan: { active: false, remainingSec: 0 },
+    discovered: [],
+    otaJobs: {},
+    recentEvents: [],
+    spacesPinUsage: {},
+  };
+
+  const liveMacSet = new Set(status.liveMacs || []);
+  const isScanActive = Boolean(status.scan?.active);
+  const discovered = status.discovered || [];
+  const lanIpList = (status.network?.lanIps || []).filter((n) => !n.isTailscale);
+  const primaryLanIp = lanIpList[0]?.ip || 'Yerel IP bekleniyor';
+  const liveCount = (status.liveNodeCount || 0) + (status.hubConnected ? 1 : 0);
+  const pendingCount = configState.spaces.filter((s) => s.node?.syncStatus === 'pending').length;
+
+  const roomAssignOptions = configState.spaces.map((s) => ({
+    id: s.id,
+    label: `${s.name} (${s.node?.nodeId || 'Modül'})`,
+  }));
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:#38bdf8">${getIcon('cpu')}</div>
+        <div>
+          <h2>ESP32 Modülleri &amp; Kurulum Merkezi</h2>
+          <p>Kartları tek tıkla tarayın, odaya bağlayın, LED/röle testi yapın ve uzaktan güncelleyin</p>
+        </div>
+      </div>
+      <div class="admin-actions-row">
+        <button type="button" id="btn-esp-sim-add" class="admin-btn admin-btn-secondary" title="Gerçek kart olmadan tarama ve bağlama akışını test edin">
+          <span>+ Sanal Kart Simüle Et</span>
+        </button>
+        ${
+          isScanActive
+            ? `<button type="button" id="btn-esp-scan-stop" class="admin-btn admin-btn-danger">
+                <span>Taramayı Durdur (${status.scan.remainingSec} sn)</span>
+              </button>`
+            : `<button type="button" id="btn-esp-scan-start" class="admin-btn admin-btn-primary">
+                ${getIcon('wifi')}
+                <span>+ Yeni ESP32 Tara (60 sn)</span>
+              </button>`
+        }
+      </div>
+    </div>
+
+    <div class="admin-guide-bar">
+      <div class="admin-guide-steps">
+        <span class="admin-guide-step"><span class="admin-guide-num">1</span> Yeni ESP32 kartına enerji verin</span>
+        <span class="admin-guide-arrow">→</span>
+        <span class="admin-guide-step"><span class="admin-guide-num">2</span> <strong>+ Yeni ESP32 Tara</strong> butonuna basın</span>
+        <span class="admin-guide-arrow">→</span>
+        <span class="admin-guide-step"><span class="admin-guide-num">3</span> <strong>LED Yak</strong> ile kartı bulup odasına bağlayın</span>
+      </div>
+    </div>
+
+    <div class="esp-status-strip">
+      <div class="esp-stat-tile">
+        <span class="esp-stat-label">Sistem Durumu</span>
+        <span class="esp-stat-val">
+          <span class="esp-dot ${liveCount > 0 ? 'is-live' : 'is-sim'}"></span>
+          ${liveCount > 0 ? 'Canlı Donanım Aktif' : 'Temsili / Hazır Mod'}
+        </span>
+        <span class="esp-stat-sub">${liveCount > 0 ? `${liveCount} gerçek ESP32 bağlı` : 'Gerçek kart takılınca otomatik canlıya geçer'}</span>
+      </div>
+      <div class="esp-stat-tile">
+        <span class="esp-stat-label">Tarama Alıcısı</span>
+        <span class="esp-stat-val">
+          <span class="esp-dot ${status.udp?.ready ? 'is-live' : 'is-warn'}"></span>
+          ${status.udp?.ready ? 'Dinlemede (Hazır)' : 'Kapalı'}
+        </span>
+        <span class="esp-stat-sub">${status.udp?.ready ? `Yerel ağ keşif portu: ${status.udp?.port || 3005}` : escapeHtml(status.udp?.error || 'Başlatılamadı')}</span>
+      </div>
+      <div class="esp-stat-tile">
+        <span class="esp-stat-label">Sunucu Adresi</span>
+        <span class="esp-stat-val">${escapeHtml(primaryLanIp)}:${status.network?.serverPort || 3004}</span>
+        <span class="esp-stat-sub">Aynı Wi-Fi'daki kartlar otomatik bulur</span>
+      </div>
+      <div class="esp-stat-tile">
+        <span class="esp-stat-label">Ayar Senkronu</span>
+        <span class="esp-stat-val">
+          <span class="esp-dot ${pendingCount > 0 ? 'is-warn' : 'is-live'}"></span>
+          ${pendingCount > 0 ? `${pendingCount} Kart Bekliyor` : 'Tüm Kartlar Güncel'}
+        </span>
+        <span class="esp-stat-sub">Toplam ${configState.spaces.length} oda modülü</span>
+      </div>
+    </div>
+
+    ${
+      isScanActive
+        ? `
+      <div class="esp-scan-banner">
+        <div class="esp-scan-banner-left">
+          <span class="esp-scan-pulse"></span>
+          <div>
+            <div class="esp-scan-title">ESP32 Tarama &amp; Eşleştirme Penceresi Açık (${status.scan.remainingSec} sn kaldı)</div>
+            <div class="esp-scan-sub">Elindeki ESP32-C3 Mini karta enerji verdiğinde aynı Wi-Fi ağındaysa birkaç saniye içinde aşağıda listelenir.</div>
+          </div>
+        </div>
+        <button type="button" class="admin-icon-action" id="btn-esp-refresh-now">Şimdi Yenile</button>
+      </div>
+    `
+        : ''
+    }
+
+    ${
+      discovered.length > 0
+        ? `
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <div class="admin-card-title">Keşfedilen Yeni ESP32 Modülleri (${discovered.length})</div>
+            <div class="admin-card-sub">Önce "LED Yak" ile hangi kart olduğunu doğrulayın, sonra bağlamak istediğiniz odayı seçip onaylayın</div>
+          </div>
+        </div>
+        <div class="esp-discovered-list">
+          ${discovered
+            .map((node, idx) => {
+              const isReal = node.source === 'live';
+              const selId = `esp-assign-room-${idx}`;
+              return `
+                <div class="esp-discovered-row ${isReal ? 'is-real' : ''}" data-discovered-mac="${escapeHtml(node.macAddress)}">
+                  <div class="admin-device-left">
+                    <div class="admin-device-icon-box" style="--space-accent:${isReal ? '#22c55e' : '#38bdf8'}">
+                      ${getIcon('cpu')}
+                    </div>
+                    <div class="admin-device-meta">
+                      <span class="admin-device-name">${escapeHtml(node.model)} • ${escapeHtml(node.macAddress)}</span>
+                      <div class="admin-device-tags">
+                        <span class="esp-badge ${isReal ? 'is-live' : 'is-sim'}">${isReal ? 'CANLI WI-FI KART' : 'SİMÜLASYON'}</span>
+                        <span class="admin-tag">${node.rssi} dBm</span>
+                        ${node.ip ? `<span class="admin-tag">IP: ${escapeHtml(node.ip)}</span>` : ''}
+                        <span class="admin-tag">FW: ${escapeHtml(node.firmware)}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="esp-discovered-assign">
+                    <button type="button" class="admin-icon-action" data-esp-test-mac="${escapeHtml(node.macAddress)}" title="Kart üzerindeki LED'i 2 saniye yakıp söndürür">LED Yak (Bul)</button>
+                    ${buildCustomSelectHTML(selId, selId, roomAssignOptions, roomAssignOptions[0]?.id)}
+                    <button type="button" class="admin-btn admin-btn-primary" style="height:36px;padding:0 12px" data-esp-assign-btn="${escapeHtml(node.macAddress)}" data-select-id="${selId}">
+                      ${getIcon('check')}
+                      <span>Odaya Bağla</span>
+                    </button>
+                    <button type="button" class="admin-icon-action is-delete" data-esp-dismiss-mac="${escapeHtml(node.macAddress)}">Kaldır</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </section>
+    `
+        : ''
+    }
+
+    <section class="admin-card">
+      <div class="admin-card-head">
+        <div>
+          <div class="admin-card-title">Odalara Bağlı ESP32 Modülleri (${configState.spaces.length})</div>
+          <div class="admin-card-sub">Her odanın modülü, pin doluluğu ve güncelleme durumu. Değişiklik yaptığınızda "Karta Gönder" butonuna basın.</div>
+        </div>
+      </div>
+
+      <div class="esp-nodes-grid">
+        ${configState.spaces
+          .map((space) => {
+            const node = space.node || {};
+            const accent = space.theme?.accent || '#38bdf8';
+            const isRealLive = liveMacSet.has(String(node.macAddress || '').toUpperCase());
+            const isPending = node.syncStatus === 'pending';
+            const usageObj = status.spacesPinUsage?.[space.id] || getSpacePinUsageClient(space);
+            const usedPins = Object.keys(usageObj).length;
+            const sensorCount = (node.sensorsConfig || []).length;
+            const mappedDevices = space.devices.filter((d) => d.hardware).length;
+            const ota = status.otaJobs?.[space.id];
+            const showOta = ota && (ota.state === 'downloading' || ota.state === 'flashing');
+
+            return `
+              <article class="esp-node-card ${isRealLive ? 'is-real' : ''} ${isPending ? 'is-pending' : ''}">
+                <div class="esp-node-head">
+                  <div class="esp-node-id-group">
+                    <div class="admin-device-icon-box" style="--space-accent:${escapeHtml(accent)}">
+                      ${getIcon(space.icon)}
+                    </div>
+                    <div>
+                      <div class="esp-node-title">${escapeHtml(space.name)} <span style="font-weight:500;color:var(--text-secondary);font-size:0.78rem">(${escapeHtml(node.nodeId || 'ESP32')})</span></div>
+                      <div class="esp-node-sub">${escapeHtml(node.model || 'ESP32 C3 MINI')} • ${escapeHtml(node.macAddress || '-')}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+                    <span class="esp-badge ${isRealLive ? 'is-live' : 'is-sim'}">${isRealLive ? 'CANLI' : 'TEMSİLİ'}</span>
+                    <span class="esp-badge ${isPending ? 'is-pending' : 'is-live'}">${isPending ? 'Gönder Bekliyor' : 'Güncel'}</span>
+                  </div>
+                </div>
+
+                <div class="esp-node-meta-row">
+                  <span class="admin-tag">${node.rssi ?? -55} dBm</span>
+                  <span class="admin-tag">FW: ${escapeHtml(node.firmware || 'v0.1-design')}</span>
+                  ${node.ip ? `<span class="admin-tag">IP: ${escapeHtml(node.ip)}</span>` : ''}
+                  <span class="admin-tag is-pin">${mappedDevices}/${space.devices.length} Cihaz Pinli (${usedPins} Pin)</span>
+                  <span class="admin-tag">${sensorCount} Sensör</span>
+                </div>
+
+                ${
+                  showOta
+                    ? `
+                  <div class="esp-ota-bar-wrap">
+                    <div class="esp-ota-bar-head">
+                      <span>${escapeHtml(ota.message || 'Güncelleniyor...')}</span>
+                      <span>%${ota.progress || 0}</span>
+                    </div>
+                    <div class="esp-ota-track">
+                      <div class="esp-ota-fill" style="width:${ota.progress || 0}%"></div>
+                    </div>
+                  </div>
+                `
+                    : ''
+                }
+
+                <div class="esp-node-actions">
+                  <button type="button" class="admin-icon-action" data-esp-test-space="${escapeHtml(space.id)}" title="Kart üzerindeki LED'i 2 saniye yakıp söndürür">LED Test</button>
+                  <button type="button" class="admin-icon-action ${isPending ? 'esp-btn-warn' : ''}" data-esp-push="${escapeHtml(space.id)}">
+                    ${isPending ? 'Karta Gönder *' : 'Karta Gönder'}
+                  </button>
+                  <button type="button" class="admin-icon-action" data-esp-ota="${escapeHtml(space.id)}" ${showOta ? 'disabled' : ''}>
+                    ${showOta ? 'Güncelleniyor...' : 'OTA Güncelle'}
+                  </button>
+                  <button type="button" class="admin-icon-action" data-jump-space="${escapeHtml(space.id)}">Cihaz &amp; Pinler →</button>
+                </div>
+              </article>
+            `;
+          })
+          .join('')}
+      </div>
+    </section>
+
+    <details class="esp-log-accordion">
+      <summary>
+        <span>Son Donanım Hareketleri (${(status.recentEvents || []).length})</span>
+        <span class="admin-field-hint">Tarama, LED testi, gönderim ve OTA geçmişi</span>
+      </summary>
+      ${
+        (status.recentEvents || []).length === 0
+          ? `<div class="admin-empty-state">Henüz donanım hareketi yok. Yukarıdaki <strong>+ Yeni ESP32 Tara</strong> veya <strong>+ Sanal Kart Simüle Et</strong> butonlarıyla hemen test edebilirsiniz.</div>`
+          : `<div class="esp-log-list">
+              ${status.recentEvents
+                .map(
+                  (ev) => `
+                <div class="esp-log-item">
+                  <span class="esp-log-time">${formatTimeShort(ev.ts)}</span>
+                  <span>${escapeHtml(ev.text)}</span>
+                </div>
+              `
+                )
+                .join('')}
+            </div>`
+      }
+    </details>
+  `;
+
+  bindCustomSelects(mainEl);
+
+  document.getElementById('btn-esp-scan-start')?.addEventListener('click', async () => {
+    try {
+      const res = await apiRequest('/api/admin/esp32/scan/start', {
+        method: 'POST',
+        body: JSON.stringify({ durationSec: 60 }),
+      });
+      esp32Status = res.status;
+      renderAll();
+      showToast('60 saniyelik ESP32 taraması başlatıldı (UDP :3005).');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-esp-scan-stop')?.addEventListener('click', async () => {
+    try {
+      const res = await apiRequest('/api/admin/esp32/scan/stop', { method: 'POST' });
+      esp32Status = res.status;
+      renderAll();
+      showToast('Tarama durduruldu.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-esp-refresh-now')?.addEventListener('click', () => {
+    refreshEsp32Only(true);
+  });
+
+  document.getElementById('btn-esp-sim-add')?.addEventListener('click', async () => {
+    try {
+      const res = await apiRequest('/api/admin/esp32/scan/simulate', {
+        method: 'POST',
+        body: JSON.stringify({ model: 'ESP32 C3 MINI' }),
+      });
+      esp32Status = res.status;
+      renderAll();
+      showToast(`Temsili ESP32-C3 Mini keşfedildi (${res.node.macAddress}).`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  mainEl.querySelectorAll('[data-esp-test-mac]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest('/api/admin/esp32/test-pin', {
+          method: 'POST',
+          body: JSON.stringify({ macAddress: btn.dataset.espTestMac, durationMs: 2000 }),
+        });
+        esp32Status = res.esp32;
+        showToast(res.message);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-esp-assign-btn]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const mac = btn.dataset.espAssignBtn;
+      const selEl = document.getElementById(btn.dataset.selectId);
+      const spaceId = selEl?.value;
+      if (!spaceId) return;
+      try {
+        const res = await apiRequest('/api/admin/esp32/assign', {
+          method: 'POST',
+          body: JSON.stringify({ spaceId, macAddress: mac }),
+        });
+        configState = res.snapshot;
+        esp32Status = res.esp32;
+        renderAll();
+        showToast(`ESP32 (${mac}) → "${res.space.name}" odasına bağlandı! Pin ayarlarını aktarmak için "Karta Gönder" diyebilirsiniz.`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-esp-dismiss-mac]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest(
+          `/api/admin/esp32/discovered/${encodeURIComponent(btn.dataset.espDismissMac)}`,
+          { method: 'DELETE' }
+        );
+        esp32Status = res.status;
+        renderAll();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-esp-test-space]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest('/api/admin/esp32/test-pin', {
+          method: 'POST',
+          body: JSON.stringify({ spaceId: btn.dataset.espTestSpace, durationMs: 2000 }),
+        });
+        esp32Status = res.esp32;
+        showToast(res.message);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-esp-push]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest(`/api/admin/esp32/push/${encodeURIComponent(btn.dataset.espPush)}`, {
+          method: 'POST',
+        });
+        configState = res.snapshot;
+        esp32Status = res.esp32;
+        renderAll();
+        showToast(res.message);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-esp-ota]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest(`/api/admin/esp32/ota/${encodeURIComponent(btn.dataset.espOta)}`, {
+          method: 'POST',
+        });
+        esp32Status = res.esp32;
+        renderAll();
+        showToast('OTA güncellemesi başlatıldı...');
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-jump-space]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeView = btn.dataset.jumpSpace;
+      activeSpaceTab = 'devices';
+      highlightedDeviceId = btn.dataset.jumpDevice || null;
       renderAll();
     });
   });
@@ -598,109 +1787,55 @@ function renderSpaceView(spaceId) {
   const accent = space.theme?.accent || '#38bdf8';
   const globalSec = configState.settings?.safetyDelaySec ?? 3;
   const activeWidgets = Array.isArray(space.widgets) ? space.widgets : [];
-  const widgetCountSuffix = activeWidgets.length > 0 ? ` • ${activeWidgets.length} Widget` : '';
+  const sensors = Array.isArray(space.node?.sensorsConfig) ? space.node.sensorsConfig : [];
+  const isPendingSync = space.node?.syncStatus === 'pending';
+  const liveMacSet = new Set(esp32Status?.liveMacs || []);
+  const isRealLive = liveMacSet.has(String(space.node?.macAddress || '').toUpperCase());
 
-  mainEl.innerHTML = `
-    <div class="admin-page-head">
-      <div class="admin-page-title-group">
-        <div class="admin-page-icon" style="--space-accent:${escapeHtml(accent)}">${getIcon(space.icon)}</div>
-        <div>
-          <h2>${escapeHtml(space.name)}</h2>
-          <p>${escapeHtml(space.subtitle || 'Oda ve cihaz yapılandırması')} • ${space.devices.length} Cihaz${widgetCountSuffix}</p>
-        </div>
-      </div>
-      <div class="admin-actions-row">
-        <button type="button" id="btn-add-device" class="admin-btn admin-btn-accent">
-          <span>+ Yeni Cihaz Ekle</span>
-        </button>
-      </div>
+  const devicesTabHTML = `
+    <div class="admin-guide-bar">
+      <span>Bu odadaki ışık, priz, fan veya sensörlü cihazları buradan yönetebilirsiniz. Bir cihazı gerçek ESP32 pinine bağlamak için satırdaki <strong>Düzenle</strong> butonuna basın.</span>
+      ${
+        isPendingSync
+          ? `<button type="button" id="btn-space-quick-push" class="admin-icon-action esp-btn-warn">Değişiklikleri Karta Gönder *</button>`
+          : ''
+      }
     </div>
 
     <section class="admin-card">
       <div class="admin-card-head">
         <div>
-          <div class="admin-card-title">Oda Bilgileri</div>
-          <div class="admin-card-sub">Oda adı, alt başlık, tema rengi ve sol menü ikonu anında dashboard'a yansır</div>
-        </div>
-      </div>
-
-      <form id="admin-space-form" class="admin-form-grid">
-        <div class="admin-field">
-          <label for="space-name">Oda Adı</label>
-          <input id="space-name" name="name" type="text" class="admin-input" value="${escapeHtml(space.name)}" required maxlength="40" />
-        </div>
-        <div class="admin-field">
-          <label for="space-subtitle">Alt Başlık / Açıklama</label>
-          <input id="space-subtitle" name="subtitle" type="text" class="admin-input" value="${escapeHtml(space.subtitle || '')}" maxlength="80" />
-        </div>
-        <div class="admin-field is-full">
-          <label>Oda Renk Tonu (--space-accent)</label>
-          <div class="color-picker-row">
-            ${ACCENT_PRESETS.map(
-              (hex) => `
-              <button
-                type="button"
-                class="color-swatch ${hex.toLowerCase() === accent.toLowerCase() ? 'active' : ''}"
-                data-color-swatch="${hex}"
-                style="background:${hex}"
-                title="${hex}"
-              ></button>
-            `
-            ).join('')}
-            <input type="color" name="accent" class="color-native-input" data-color-native value="${escapeHtml(accent)}" title="Özel Renk Seç" />
-          </div>
-        </div>
-        <div class="admin-field is-full">
-          <label>Oda İkonu</label>
-          ${buildIconPickerHTML('icon', space.icon)}
-        </div>
-        <div class="admin-field is-full">
-          <label>Oda Widget'ları (Dashboard Kartları)</label>
-          ${buildWidgetPickerHTML(activeWidgets)}
-        </div>
-        <div class="admin-field is-full">
-          <div class="admin-actions-row" style="justify-content:space-between">
-            <button type="button" id="btn-delete-space" class="admin-btn admin-btn-danger">
-              <span>Odayı Sil</span>
-            </button>
-            <button type="submit" class="admin-btn admin-btn-primary">
-              ${getIcon('check')}
-              <span>Oda Bilgilerini Kaydet</span>
-            </button>
-          </div>
-        </div>
-      </form>
-    </section>
-
-    <section class="admin-card">
-      <div class="admin-card-head">
-        <div>
           <div class="admin-card-title">Odadaki Cihazlar (${space.devices.length})</div>
-          <div class="admin-card-sub">Her cihazın türünü (anahtar, dimmer, fan, perde, klima), ikonunu ve özel güvenlik süresini ayrı yönetebilirsiniz</div>
+          <div class="admin-card-sub">Her cihazın türü, bağlı ESP32 pini ve hızlı test butonu tek satırda görünür</div>
         </div>
       </div>
 
       ${
         space.devices.length === 0
-          ? `<div class="admin-empty-state">Bu odada henüz cihaz yok. Yukarıdaki "+ Yeni Cihaz Ekle" butonundan cihaz ekleyebilirsiniz.</div>`
-          : `<div class="admin-devices-list">
+          ? `<div class="admin-empty-state">Bu odada henüz cihaz yok. Sağ üstteki <strong>+ Yeni Cihaz Ekle</strong> butonuna basarak ilk cihazınızı ekleyebilirsiniz.</div>`
+          : `<div class="admin-devices-grid">
               ${space.devices
                 .map((dev) => {
-                  let delayTag = `<span class="admin-tag">Genel: ${formatDelayLabel(globalSec)}</span>`;
+                  let delayTag = '';
                   if (dev.safetyDelaySec === 0) {
                     delayTag = `<span class="admin-tag is-delay-instant">Anlık (0 sn)</span>`;
                   } else if (typeof dev.safetyDelaySec === 'number') {
                     delayTag = `<span class="admin-tag is-delay-custom">Özel: ${dev.safetyDelaySec} sn</span>`;
                   }
-                  const sizeLabel = (dev.size || 'm').toUpperCase();
-                  const rightLabel = dev.rightControl === 'power' ? '⏻ Güç' : '% Gösterge';
                   const radarModeTag =
                     dev.type === 'radar'
-                      ? `<span class="admin-tag">${dev.sensorMode === 'manual' ? 'Manuel Mod' : `Oto Sensör (${dev.holdTimeSec ?? 60} sn)`}</span>`
+                      ? `<span class="admin-tag">${dev.sensorMode === 'manual' ? 'Manuel' : `Oto (${dev.holdTimeSec ?? 60} sn)`}</span>`
                       : '';
+                  const pinBadgeLabel = formatHardwareBadge(dev.hardware);
+                  const pinTag =
+                    dev.type === 'wol'
+                      ? `<span class="admin-tag">Ağ / WOL</span>`
+                      : pinBadgeLabel
+                        ? `<span class="admin-tag is-pin">${escapeHtml(pinBadgeLabel)}</span>`
+                        : `<span class="admin-tag is-pin-none">Temsili (Pin Yok)</span>`;
 
                   return `
-                  <div class="admin-device-row">
+                  <div class="admin-device-row ${highlightedDeviceId === dev.id ? 'is-highlight-pulse' : ''}" data-device-row-id="${escapeHtml(dev.id)}">
                     <div class="admin-device-left">
                       <div class="admin-device-icon-box" style="--space-accent:${escapeHtml(accent)}">
                         ${getIcon(dev.icon)}
@@ -709,14 +1844,18 @@ function renderSpaceView(spaceId) {
                         <span class="admin-device-name">${escapeHtml(dev.name)}</span>
                         <div class="admin-device-tags">
                           <span class="admin-tag is-type">${escapeHtml(getDeviceTypeLabel(dev.type))}</span>
+                          ${pinTag}
                           ${radarModeTag}
-                          <span class="admin-tag">Boyut: ${sizeLabel}</span>
-                          <span class="admin-tag">${rightLabel}</span>
                           ${delayTag}
                         </div>
                       </div>
                     </div>
                     <div class="admin-row-actions">
+                      ${
+                        dev.hardware
+                          ? `<button type="button" class="admin-icon-action" data-test-device="${escapeHtml(dev.id)}" title="Bu çıkışı 2 saniye açıp kapatarak test eder">Test</button>`
+                          : ''
+                      }
                       <button type="button" class="admin-icon-action" data-edit-device="${escapeHtml(dev.id)}">Düzenle</button>
                       <button type="button" class="admin-icon-action is-delete" data-delete-device="${escapeHtml(dev.id)}">Sil</button>
                     </div>
@@ -729,34 +1868,280 @@ function renderSpaceView(spaceId) {
     </section>
   `;
 
-  const spaceForm = document.getElementById('admin-space-form');
-  bindIconPickers(spaceForm);
-  bindColorPickers(spaceForm);
-  bindWidgetPickers(spaceForm);
+  const hardwareTabHTML = `
+    <div class="admin-guide-bar">
+      <div class="admin-guide-steps">
+        <span class="admin-guide-step"><span class="admin-guide-num">1</span> Odanın bağlı ESP32 kartını kontrol edin</span>
+        <span class="admin-guide-arrow">→</span>
+        <span class="admin-guide-step"><span class="admin-guide-num">2</span> Varsa oda sensörlerini (sıcaklık, duman, akım) ekleyin</span>
+        <span class="admin-guide-arrow">→</span>
+        <span class="admin-guide-step"><span class="admin-guide-num">3</span> <strong>Karta Gönder</strong> ile ayarları kaydedin</span>
+      </div>
+    </div>
 
-  spaceForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(spaceForm);
-    try {
-      const res = await apiRequest(`/api/admin/spaces/${encodeURIComponent(space.id)}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          name: fd.get('name'),
-          subtitle: fd.get('subtitle'),
-          icon: fd.get('icon'),
-          accent: fd.get('accent'),
-          widgets: getSelectedWidgets(spaceForm),
-        }),
-      });
-      configState = res.snapshot;
+    <div class="admin-hw-split">
+    <section class="admin-card">
+      <div class="admin-card-head">
+        <div>
+          <div class="admin-card-title">Bu Odaya Bağlı ESP32 Kartı</div>
+          <div class="admin-card-sub">${escapeHtml(space.node?.model || 'ESP32 C3 MINI')} • MAC: ${escapeHtml(space.node?.macAddress || '-')} • Firmware: ${escapeHtml(space.node?.firmware || 'v0.1-design')}</div>
+        </div>
+        <div class="admin-actions-row">
+          <span class="esp-badge ${isRealLive ? 'is-live' : 'is-sim'}">${isRealLive ? 'CANLI KART' : 'TEMSİLİ'}</span>
+          <span class="esp-badge ${isPendingSync ? 'is-pending' : 'is-live'}">${isPendingSync ? 'Gönder Bekliyor' : 'Kartla Güncel'}</span>
+        </div>
+      </div>
+
+      <div class="admin-actions-row" style="justify-content:flex-start">
+        <button type="button" id="btn-space-test-led" class="admin-icon-action">LED Yak (Kartı Bul)</button>
+        <button type="button" id="btn-space-push-node" class="admin-btn ${isPendingSync ? 'admin-btn-primary' : 'admin-btn-secondary'}" style="height:34px">
+          ${getIcon('check')}
+          <span>${isPendingSync ? 'Ayarları Karta Gönder *' : 'Ayarları Karta Gönder'}</span>
+        </button>
+        <button type="button" id="btn-space-open-esp32" class="admin-icon-action">Başka Kart Tara / Değiştir →</button>
+      </div>
+    </section>
+
+    <section class="admin-card">
+      <div class="admin-card-head">
+        <div>
+          <div class="admin-card-title">Oda Sensörleri (${sensors.length})</div>
+          <div class="admin-card-sub">Sıcaklık/nem, MQ-2 duman veya ACS712 akım sensörlerini ekleyin; boş güvenli pin veya ADS1115 kanalı otomatik seçilir</div>
+        </div>
+      </div>
+
+      ${
+        sensors.length === 0
+          ? `<div class="admin-empty-state">Bu odada henüz sensör tanımlı değil. Aşağıdan sensör türünü seçip <strong>+ Sensör Ekle</strong> demeniz yeterli.</div>`
+          : `<div class="admin-devices-list">
+              ${sensors
+                .map((s) => {
+                  const pinInfo =
+                    s.driver === 'gpio'
+                      ? `GPIO ${s.gpio}`
+                      : s.driver === 'ads1115'
+                        ? `ADS1115 ${s.busAddress || '0x48'} • A${s.channel ?? 0}`
+                        : `I2C (${s.busAddress || '0x44'})`;
+                  return `
+                    <div class="admin-device-row">
+                      <div class="admin-device-left">
+                        <div class="admin-device-icon-box" style="--space-accent:${escapeHtml(accent)}">
+                          ${getIcon(s.kind === 'mq2' ? 'flame' : s.kind === 'acs712' ? 'zap' : s.kind === 'radar_presence' ? 'radar' : 'thermometer')}
+                        </div>
+                        <div class="admin-device-meta">
+                          <span class="admin-device-name">${escapeHtml(s.name)}</span>
+                          <div class="admin-device-tags">
+                            <span class="admin-tag is-type">${escapeHtml(s.kind.toUpperCase())}</span>
+                            <span class="admin-tag is-pin">${escapeHtml(pinInfo)}</span>
+                            ${s.threshold !== undefined ? `<span class="admin-tag is-delay-custom">Eşik: ${s.threshold}</span>` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <div class="admin-row-actions">
+                        <button type="button" class="admin-icon-action is-delete" data-delete-sensor="${escapeHtml(s.id)}">Kaldır</button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>`
+      }
+
+      <form id="admin-add-sensor-form" class="admin-sensor-mini-form">
+        <div class="admin-field">
+          <label>Sensör Türü</label>
+          ${buildCustomSelectHTML(
+            'space-sensor-kind',
+            'kind',
+            [
+              { id: 'sht31', label: 'SHT31 / BME280 (Sıcaklık & Nem • I2C)' },
+              { id: 'mq2', label: 'MQ-2 Duman Sensörü (ADS1115)' },
+              { id: 'acs712', label: 'ACS712 Akım Sensörü (ADS1115)' },
+              { id: 'dht22', label: 'DHT22 Sıcaklık & Nem (GPIO)' },
+              { id: 'radar_presence', label: 'LD2410 / LD2420 Radar (GPIO)' },
+            ],
+            'sht31'
+          )}
+        </div>
+        <div class="admin-field">
+          <label for="space-sensor-name">Sensör Adı (İsteğe Bağlı)</label>
+          <input id="space-sensor-name" name="name" type="text" class="admin-input" placeholder="Boş bırakırsanız otomatik ad verilir" maxlength="40" />
+        </div>
+        <div class="admin-field">
+          <label for="space-sensor-threshold">Alarm Eşiği (Varsa)</label>
+          <input id="space-sensor-threshold" name="threshold" type="number" class="admin-input" step="0.5" min="0" placeholder="Örn: 650" />
+        </div>
+        <button type="submit" class="admin-btn admin-btn-accent" style="height:40px">
+          <span>+ Sensör Ekle</span>
+        </button>
+      </form>
+    </section>
+    </div>
+  `;
+
+  const settingsTabHTML = `
+    <form id="admin-space-form" class="admin-steps-form">
+      <div class="admin-steps-grid">
+        <div class="admin-steps-col">
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">1</span>
+                <div>
+                  <div class="admin-step-title">Oda Kimliği ve Görünümü</div>
+                  <div class="admin-step-desc">Sol menüde ve dashboard başlığında görünecek ad, tema rengi ve ikon</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-form-grid">
+              <div class="admin-field">
+                <label for="space-name">Oda Adı</label>
+                <input id="space-name" name="name" type="text" class="admin-input" value="${escapeHtml(space.name)}" required maxlength="40" />
+              </div>
+              <div class="admin-field">
+                <label for="space-subtitle">Kısa Açıklama</label>
+                <input id="space-subtitle" name="subtitle" type="text" class="admin-input" value="${escapeHtml(space.subtitle || '')}" maxlength="80" />
+              </div>
+              <div class="admin-field is-full">
+                <label>Oda Renk Tonu</label>
+                <div class="color-picker-row">
+                  ${ACCENT_PRESETS.map(
+                    (hex) => `
+                    <button
+                      type="button"
+                      class="color-swatch ${hex.toLowerCase() === accent.toLowerCase() ? 'active' : ''}"
+                      data-color-swatch="${hex}"
+                      style="background:${hex}"
+                      title="${hex}"
+                    ></button>
+                  `
+                  ).join('')}
+                  <input type="color" name="accent" class="color-native-input" data-color-native value="${escapeHtml(accent)}" title="Özel Renk Seç" />
+                </div>
+              </div>
+              <div class="admin-field is-full">
+                <label>Oda İkonu</label>
+                ${buildIconPickerHTML('icon', space.icon)}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="admin-steps-col">
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">2</span>
+                <div>
+                  <div class="admin-step-title">Oda Widget Kartları (İsteğe Bağlı)</div>
+                  <div class="admin-step-desc">Bu odanın dashboard ekranında görünmesini istediğiniz bilgi kartlarını seçin</div>
+                </div>
+              </div>
+            </div>
+            ${buildWidgetPickerHTML(activeWidgets)}
+          </section>
+
+          <div class="admin-danger-zone">
+            <div>
+              <div class="admin-danger-title">Tehlikeli Bölge — Odayı Sil</div>
+              <div class="admin-danger-desc">"${escapeHtml(space.name)}" odasını ve içindeki ${space.devices.length} cihazı kalıcı olarak kaldırır.</div>
+            </div>
+            <button type="button" id="btn-delete-space" class="admin-btn admin-btn-danger">
+              <span>Odayı Sil</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-form-footer">
+        <span class="admin-field-hint">Kaydedilen oda ayarları tüm açık dashboard ekranlarına anında yansır.</span>
+        <button type="submit" class="admin-btn admin-btn-primary">
+          ${getIcon('check')}
+          <span>Oda Ayarlarını Kaydet</span>
+        </button>
+      </div>
+    </form>
+  `;
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:${escapeHtml(accent)}">${getIcon(space.icon)}</div>
+        <div>
+          <h2>${escapeHtml(space.name)}</h2>
+          <p>${escapeHtml(space.subtitle || 'Oda yönetimi')} • ${space.devices.length} Cihaz • ${sensors.length} Sensör</p>
+        </div>
+      </div>
+      <div class="admin-actions-row">
+        <button type="button" id="btn-add-device" class="admin-btn admin-btn-accent">
+          <span>+ Yeni Cihaz Ekle</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-tabs-bar" role="tablist">
+      <button type="button" class="admin-tab-btn ${activeSpaceTab === 'devices' ? 'active' : ''}" data-space-tab="devices">
+        ${getIcon('bulb')}
+        <span>Cihazlar</span>
+        <span class="admin-tab-count">${space.devices.length}</span>
+      </button>
+      <button type="button" class="admin-tab-btn ${activeSpaceTab === 'hardware' ? 'active' : ''}" data-space-tab="hardware">
+        ${getIcon('cpu')}
+        <span>ESP32 &amp; Sensörler</span>
+        <span class="admin-tab-count">${sensors.length}</span>
+      </button>
+      <button type="button" class="admin-tab-btn ${activeSpaceTab === 'settings' ? 'active' : ''}" data-space-tab="settings">
+        ${getIcon('settings')}
+        <span>Oda Ayarları</span>
+      </button>
+    </div>
+
+    ${activeSpaceTab === 'devices' ? devicesTabHTML : activeSpaceTab === 'hardware' ? hardwareTabHTML : settingsTabHTML}
+  `;
+
+  mainEl.querySelectorAll('[data-space-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeSpaceTab = btn.dataset.spaceTab;
       renderAll();
-      showToast('Oda bilgileri kaydedildi ve dashboard güncellendi.');
-    } catch (err) {
-      showToast(err.message);
-    }
+    });
   });
 
-  document.getElementById('btn-delete-space').addEventListener('click', async () => {
+  document.getElementById('btn-add-device')?.addEventListener('click', () => {
+    subView = { type: 'device-form', spaceId: space.id, deviceId: null };
+    renderAll();
+  });
+
+  const spaceForm = document.getElementById('admin-space-form');
+  if (spaceForm) {
+    bindIconPickers(spaceForm);
+    bindColorPickers(spaceForm);
+    bindWidgetPickers(spaceForm);
+
+    spaceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(spaceForm);
+      try {
+        const res = await apiRequest(`/api/admin/spaces/${encodeURIComponent(space.id)}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: fd.get('name'),
+            subtitle: fd.get('subtitle'),
+            icon: fd.get('icon'),
+            accent: fd.get('accent'),
+            widgets: getSelectedWidgets(spaceForm),
+          }),
+        });
+        configState = res.snapshot;
+        renderAll();
+        showToast('Oda bilgileri kaydedildi ve dashboard güncellendi.');
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  document.getElementById('btn-delete-space')?.addEventListener('click', async () => {
     if (!confirm(`"${space.name}" odasını ve içindeki ${space.devices.length} cihazı silmek istediğinize emin misiniz?`)) {
       return;
     }
@@ -766,6 +2151,7 @@ function renderSpaceView(spaceId) {
       });
       configState = res.snapshot;
       activeView = configState.spaces[0]?.id || 'safety';
+      activeSpaceTab = 'devices';
       renderAll();
       showToast('Oda silindi.');
     } catch (err) {
@@ -773,14 +2159,153 @@ function renderSpaceView(spaceId) {
     }
   });
 
-  document.getElementById('btn-add-device').addEventListener('click', () => {
-    openDeviceModal(space.id, null);
-  });
+  bindCustomSelects(mainEl);
 
   mainEl.querySelectorAll('[data-edit-device]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const dev = space.devices.find((d) => d.id === btn.dataset.editDevice);
-      if (dev) openDeviceModal(space.id, dev);
+      subView = { type: 'device-form', spaceId: space.id, deviceId: btn.dataset.editDevice };
+      renderAll();
+    });
+  });
+
+  mainEl.querySelectorAll('[data-test-device]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const dev = space.devices.find((d) => d.id === btn.dataset.testDevice);
+      if (!dev?.hardware) return;
+      try {
+        const res = await apiRequest('/api/admin/esp32/test-pin', {
+          method: 'POST',
+          body: JSON.stringify({
+            spaceId: space.id,
+            driver: dev.hardware.driver,
+            gpio: dev.hardware.gpio,
+            busAddress: dev.hardware.busAddress,
+            channel: dev.hardware.channel,
+            activeLow: dev.hardware.activeLow,
+            durationMs: 2000,
+          }),
+        });
+        esp32Status = res.esp32;
+        showToast(res.message);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  const handlePushNode = async () => {
+    try {
+      const res = await apiRequest(`/api/admin/esp32/push/${encodeURIComponent(space.id)}`, { method: 'POST' });
+      configState = res.snapshot;
+      esp32Status = res.esp32;
+      renderAll();
+      showToast(res.message);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+  document.getElementById('btn-space-push-node')?.addEventListener('click', handlePushNode);
+  document.getElementById('btn-space-quick-push')?.addEventListener('click', handlePushNode);
+
+  document.getElementById('btn-space-test-led')?.addEventListener('click', async () => {
+    try {
+      const res = await apiRequest('/api/admin/esp32/test-pin', {
+        method: 'POST',
+        body: JSON.stringify({ spaceId: space.id, durationMs: 2000 }),
+      });
+      esp32Status = res.esp32;
+      showToast(res.message);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-space-open-esp32')?.addEventListener('click', () => {
+    activeView = 'esp32';
+    renderAll();
+  });
+
+  const sensorForm = document.getElementById('admin-add-sensor-form');
+  sensorForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(sensorForm);
+    const kind = fd.get('kind');
+    const customName = String(fd.get('name') || '').trim();
+    const thresholdRaw = String(fd.get('threshold') || '').trim();
+    const existing = Array.isArray(space.node?.sensorsConfig) ? [...space.node.sensorsConfig] : [];
+    const profile = getBoardProfileForModel(space.node?.model);
+    const usage = getSpacePinUsageClient(space);
+
+    const nextSensor = {
+      id: `sens-${kind}-${Date.now().toString(36)}`,
+      name:
+        customName ||
+        (kind === 'mq2'
+          ? 'MQ-2 Duman Sensörü'
+          : kind === 'acs712'
+            ? 'ACS712 Akım Sensörü'
+            : kind === 'dht22'
+              ? 'DHT22 Sıcaklık & Nem'
+              : kind === 'radar_presence'
+                ? 'Varlık Radar Sensörü'
+                : 'SHT31 Sıcaklık & Nem'),
+      kind,
+    };
+
+    if (kind === 'sht31') {
+      nextSensor.driver = 'i2c';
+      nextSensor.busAddress = '0x44';
+    } else if (kind === 'mq2' || kind === 'acs712') {
+      nextSensor.driver = 'ads1115';
+      nextSensor.busAddress = '0x48';
+      const freeCh = [0, 1, 2, 3].find((ch) => !usage[`ads1115:0x48:ch${ch}`]);
+      if (freeCh === undefined) {
+        showToast('ADS1115 (0x48) üzerinde boş analog kanal kalmadı.');
+        return;
+      }
+      nextSensor.channel = freeCh;
+      nextSensor.threshold = thresholdRaw ? Number(thresholdRaw) : kind === 'mq2' ? 650 : 12;
+    } else {
+      nextSensor.driver = 'gpio';
+      const allInputs = [...profile.safeGpios, ...(profile.inputOnlyGpios || [])];
+      const freeGpio = allInputs.find((g) => !usage[`gpio:${g}`]);
+      if (freeGpio === undefined) {
+        showToast('Bu ESP32 üzerinde boş güvenli GPIO pini kalmadı.');
+        return;
+      }
+      nextSensor.gpio = freeGpio;
+      if (thresholdRaw) nextSensor.threshold = Number(thresholdRaw);
+    }
+
+    try {
+      const res = await apiRequest(`/api/admin/spaces/${encodeURIComponent(space.id)}/sensors`, {
+        method: 'PUT',
+        body: JSON.stringify({ sensors: [...existing, nextSensor] }),
+      });
+      configState = res.snapshot;
+      esp32Status = res.esp32;
+      renderAll();
+      showToast(`"${nextSensor.name}" sensörü eklendi.`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  mainEl.querySelectorAll('[data-delete-sensor]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const next = (space.node?.sensorsConfig || []).filter((s) => s.id !== btn.dataset.deleteSensor);
+      try {
+        const res = await apiRequest(`/api/admin/spaces/${encodeURIComponent(space.id)}/sensors`, {
+          method: 'PUT',
+          body: JSON.stringify({ sensors: next }),
+        });
+        configState = res.snapshot;
+        esp32Status = res.esp32;
+        renderAll();
+        showToast('Sensör kaldırıldı.');
+      } catch (err) {
+        showToast(err.message);
+      }
     });
   });
 
@@ -804,69 +2329,101 @@ function renderSpaceView(spaceId) {
   });
 }
 
-function openModal(html) {
-  modalContent.innerHTML = html;
-  modalBackdrop.classList.remove('hidden');
-  modalContent.querySelector('[data-modal-close]')?.addEventListener('click', closeModal);
-}
+function renderNewSpacePage() {
+  const goBack = () => {
+    subView = null;
+    renderAll();
+  };
 
-function closeModal() {
-  modalBackdrop.classList.add('hidden');
-  modalContent.innerHTML = '';
-}
-
-modalBackdrop.addEventListener('click', (e) => {
-  if (e.target === modalBackdrop) closeModal();
-});
-
-function openNewSpaceModal() {
-  openModal(`
-    <div class="admin-modal-head">
-      <h3>Yeni Oda Ekle</h3>
-      <button type="button" class="admin-modal-close" data-modal-close aria-label="Kapat">${getIcon('x')}</button>
-    </div>
-    <form id="modal-new-space-form" class="admin-form-grid">
-      <div class="admin-field">
-        <label for="new-space-name">Oda Adı</label>
-        <input id="new-space-name" name="name" type="text" class="admin-input" placeholder="Örn: Toplantı Odası" required maxlength="40" />
-      </div>
-      <div class="admin-field">
-        <label for="new-space-sub">Alt Başlık</label>
-        <input id="new-space-sub" name="subtitle" type="text" class="admin-input" placeholder="Örn: Mini Merkez #6" maxlength="80" />
-      </div>
-      <div class="admin-field is-full">
-        <label>Oda Renk Tonu</label>
-        <div class="color-picker-row">
-          ${ACCENT_PRESETS.map(
-            (hex, i) => `
-            <button type="button" class="color-swatch ${i === 0 ? 'active' : ''}" data-color-swatch="${hex}" style="background:${hex}"></button>
-          `
-          ).join('')}
-          <input type="color" name="accent" class="color-native-input" data-color-native value="${ACCENT_PRESETS[0]}" />
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:${ACCENT_PRESETS[0]}">${getIcon('home')}</div>
+        <div>
+          <h2>Yeni Oda Ekle</h2>
+          <p>2 kolay adımda yeni bir yaşam alanı veya atölye bölümü oluşturun</p>
         </div>
       </div>
-      <div class="admin-field is-full">
-        <label>Oda İkonu</label>
-        ${buildIconPickerHTML('icon', 'home')}
+      <div class="admin-actions-row">
+        <button type="button" class="admin-back-btn" data-page-back>
+          ${getIcon('chevronLeft')}
+          <span>Geri Dön</span>
+        </button>
       </div>
-      <div class="admin-field is-full">
-        <label>Oda Widget'ları (İsteğe Bağlı)</label>
-        ${buildWidgetPickerHTML([])}
+    </div>
+
+    <form id="page-new-space-form" class="admin-steps-form">
+      <div class="admin-steps-grid">
+        <div class="admin-steps-col">
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">1</span>
+                <div>
+                  <div class="admin-step-title">Oda Adı, Rengi ve İkonu</div>
+                  <div class="admin-step-desc">Sol menüde görünecek temel oda bilgilerini girin</div>
+                </div>
+              </div>
+            </div>
+            <div class="admin-form-grid">
+              <div class="admin-field">
+                <label for="new-space-name">Oda Adı</label>
+                <input id="new-space-name" name="name" type="text" class="admin-input" placeholder="Örn: Toplantı Odası" required maxlength="40" />
+              </div>
+              <div class="admin-field">
+                <label for="new-space-sub">Kısa Açıklama (İsteğe Bağlı)</label>
+                <input id="new-space-sub" name="subtitle" type="text" class="admin-input" placeholder="Örn: Mini Merkez #6" maxlength="80" />
+              </div>
+              <div class="admin-field is-full">
+                <label>Oda Renk Tonu</label>
+                <div class="color-picker-row">
+                  ${ACCENT_PRESETS.map(
+                    (hex, i) => `
+                    <button type="button" class="color-swatch ${i === 0 ? 'active' : ''}" data-color-swatch="${hex}" style="background:${hex}"></button>
+                  `
+                  ).join('')}
+                  <input type="color" name="accent" class="color-native-input" data-color-native value="${ACCENT_PRESETS[0]}" />
+                </div>
+              </div>
+              <div class="admin-field is-full">
+                <label>Oda İkonu</label>
+                ${buildIconPickerHTML('icon', 'home')}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="admin-steps-col">
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">2</span>
+                <div>
+                  <div class="admin-step-title">Oda Widget Kartları (İsteğe Bağlı)</div>
+                  <div class="admin-step-desc">Bu odanın ekranında saat, sıcaklık veya hava durumu kartı gösterilsin mi?</div>
+                </div>
+              </div>
+            </div>
+            ${buildWidgetPickerHTML([])}
+          </section>
+        </div>
       </div>
-      <div class="admin-field is-full">
+
+      <div class="admin-form-footer">
+        <span class="admin-field-hint">Oda oluşturulduktan sonra hemen içine cihaz ekleyip ESP32 kartı bağlayabilirsiniz.</span>
         <div class="admin-actions-row">
-          <button type="button" class="admin-btn admin-btn-secondary" data-modal-close>Vazgeç</button>
+          <button type="button" class="admin-btn admin-btn-secondary" data-page-back>Vazgeç</button>
           <button type="submit" class="admin-btn admin-btn-primary">${getIcon('check')}<span>Oda Oluştur</span></button>
         </div>
       </div>
     </form>
-  `);
+  `;
 
-  const form = document.getElementById('modal-new-space-form');
+  const form = document.getElementById('page-new-space-form');
   bindIconPickers(form);
   bindColorPickers(form);
   bindWidgetPickers(form);
-  form.querySelector('[data-modal-close]')?.addEventListener('click', closeModal);
+  mainEl.querySelectorAll('[data-page-back]').forEach((b) => b.addEventListener('click', goBack));
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -883,8 +2440,9 @@ function openNewSpaceModal() {
         }),
       });
       configState = res.snapshot;
+      subView = null;
       activeView = res.space.id;
-      closeModal();
+      activeSpaceTab = 'devices';
       renderAll();
       showToast(`"${res.space.name}" odası oluşturuldu.`);
     } catch (err) {
@@ -893,8 +2451,16 @@ function openNewSpaceModal() {
   });
 }
 
-function openDeviceModal(spaceId, device) {
+function renderDeviceFormPage(spaceId, deviceId) {
+  const space = configState.spaces.find((s) => s.id === spaceId);
+  if (!space) {
+    subView = null;
+    renderAll();
+    return;
+  }
+  const device = deviceId ? space.devices.find((d) => d.id === deviceId) || null : null;
   const isEdit = Boolean(device);
+  const accent = space.theme?.accent || '#38bdf8';
   const currentType = device?.type || 'switch';
   const currentIcon = device?.icon || 'bulb';
   const currentSize = device?.size || 'm';
@@ -905,6 +2471,74 @@ function openDeviceModal(spaceId, device) {
   const currentSensorMode = device?.sensorMode === 'manual' ? 'manual' : 'auto';
   const currentHoldTime = device?.holdTimeSec ?? 60;
   const globalSec = configState.settings?.safetyDelaySec ?? 3;
+  const boardProfile = getBoardProfileForModel(space.node?.model);
+  const pinUsage = getSpacePinUsageClient(space, device?.id || null);
+  const hw = device?.hardware || null;
+  const hwEnabled = Boolean(hw);
+  const hwDriver = hw?.driver || 'gpio';
+  const hwActiveLow = hw?.activeLow !== undefined ? hw.activeLow : true;
+  const hwBootState = hw?.bootState || 'off';
+  const hwBusAddr = hw?.busAddress || '0x20';
+  const hwChannel = hw?.channel ?? 0;
+  const wsCfg = hw?.wallSwitch || null;
+  const wsMode = wsCfg?.enabled ? wsCfg.mode || 'toggle' : 'none';
+  const wsDriver = wsCfg?.driver || 'gpio';
+  const wsBusAddr = wsCfg?.busAddress || '0x21';
+  const wsChannel = wsCfg?.channel ?? 0;
+
+  const safeGpioOptions = boardProfile.safeGpios.map((pin) => {
+    const owner = pinUsage[`gpio:${pin}`];
+    return {
+      id: String(pin),
+      label: owner ? `GPIO ${pin} — Dolu (${owner})` : `GPIO ${pin} (Güvenli / Boş)`,
+      disabled: Boolean(owner),
+    };
+  });
+  const firstFreeGpio = safeGpioOptions.find((o) => !o.disabled)?.id || String(boardProfile.safeGpios[0] ?? 4);
+  const selectedGpio = hw?.driver === 'gpio' && hw.gpio !== undefined ? String(hw.gpio) : firstFreeGpio;
+
+  const inputGpios = [...boardProfile.safeGpios, ...(boardProfile.inputOnlyGpios || [])];
+  const wallGpioOptions = inputGpios.map((pin) => {
+    const owner = pinUsage[`gpio:${pin}`];
+    return {
+      id: String(pin),
+      label: owner ? `GPIO ${pin} — Dolu (${owner})` : `GPIO ${pin} (Giriş / Boş)`,
+      disabled: Boolean(owner),
+    };
+  });
+  const firstFreeWallGpio =
+    wallGpioOptions.find((o) => !o.disabled && o.id !== selectedGpio)?.id ||
+    wallGpioOptions.find((o) => !o.disabled)?.id ||
+    String(inputGpios[0] ?? 5);
+  const selectedWallGpio =
+    wsCfg?.enabled && wsCfg.driver === 'gpio' && wsCfg.gpio !== undefined
+      ? String(wsCfg.gpio)
+      : firstFreeWallGpio;
+
+  const driverSelectOptions = [
+    { id: 'gpio', label: 'Doğrudan ESP32 GPIO' },
+    { id: 'pcf8574', label: 'I2C PCF8574 (8 Kanal)' },
+    { id: 'mcp23017', label: 'I2C MCP23017 (16 Kanal)' },
+  ];
+  const i2cAddrOptions = ['0x20', '0x21', '0x22', '0x23', '0x24', '0x25', '0x26', '0x27'].map((a) => ({
+    id: a,
+    label: a,
+  }));
+  const channelOptions = Array.from({ length: 16 }, (_, i) => ({ id: String(i), label: `Kanal CH${i}` }));
+  const wallModeOptions = [
+    { id: 'none', label: 'Yok (Sadece Panel / Sensör)' },
+    { id: 'toggle', label: 'Kalıcı Duvar Anahtarı (Vavien)' },
+    { id: 'momentary', label: 'Yaylı Buton (Anlık Bas-Bırak)' },
+  ];
+  const bootStateOptions = [
+    { id: 'off', label: 'Kapalı Başlasın (Önerilen)' },
+    { id: 'on', label: 'Açık Başlasın (Kritik Hat)' },
+    { id: 'last', label: 'Son Durumu Geri Yükle (NVS)' },
+  ];
+  const activeLowOptions = [
+    { id: 'true', label: 'Active-Low (Standart Röle Kartı)' },
+    { id: 'false', label: 'Active-High (MOSFET / PWM / LED)' },
+  ];
 
   let delayMode = 'global';
   let customDelayVal = 3;
@@ -915,83 +2549,203 @@ function openDeviceModal(spaceId, device) {
     customDelayVal = device.safetyDelaySec;
   }
 
-  openModal(`
-    <div class="admin-modal-head">
-      <h3>${isEdit ? 'Cihazı Düzenle' : 'Yeni Cihaz Ekle'}</h3>
-      <button type="button" class="admin-modal-close" data-modal-close aria-label="Kapat">${getIcon('x')}</button>
+  const goBack = () => {
+    subView = null;
+    activeView = space.id;
+    renderAll();
+  };
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:${escapeHtml(accent)}">${getIcon(currentIcon)}</div>
+        <div>
+          <h2>${isEdit ? 'Cihazı Düzenle' : 'Yeni Cihaz Ekle'}</h2>
+          <p>${escapeHtml(space.name)} • ${isEdit ? escapeHtml(device.name) : '3 kolay adımda cihaz ekleyin'}</p>
+        </div>
+      </div>
+      <div class="admin-actions-row">
+        <button type="button" class="admin-back-btn" data-page-back>
+          ${getIcon('chevronLeft')}
+          <span>${escapeHtml(space.name)}</span>
+        </button>
+      </div>
     </div>
-    <form id="modal-device-form" class="admin-form-grid">
-      <div class="admin-field">
-        <label for="dev-name">Cihaz Adı</label>
-        <input id="dev-name" name="name" type="text" class="admin-input" value="${escapeHtml(device?.name || '')}" placeholder="Örn: Tavan LED" required maxlength="40" />
-      </div>
-      <div class="admin-field">
-        <label>Cihaz Türü</label>
-        ${buildCustomSelectHTML('dev-type', 'type', DEVICE_TYPES, currentType)}
-      </div>
-      <div class="admin-field">
-        <label>Kart Boyutu</label>
-        ${buildCustomSelectHTML('dev-size', 'size', SIZE_OPTIONS, currentSize)}
-      </div>
-      <div class="admin-field">
-        <label>Sağ Kontrol Stili</label>
-        ${buildCustomSelectHTML('dev-right', 'rightControl', RIGHT_CONTROL_OPTIONS, currentRight)}
-      </div>
 
-      <div class="admin-field is-full ${currentType === 'wol' ? '' : 'hidden'}" id="dev-mac-wrap">
-        <label for="dev-mac">WOL MAC Adresi</label>
-        <input id="dev-mac" name="macAddress" type="text" class="admin-input" value="${escapeHtml(currentMac)}" placeholder="Örn: 00:11:22:33:44:55" maxlength="17" />
-      </div>
+    <form id="page-device-form" class="admin-steps-form">
+      <div class="admin-steps-grid">
+        <div class="admin-steps-col">
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">1</span>
+                <div>
+                  <div class="admin-step-title">Temel Bilgiler &amp; İkon</div>
+                  <div class="admin-step-desc">Cihazın dashboard kartında görünecek adını, türünü ve ikonunu belirleyin</div>
+                </div>
+              </div>
+            </div>
 
-      <div class="admin-field is-full ${currentType === 'radar' ? '' : 'hidden'}" id="dev-radar-wrap">
-        <div class="admin-subgrid-2">
-          <div class="admin-field">
-            <label>Varsayılan Sensör Modu</label>
-            ${buildCustomSelectHTML('dev-sensor-mode', 'sensorMode', RADAR_MODE_OPTIONS, currentSensorMode)}
-          </div>
-          <div class="admin-field">
-            <label for="dev-hold-time">Sensör Açık Kalma Süresi (sn)</label>
-            <input id="dev-hold-time" name="holdTimeSec" type="number" class="admin-input" min="5" max="600" step="5" value="${currentHoldTime}" placeholder="60" />
-          </div>
+            <div class="admin-form-grid">
+              <div class="admin-field">
+                <label for="dev-name">Cihaz Adı</label>
+                <input id="dev-name" name="name" type="text" class="admin-input" value="${escapeHtml(device?.name || '')}" placeholder="Örn: Tavan LED 1. Bölge" required maxlength="40" />
+              </div>
+              <div class="admin-field">
+                <label>Cihaz Türü</label>
+                ${buildCustomSelectHTML('dev-type', 'type', DEVICE_TYPES, currentType)}
+              </div>
+
+              <div class="admin-field is-full ${currentType === 'wol' ? '' : 'hidden'}" id="dev-mac-wrap">
+                <label for="dev-mac">Bilgisayar / Sunucu MAC Adresi (WOL)</label>
+                <input id="dev-mac" name="macAddress" type="text" class="admin-input" value="${escapeHtml(currentMac)}" placeholder="Örn: 00:11:22:33:44:55" maxlength="17" />
+                <span class="admin-field-hint">Wake-on-LAN paketi bu MAC adresine gönderilir; ESP32 pini gerekmez.</span>
+              </div>
+
+              <div class="admin-field is-full ${currentType === 'radar' ? '' : 'hidden'}" id="dev-radar-wrap">
+                <div class="admin-subgrid-2">
+                  <div class="admin-field">
+                    <label>Varsayılan Sensör Modu</label>
+                    ${buildCustomSelectHTML('dev-sensor-mode', 'sensorMode', RADAR_MODE_OPTIONS, currentSensorMode)}
+                  </div>
+                  <div class="admin-field">
+                    <label for="dev-hold-time">Hareket Sonrası Açık Kalma Süresi (sn)</label>
+                    <input id="dev-hold-time" name="holdTimeSec" type="number" class="admin-input" min="5" max="600" step="5" value="${currentHoldTime}" placeholder="60" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="admin-field is-full">
+                <label>Cihaz İkonu</label>
+                ${buildIconPickerHTML('icon', currentIcon)}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="admin-steps-col">
+          <section class="admin-step-card ${currentType === 'wol' ? 'hidden' : ''}" id="dev-hw-wrap">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">2</span>
+                <div>
+                  <div class="admin-step-title">ESP32 Donanım Bağlantısı</div>
+                  <div class="admin-step-desc">Bağlı Kart: ${escapeHtml(space.node?.model || 'ESP32 C3 MINI')} (${escapeHtml(space.node?.macAddress || '-')}) • Dolu pinler otomatik kilitlenir</div>
+                </div>
+              </div>
+              <button type="button" id="btn-dev-hw-test" class="admin-icon-action ${hwEnabled ? '' : 'hidden'}" title="Seçili çıkışı 2 saniye açıp kapatarak kabloyu doğrular">Çıkışı Test Et (2 sn)</button>
+            </div>
+
+            <div class="segment-group is-cols-2" id="dev-hw-mode-group">
+              <button type="button" class="segment-btn ${!hwEnabled ? 'active' : ''}" data-hw-mode="sim">Şimdilik Temsili (Pin Yok)</button>
+              <button type="button" class="segment-btn ${hwEnabled ? 'active' : ''}" data-hw-mode="bound">ESP32 Çıkışına Bağlı</button>
+            </div>
+
+            <div id="dev-hw-fields" class="admin-form-grid ${hwEnabled ? '' : 'hidden'}">
+              <div class="admin-field">
+                <label>Çıkış Sürücüsü</label>
+                ${buildCustomSelectHTML('hw-driver', 'hwDriver', driverSelectOptions, hwDriver)}
+              </div>
+
+              <div class="admin-field ${hwDriver === 'gpio' ? '' : 'hidden'}" id="hw-gpio-wrap">
+                <label>ESP32 Güvenli GPIO Pini</label>
+                ${buildCustomSelectHTML('hw-gpio', 'hwGpio', safeGpioOptions, selectedGpio)}
+              </div>
+
+              <div class="admin-field ${hwDriver !== 'gpio' ? '' : 'hidden'}" id="hw-i2c-ch-wrap">
+                <label>Genişletici Kanalı</label>
+                ${buildCustomSelectHTML('hw-channel', 'hwChannel', channelOptions, String(hwChannel))}
+              </div>
+
+              <div class="admin-field">
+                <label>Fiziksel Duvar Anahtarı</label>
+                ${buildCustomSelectHTML('hw-ws-mode', 'hwWsMode', wallModeOptions, wsMode)}
+              </div>
+
+              <div class="admin-field ${wsMode !== 'none' ? '' : 'hidden'}" id="hw-ws-pin-wrap">
+                <label>Duvar Anahtarı Giriş Pini</label>
+                ${buildCustomSelectHTML('hw-ws-gpio', 'hwWsGpio', wallGpioOptions, selectedWallGpio)}
+              </div>
+
+              <div class="admin-field is-full">
+                <details class="admin-advanced-box">
+                  <summary>Gelişmiş Donanım Ayarları (Active-Low, Elektrik Kesintisi, I2C Adresi)</summary>
+                  <div class="admin-advanced-body">
+                    <div class="admin-field">
+                      <label>Tetikleme Mantığı</label>
+                      ${buildCustomSelectHTML('hw-active-low', 'hwActiveLow', activeLowOptions, String(hwActiveLow))}
+                    </div>
+                    <div class="admin-field">
+                      <label>Elektrik Kesintisi Açılış Durumu</label>
+                      ${buildCustomSelectHTML('hw-boot-state', 'hwBootState', bootStateOptions, hwBootState)}
+                    </div>
+                    <div class="admin-field ${hwDriver !== 'gpio' ? '' : 'hidden'}" id="hw-i2c-addr-wrap">
+                      <label>I2C Genişletici Adresi</label>
+                      ${buildCustomSelectHTML('hw-bus-addr', 'hwBusAddr', i2cAddrOptions, hwBusAddr)}
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </section>
+
+          <section class="admin-step-card">
+            <div class="admin-step-head">
+              <div class="admin-step-head-left">
+                <span class="admin-step-badge">3</span>
+                <div>
+                  <div class="admin-step-title">Dashboard Görünümü &amp; Güvenlik Süresi</div>
+                  <div class="admin-step-desc">Varsayılan ayarlar çoğu cihaz için idealdir; yalnızca farklı bir boyut veya gecikme isterseniz değiştirin</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-form-grid">
+              <div class="admin-field">
+                <label>Kart Boyutu</label>
+                ${buildCustomSelectHTML('dev-size', 'size', SIZE_OPTIONS, currentSize)}
+              </div>
+              <div class="admin-field">
+                <label>Sağ Kontrol Stili</label>
+                ${buildCustomSelectHTML('dev-right', 'rightControl', RIGHT_CONTROL_OPTIONS, currentRight)}
+              </div>
+              <div class="admin-field is-full">
+                <label>Yanlış Dokunma Güvenlik Süresi</label>
+                <div class="segment-group" id="dev-delay-mode-group">
+                  <button type="button" class="segment-btn ${delayMode === 'global' ? 'active' : ''}" data-delay-mode="global">Genel (${globalSec} sn)</button>
+                  <button type="button" class="segment-btn ${delayMode === 'instant' ? 'active' : ''}" data-delay-mode="instant">Anlık (0 sn)</button>
+                  <button type="button" class="segment-btn ${delayMode === 'custom' ? 'active' : ''}" data-delay-mode="custom">Özel Süre</button>
+                </div>
+                <div id="dev-custom-delay-wrap" class="${delayMode === 'custom' ? '' : 'hidden'}" style="margin-top:8px">
+                  <input id="dev-custom-delay" type="number" class="admin-input" min="0.5" max="10" step="0.5" value="${customDelayVal}" placeholder="Örn: 3" />
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
 
-      <div class="admin-field is-full">
-        <label>Cihaz Güvenlik Süresi</label>
-        <div class="segment-group" id="dev-delay-mode-group">
-          <button type="button" class="segment-btn ${delayMode === 'global' ? 'active' : ''}" data-delay-mode="global">Genel (${globalSec} sn)</button>
-          <button type="button" class="segment-btn ${delayMode === 'instant' ? 'active' : ''}" data-delay-mode="instant">Anlık (0 sn)</button>
-          <button type="button" class="segment-btn ${delayMode === 'custom' ? 'active' : ''}" data-delay-mode="custom">Özel Süre</button>
-        </div>
-        <div id="dev-custom-delay-wrap" class="${delayMode === 'custom' ? '' : 'hidden'}" style="margin-top:8px">
-          <input id="dev-custom-delay" type="number" class="admin-input" min="0.5" max="10" step="0.5" value="${customDelayVal}" placeholder="Örn: 3" />
-        </div>
-      </div>
-
-      <div class="admin-field is-full">
-        <label>Cihaz İkonu</label>
-        ${buildIconPickerHTML('icon', currentIcon)}
-      </div>
-
-      <div class="admin-field is-full">
+      <div class="admin-form-footer">
+        <span class="admin-field-hint">Kaydedince dashboard anında güncellenir; ESP32 pini atadıysanız odadan <strong>Karta Gönder</strong> diyebilirsiniz.</span>
         <div class="admin-actions-row">
-          <button type="button" class="admin-btn admin-btn-secondary" data-modal-close>Vazgeç</button>
+          <button type="button" class="admin-btn admin-btn-secondary" data-page-back>Vazgeç</button>
           <button type="submit" class="admin-btn admin-btn-primary">${getIcon('check')}<span>${isEdit ? 'Değişiklikleri Kaydet' : 'Cihazı Ekle'}</span></button>
         </div>
       </div>
     </form>
-  `);
+  `;
 
-  const form = document.getElementById('modal-device-form');
+  const form = document.getElementById('page-device-form');
   bindIconPickers(form);
   bindCustomSelects(form);
-  form.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', closeModal));
+  mainEl.querySelectorAll('[data-page-back]').forEach((b) => b.addEventListener('click', goBack));
 
   const typeInput = document.getElementById('dev-type');
   const rightInput = document.getElementById('dev-right');
   const rightSelectRoot = form.querySelector('[data-custom-select="dev-right"]');
   const macWrap = document.getElementById('dev-mac-wrap');
   const radarWrap = document.getElementById('dev-radar-wrap');
+  const hwWrap = document.getElementById('dev-hw-wrap');
   const syncRightLock = () => {
     const t = typeInput.value;
     const isPowerOnly = t === 'switch' || t === 'wol' || t === 'radar';
@@ -1001,9 +2755,64 @@ function openDeviceModal(spaceId, device) {
     setCustomSelectDisabled(rightSelectRoot, isPowerOnly);
     macWrap?.classList.toggle('hidden', t !== 'wol');
     radarWrap?.classList.toggle('hidden', t !== 'radar');
+    hwWrap?.classList.toggle('hidden', t === 'wol');
   };
   syncRightLock();
   typeInput.addEventListener('change', syncRightLock);
+
+  let selectedHwBound = hwEnabled;
+  const hwModeGroup = document.getElementById('dev-hw-mode-group');
+  const hwFields = document.getElementById('dev-hw-fields');
+  const hwTestBtn = document.getElementById('btn-dev-hw-test');
+  const hwDriverInput = document.getElementById('hw-driver');
+  const hwGpioWrap = document.getElementById('hw-gpio-wrap');
+  const hwI2cChWrap = document.getElementById('hw-i2c-ch-wrap');
+  const hwI2cAddrWrap = document.getElementById('hw-i2c-addr-wrap');
+  const hwWsModeInput = document.getElementById('hw-ws-mode');
+  const hwWsPinWrap = document.getElementById('hw-ws-pin-wrap');
+
+  const syncHwVisibility = () => {
+    hwFields?.classList.toggle('hidden', !selectedHwBound);
+    hwTestBtn?.classList.toggle('hidden', !selectedHwBound);
+    const drv = hwDriverInput?.value || 'gpio';
+    hwGpioWrap?.classList.toggle('hidden', drv !== 'gpio');
+    hwI2cChWrap?.classList.toggle('hidden', drv === 'gpio');
+    hwI2cAddrWrap?.classList.toggle('hidden', drv === 'gpio');
+    hwWsPinWrap?.classList.toggle('hidden', (hwWsModeInput?.value || 'none') === 'none');
+  };
+  syncHwVisibility();
+
+  hwModeGroup?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-hw-mode]');
+    if (!btn) return;
+    selectedHwBound = btn.dataset.hwMode === 'bound';
+    hwModeGroup.querySelectorAll('.segment-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    syncHwVisibility();
+  });
+  hwDriverInput?.addEventListener('change', syncHwVisibility);
+  hwWsModeInput?.addEventListener('change', syncHwVisibility);
+
+  hwTestBtn?.addEventListener('click', async () => {
+    const drv = hwDriverInput?.value || 'gpio';
+    try {
+      const res = await apiRequest('/api/admin/esp32/test-pin', {
+        method: 'POST',
+        body: JSON.stringify({
+          spaceId,
+          driver: drv,
+          gpio: drv === 'gpio' ? Number(document.getElementById('hw-gpio')?.value) : null,
+          busAddress: drv !== 'gpio' ? document.getElementById('hw-bus-addr')?.value || '0x20' : '',
+          channel: drv !== 'gpio' ? Number(document.getElementById('hw-channel')?.value) : null,
+          activeLow: document.getElementById('hw-active-low')?.value !== 'false',
+          durationMs: 2000,
+        }),
+      });
+      esp32Status = res.esp32;
+      showToast(res.message);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
 
   let selectedDelayMode = delayMode;
   const delayGroup = document.getElementById('dev-delay-mode-group');
@@ -1028,6 +2837,32 @@ function openDeviceModal(spaceId, device) {
     const typeVal = typeInput.value;
     const isPowerOnly = typeVal === 'switch' || typeVal === 'wol' || typeVal === 'radar';
 
+    let hardware = null;
+    if (typeVal !== 'wol' && selectedHwBound) {
+      const drv = fd.get('hwDriver') || 'gpio';
+      const wsModeVal = fd.get('hwWsMode') || 'none';
+      hardware = {
+        enabled: true,
+        driver: drv,
+        gpio: drv === 'gpio' ? Number(fd.get('hwGpio')) : undefined,
+        busAddress: drv !== 'gpio' ? fd.get('hwBusAddr') || '0x20' : undefined,
+        channel: drv !== 'gpio' ? Number(fd.get('hwChannel')) || 0 : undefined,
+        activeLow: fd.get('hwActiveLow') !== 'false',
+        bootState: fd.get('hwBootState') || 'off',
+        wallSwitch:
+          wsModeVal !== 'none'
+            ? {
+                enabled: true,
+                mode: wsModeVal,
+                driver: 'gpio',
+                gpio: Number(fd.get('hwWsGpio')),
+              }
+            : { enabled: false },
+      };
+    } else if (typeVal !== 'wol') {
+      hardware = { enabled: false };
+    }
+
     const payload = {
       name: fd.get('name'),
       type: typeVal,
@@ -1038,6 +2873,7 @@ function openDeviceModal(spaceId, device) {
       sensorMode: typeVal === 'radar' ? fd.get('sensorMode') : undefined,
       holdTimeSec: typeVal === 'radar' ? Number(fd.get('holdTimeSec')) || 60 : undefined,
       safetyDelaySec,
+      hardware,
     };
 
     try {
@@ -1049,7 +2885,9 @@ function openDeviceModal(spaceId, device) {
         body: JSON.stringify(payload),
       });
       configState = res.snapshot;
-      closeModal();
+      await refreshEsp32Only(false);
+      subView = null;
+      activeView = spaceId;
       renderAll();
       showToast(isEdit ? 'Cihaz güncellendi ve dashboard senkronize edildi.' : 'Yeni cihaz eklendi.');
     } catch (err) {
@@ -1058,20 +2896,581 @@ function openDeviceModal(spaceId, device) {
   });
 }
 
+// --- Hızlı Senaryolar Yönetimi ---
+function renderScenesView() {
+  const scenes = Array.isArray(configState.scenes) ? configState.scenes : [];
+  const globalSec = configState.settings?.safetyDelaySec ?? 3;
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:#38bdf8">${getIcon('sparkle')}</div>
+        <div>
+          <h2>Hızlı Senaryolar</h2>
+          <p>Sol menüde tek tıkla çalışan çok odalı modlar oluşturun (Ofis Modu, Gece Modu, Dışarı Modu vb.)</p>
+        </div>
+      </div>
+      <div class="admin-actions-row">
+        <button type="button" id="btn-add-scene" class="admin-btn admin-btn-accent">
+          <span>+ Yeni Senaryo Ekle</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-guide-bar">
+      <span><strong>Nasıl Çalışır?</strong> Senaryolar tek dokunuşla birden fazla odadaki cihazı aynı anda açar veya kapatır. Sağdaki <strong>↑ ↓</strong> oklarıyla sol menüdeki sırasını değiştirebilirsiniz.</span>
+    </div>
+
+    <section class="admin-card">
+      <div class="admin-card-head">
+        <div>
+          <div class="admin-card-title">Kayıtlı Senaryolar (${scenes.length})</div>
+          <div class="admin-card-sub">Kaydedilen senaryolar dashboard sol menüsünde odaların altında anında görünür.</div>
+        </div>
+      </div>
+
+      ${
+        scenes.length === 0
+          ? `<div class="admin-empty-state">Henüz hızlı senaryo tanımlanmamış. Yukarıdaki "+ Yeni Senaryo Ekle" butonundan ilk senaryonuzu oluşturabilirsiniz.</div>`
+          : `<div class="admin-devices-list">
+              ${scenes
+                .map((sc, idx) => {
+                  const accent = sc.accent || '#38bdf8';
+                  const actionCount = Array.isArray(sc.actions) ? sc.actions.length : 0;
+                  const scopeLabel =
+                    sc.scope === 'close-others' ? 'Diğerlerini Kapat' : 'Sadece Seçilenler';
+                  let delayTag = `<span class="admin-tag">Genel: ${formatDelayLabel(globalSec)}</span>`;
+                  if (sc.safetyDelaySec === 0) {
+                    delayTag = `<span class="admin-tag is-delay-instant">Anlık (0 sn)</span>`;
+                  } else if (typeof sc.safetyDelaySec === 'number') {
+                    delayTag = `<span class="admin-tag is-delay-custom">Özel: ${sc.safetyDelaySec} sn</span>`;
+                  }
+
+                  return `
+                  <div class="admin-device-row">
+                    <div class="admin-device-left">
+                      <div class="admin-device-icon-box" style="--space-accent:${escapeHtml(accent)}">
+                        ${getIcon(sc.icon || 'sparkle')}
+                      </div>
+                      <div class="admin-device-meta">
+                        <span class="admin-device-name">${escapeHtml(sc.name)}</span>
+                        ${
+                          sc.description
+                            ? `<span class="admin-card-sub" style="margin-top:0">${escapeHtml(sc.description)}</span>`
+                            : ''
+                        }
+                        <div class="admin-device-tags">
+                          <span class="admin-tag is-type">${actionCount} Cihaz</span>
+                          <span class="admin-tag">${scopeLabel}</span>
+                          ${delayTag}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="admin-row-actions">
+                      <div class="scene-reorder-group">
+                        <button type="button" class="scene-reorder-btn" data-move-scene="${escapeHtml(sc.id)}" data-dir="-1" title="Yukarı Taşı" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                        <button type="button" class="scene-reorder-btn" data-move-scene="${escapeHtml(sc.id)}" data-dir="1" title="Aşağı Taşı" ${idx === scenes.length - 1 ? 'disabled' : ''}>↓</button>
+                      </div>
+                      <button type="button" class="admin-icon-action" data-edit-scene="${escapeHtml(sc.id)}">Düzenle</button>
+                      <button type="button" class="admin-icon-action is-delete" data-delete-scene="${escapeHtml(sc.id)}">Sil</button>
+                    </div>
+                  </div>
+                `;
+                })
+                .join('')}
+            </div>`
+      }
+    </section>
+  `;
+
+  document.getElementById('btn-add-scene').addEventListener('click', () => {
+    subView = { type: 'scene-form', sceneId: null };
+    renderAll();
+  });
+
+  mainEl.querySelectorAll('[data-edit-scene]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      subView = { type: 'scene-form', sceneId: btn.dataset.editScene };
+      renderAll();
+    });
+  });
+
+  mainEl.querySelectorAll('[data-delete-scene]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const sc = scenes.find((s) => s.id === btn.dataset.deleteScene);
+      if (!sc) return;
+      if (!confirm(`"${sc.name}" senaryosunu silmek istediğinize emin misiniz?`)) return;
+      try {
+        const res = await apiRequest(`/api/admin/scenes/${encodeURIComponent(sc.id)}`, {
+          method: 'DELETE',
+        });
+        configState = res.snapshot;
+        renderAll();
+        showToast('Senaryo silindi.');
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-move-scene]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.moveScene;
+      const dir = Number(btn.dataset.dir);
+      const ids = scenes.map((s) => s.id);
+      const i = ids.indexOf(id);
+      const target = i + dir;
+      if (i === -1 || target < 0 || target >= ids.length) return;
+      [ids[i], ids[target]] = [ids[target], ids[i]];
+      try {
+        const res = await apiRequest('/api/admin/scenes-order', {
+          method: 'PUT',
+          body: JSON.stringify({ sceneIds: ids }),
+        });
+        configState = res.snapshot;
+        renderAll();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+}
+
+function buildSceneDeviceRowHTML(space, dev, existingAction) {
+  const isSelected = Boolean(existingAction);
+  const key = `${space.id}::${dev.id}`;
+  const targetOn = existingAction ? Boolean(existingAction.on) : true;
+
+  let controlsHTML = '';
+  if (dev.type === 'radar') {
+    const preset =
+      existingAction?.sensorMode === 'auto'
+        ? 'auto'
+        : existingAction
+          ? existingAction.on
+            ? 'manual-on'
+            : 'manual-off'
+          : 'auto';
+    controlsHTML = `
+      <div class="scene-mini-seg" data-scene-radar-preset>
+        <button type="button" class="scene-mini-seg-btn is-auto-opt ${preset === 'auto' ? 'active' : ''}" data-val="auto">Oto</button>
+        <button type="button" class="scene-mini-seg-btn is-on-opt ${preset === 'manual-on' ? 'active' : ''}" data-val="manual-on">Açık</button>
+        <button type="button" class="scene-mini-seg-btn is-off-opt ${preset === 'manual-off' ? 'active' : ''}" data-val="manual-off">Kapalı</button>
+      </div>
+    `;
+  } else if (dev.type === 'dimmer' || dev.type === 'slider' || dev.type === 'fan') {
+    const defaultPct =
+      dev.type === 'fan'
+        ? existingAction?.pwm ?? dev.pwm ?? dev.lastPwm ?? 55
+        : existingAction?.value ?? dev.value ?? dev.lastValue ?? 80;
+    const pctVal = Math.max(5, Math.min(100, Number(defaultPct) || 80));
+    controlsHTML = `
+      <div class="scene-mini-seg" data-scene-onoff>
+        <button type="button" class="scene-mini-seg-btn is-on-opt ${targetOn ? 'active' : ''}" data-val="on">Aç</button>
+        <button type="button" class="scene-mini-seg-btn is-off-opt ${!targetOn ? 'active' : ''}" data-val="off">Kapa</button>
+      </div>
+      <div class="scene-range-inline ${targetOn ? '' : 'hidden'}" data-scene-level-wrap>
+        <input type="range" min="5" max="100" step="5" value="${pctVal}" data-scene-level />
+        <span class="scene-range-val" data-scene-level-val>%${pctVal}</span>
+      </div>
+    `;
+  } else if (dev.type === 'climate') {
+    const tempVal = existingAction?.targetTemp ?? dev.targetTemp ?? 23;
+    const modeVal = existingAction?.mode || dev.mode || 'cool';
+    controlsHTML = `
+      <div class="scene-mini-seg" data-scene-onoff>
+        <button type="button" class="scene-mini-seg-btn is-on-opt ${targetOn ? 'active' : ''}" data-val="on">Aç</button>
+        <button type="button" class="scene-mini-seg-btn is-off-opt ${!targetOn ? 'active' : ''}" data-val="off">Kapa</button>
+      </div>
+      <div class="scene-range-inline ${targetOn ? '' : 'hidden'}" data-scene-level-wrap>
+        <input type="number" class="scene-temp-input" min="${dev.min ?? 16}" max="${dev.max ?? 30}" value="${tempVal}" data-scene-temp />
+        <div class="scene-mini-seg" data-scene-climate-mode>
+          ${SCENE_CLIMATE_MODES.map(
+            (m) => `
+            <button type="button" class="scene-mini-seg-btn ${modeVal === m.id ? 'active' : ''}" data-val="${m.id}">${m.label}</button>
+          `
+          ).join('')}
+        </div>
+      </div>
+    `;
+  } else {
+    controlsHTML = `
+      <div class="scene-mini-seg" data-scene-onoff>
+        <button type="button" class="scene-mini-seg-btn is-on-opt ${targetOn ? 'active' : ''}" data-val="on">Aç</button>
+        <button type="button" class="scene-mini-seg-btn is-off-opt ${!targetOn ? 'active' : ''}" data-val="off">Kapa</button>
+      </div>
+    `;
+  }
+
+  return `
+    <div
+      class="scene-device-row ${isSelected ? 'is-selected' : ''}"
+      data-scene-device-row="${escapeHtml(key)}"
+      data-space-id="${escapeHtml(space.id)}"
+      data-device-id="${escapeHtml(dev.id)}"
+      data-device-type="${escapeHtml(dev.type)}"
+    >
+      <div class="scene-device-check-label" data-scene-toggle-row role="checkbox" aria-checked="${isSelected ? 'true' : 'false'}" tabindex="0">
+        <span class="scene-device-check-box">${getIcon('check')}</span>
+        <span class="scene-device-info-inline">
+          ${getIcon(dev.icon)}
+          <span class="scene-device-title">${escapeHtml(dev.name)}</span>
+          <span class="scene-device-type-mini">${escapeHtml(getDeviceTypeLabel(dev.type))}</span>
+        </span>
+      </div>
+      <div class="scene-device-controls">
+        ${controlsHTML}
+      </div>
+    </div>
+  `;
+}
+
+function renderSceneFormPage(sceneId) {
+  const scenes = Array.isArray(configState.scenes) ? configState.scenes : [];
+  const scene = sceneId ? scenes.find((s) => s.id === sceneId) || null : null;
+  const isEdit = Boolean(scene);
+  const currentAccent = scene?.accent || '#38bdf8';
+  const currentIcon = scene?.icon || 'sparkle';
+  const currentScope = scene?.scope || 'selected-only';
+  const globalSec = configState.settings?.safetyDelaySec ?? 3;
+
+  let delayMode = 'global';
+  let customDelayVal = 2;
+  if (scene?.safetyDelaySec === 0) {
+    delayMode = 'instant';
+  } else if (typeof scene?.safetyDelaySec === 'number') {
+    delayMode = 'custom';
+    customDelayVal = scene.safetyDelaySec;
+  }
+
+  const actionMap = new Map();
+  for (const act of scene?.actions || []) {
+    actionMap.set(`${act.spaceId}::${act.deviceId}`, act);
+  }
+
+  const spacesPickerHTML = configState.spaces
+    .map((space) => {
+      if (!space.devices || space.devices.length === 0) return '';
+      const accent = space.theme?.accent || '#38bdf8';
+      return `
+        <div class="scene-space-group" data-scene-space-group="${escapeHtml(space.id)}" style="--space-accent:${escapeHtml(accent)}">
+          <div class="scene-space-head">
+            <span class="scene-space-title">
+              ${getIcon(space.icon)}
+              <span>${escapeHtml(space.name)}</span>
+            </span>
+            <button type="button" class="scene-space-select-all" data-scene-toggle-space="${escapeHtml(space.id)}">Odayı Seç / Temizle</button>
+          </div>
+          <div class="scene-space-devices">
+            ${space.devices
+              .map((dev) => buildSceneDeviceRowHTML(space, dev, actionMap.get(`${space.id}::${dev.id}`)))
+              .join('')}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const goBack = () => {
+    subView = null;
+    activeView = 'scenes';
+    renderAll();
+  };
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:${escapeHtml(currentAccent)}">${getIcon(currentIcon)}</div>
+        <div>
+          <h2>${isEdit ? 'Senaryoyu Düzenle' : 'Yeni Hızlı Senaryo Oluştur'}</h2>
+          <p>${isEdit ? escapeHtml(scene.name) : 'Tüm odalardan cihaz seçip hedef değerlerini belirleyin'}</p>
+        </div>
+      </div>
+      <div class="admin-actions-row">
+        <button type="button" class="admin-back-btn" data-page-back>
+          ${getIcon('chevronLeft')}
+          <span>Hızlı Senaryolar</span>
+        </button>
+      </div>
+    </div>
+
+    <form id="page-scene-form" class="admin-split-layout">
+      <section class="admin-card admin-split-form-card">
+        <div class="admin-step-head">
+          <div class="admin-step-head-left">
+            <span class="admin-step-badge">1</span>
+            <div>
+              <div class="admin-step-title">Senaryo Bilgileri &amp; Davranışı</div>
+              <div class="admin-step-desc">Ad, renk, ikon ve seçilmeyen cihazların ne yapacağını belirleyin</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-form-grid">
+          <div class="admin-field">
+            <label for="scene-name">Senaryo Adı</label>
+            <input id="scene-name" name="name" type="text" class="admin-input" value="${escapeHtml(scene?.name || '')}" placeholder="Örn: Ofis Modu" required maxlength="36" />
+          </div>
+          <div class="admin-field">
+            <label for="scene-desc">Kısa Açıklama</label>
+            <input id="scene-desc" name="description" type="text" class="admin-input" value="${escapeHtml(scene?.description || '')}" placeholder="Örn: Ofis ışıkları ve klima açılır" maxlength="90" />
+          </div>
+
+          <div class="admin-field is-full">
+            <label>Seçilmeyen Cihaz Davranışı</label>
+            ${buildCustomSelectHTML('scene-scope', 'scope', SCENE_SCOPE_OPTIONS, currentScope)}
+          </div>
+
+          <div class="admin-field is-full">
+            <label>Senaryo Güvenlik Geri Sayımı</label>
+            <div class="segment-group" id="scene-delay-mode-group">
+              <button type="button" class="segment-btn ${delayMode === 'global' ? 'active' : ''}" data-delay-mode="global">Genel (${globalSec} sn)</button>
+              <button type="button" class="segment-btn ${delayMode === 'instant' ? 'active' : ''}" data-delay-mode="instant">Anlık (0 sn)</button>
+              <button type="button" class="segment-btn ${delayMode === 'custom' ? 'active' : ''}" data-delay-mode="custom">Özel Süre</button>
+            </div>
+            <div id="scene-custom-delay-wrap" class="${delayMode === 'custom' ? '' : 'hidden'}" style="margin-top:8px">
+              <input id="scene-custom-delay" type="number" class="admin-input" min="0.5" max="5" step="0.5" value="${customDelayVal}" placeholder="Örn: 2" />
+            </div>
+          </div>
+
+          <div class="admin-field is-full">
+            <label>Senaryo Renk Tonu</label>
+            <div class="color-picker-row">
+              ${ACCENT_PRESETS.map(
+                (hex) => `
+                <button type="button" class="color-swatch ${hex.toLowerCase() === currentAccent.toLowerCase() ? 'active' : ''}" data-color-swatch="${hex}" style="background:${hex}"></button>
+              `
+              ).join('')}
+              <input type="color" name="accent" class="color-native-input" data-color-native value="${escapeHtml(currentAccent)}" />
+            </div>
+          </div>
+
+          <div class="admin-field is-full">
+            <label>Senaryo İkonu</label>
+            ${buildIconPickerHTML('icon', currentIcon)}
+          </div>
+
+          <div class="admin-field is-full">
+            <div class="admin-actions-row">
+              <button type="button" class="admin-btn admin-btn-secondary" data-page-back>Vazgeç</button>
+              <button type="submit" class="admin-btn admin-btn-primary">${getIcon('check')}<span>${isEdit ? 'Senaryoyu Kaydet' : 'Senaryoyu Oluştur'}</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <div class="admin-step-head">
+          <div class="admin-step-head-left">
+            <span class="admin-step-badge">2</span>
+            <div>
+              <div class="admin-step-title">Etkilenecek Cihazları &amp; Hedefleri Seçin</div>
+              <div class="admin-step-desc">Satıra tıklayarak cihazı dahil edin, sağdan Aç/Kapa veya %/°C değerini ayarlayın</div>
+            </div>
+          </div>
+          <span class="scene-picker-count" id="scene-selected-count">Seçili: ${actionMap.size} cihaz</span>
+        </div>
+
+        <div class="scene-device-picker" id="scene-device-picker">
+          ${spacesPickerHTML}
+        </div>
+      </section>
+    </form>
+  `;
+
+  const form = document.getElementById('page-scene-form');
+  bindIconPickers(form);
+  bindColorPickers(form);
+  bindCustomSelects(form);
+  mainEl.querySelectorAll('[data-page-back]').forEach((b) => b.addEventListener('click', goBack));
+
+  const pickerEl = document.getElementById('scene-device-picker');
+  const countBadge = document.getElementById('scene-selected-count');
+
+  function updateSelectedCount() {
+    const n = pickerEl.querySelectorAll('.scene-device-row.is-selected').length;
+    countBadge.textContent = `Seçili: ${n} cihaz`;
+  }
+
+  pickerEl.addEventListener('click', (e) => {
+    const spaceToggleBtn = e.target.closest('[data-scene-toggle-space]');
+    if (spaceToggleBtn) {
+      const group = spaceToggleBtn.closest('[data-scene-space-group]');
+      const rows = [...group.querySelectorAll('.scene-device-row')];
+      const allSelected = rows.every((r) => r.classList.contains('is-selected'));
+      rows.forEach((r) => {
+        r.classList.toggle('is-selected', !allSelected);
+        r.querySelector('[data-scene-toggle-row]')?.setAttribute('aria-checked', !allSelected ? 'true' : 'false');
+      });
+      updateSelectedCount();
+      return;
+    }
+
+    const segBtn = e.target.closest('.scene-mini-seg-btn');
+    if (segBtn) {
+      const segGroup = segBtn.closest('.scene-mini-seg');
+      segGroup.querySelectorAll('.scene-mini-seg-btn').forEach((b) => b.classList.toggle('active', b === segBtn));
+      if (segGroup.hasAttribute('data-scene-onoff')) {
+        const row = segBtn.closest('.scene-device-row');
+        const levelWrap = row?.querySelector('[data-scene-level-wrap]');
+        if (levelWrap) {
+          levelWrap.classList.toggle('hidden', segBtn.dataset.val !== 'on');
+        }
+      }
+      return;
+    }
+
+    if (e.target.closest('.scene-device-controls')) {
+      return;
+    }
+
+    const row = e.target.closest('.scene-device-row');
+    if (row) {
+      const next = !row.classList.contains('is-selected');
+      row.classList.toggle('is-selected', next);
+      row.querySelector('[data-scene-toggle-row]')?.setAttribute('aria-checked', next ? 'true' : 'false');
+      updateSelectedCount();
+    }
+  });
+
+  pickerEl.addEventListener('input', (e) => {
+    const range = e.target.closest('[data-scene-level]');
+    if (range) {
+      const valEl = range.closest('.scene-range-inline')?.querySelector('[data-scene-level-val]');
+      if (valEl) valEl.textContent = `%${range.value}`;
+    }
+  });
+
+  let selectedDelayMode = delayMode;
+  const delayGroup = document.getElementById('scene-delay-mode-group');
+  const customWrap = document.getElementById('scene-custom-delay-wrap');
+  const customInput = document.getElementById('scene-custom-delay');
+
+  delayGroup.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-delay-mode]');
+    if (!btn) return;
+    selectedDelayMode = btn.dataset.delayMode;
+    delayGroup.querySelectorAll('.segment-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    customWrap.classList.toggle('hidden', selectedDelayMode !== 'custom');
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    let safetyDelaySec = null;
+    if (selectedDelayMode === 'instant') safetyDelaySec = 0;
+    else if (selectedDelayMode === 'custom') safetyDelaySec = Number(customInput.value) || 1;
+
+    const actions = [...pickerEl.querySelectorAll('.scene-device-row.is-selected')].map((row) => {
+      const spaceId = row.dataset.spaceId;
+      const deviceId = row.dataset.deviceId;
+      const devType = row.dataset.deviceType;
+
+      if (devType === 'radar') {
+        const preset = row.querySelector('[data-scene-radar-preset] .active')?.dataset.val || 'auto';
+        if (preset === 'auto') {
+          return { spaceId, deviceId, on: false, sensorMode: 'auto' };
+        }
+        return { spaceId, deviceId, on: preset === 'manual-on', sensorMode: 'manual' };
+      }
+
+      const isOn = (row.querySelector('[data-scene-onoff] .active')?.dataset.val || 'on') === 'on';
+      const entry = { spaceId, deviceId, on: isOn };
+
+      if (isOn && (devType === 'dimmer' || devType === 'slider')) {
+        entry.value = Number(row.querySelector('[data-scene-level]')?.value) || 80;
+      } else if (isOn && devType === 'fan') {
+        entry.pwm = Number(row.querySelector('[data-scene-level]')?.value) || 55;
+      } else if (isOn && devType === 'climate') {
+        entry.targetTemp = Number(row.querySelector('[data-scene-temp]')?.value) || 23;
+        entry.mode = row.querySelector('[data-scene-climate-mode] .active')?.dataset.val || 'cool';
+      }
+      return entry;
+    });
+
+    const payload = {
+      name: fd.get('name'),
+      description: fd.get('description'),
+      icon: fd.get('icon'),
+      accent: fd.get('accent'),
+      scope: fd.get('scope'),
+      safetyDelaySec,
+      actions,
+    };
+
+    try {
+      const url = isEdit
+        ? `/api/admin/scenes/${encodeURIComponent(scene.id)}`
+        : '/api/admin/scenes';
+      const res = await apiRequest(url, {
+        method: isEdit ? 'PUT' : 'POST',
+        body: JSON.stringify(payload),
+      });
+      configState = res.snapshot;
+      subView = null;
+      activeView = 'scenes';
+      renderAll();
+      showToast(isEdit ? 'Senaryo güncellendi ve dashboard senkronize edildi.' : 'Yeni hızlı senaryo oluşturuldu.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+}
+
 // Navigasyon & Eylemler
 navSafetyBtn.addEventListener('click', () => {
+  subView = null;
   activeView = 'safety';
+  renderAll();
+});
+
+navScenesBtn.addEventListener('click', () => {
+  subView = null;
+  activeView = 'scenes';
+  renderAll();
+});
+
+navEsp32Btn.addEventListener('click', async () => {
+  subView = null;
+  activeView = 'esp32';
+  renderAll();
+  await refreshEsp32Only(true);
+});
+
+dockEsp32Btn?.addEventListener('click', async () => {
+  subView = null;
+  activeView = 'esp32';
+  renderAll();
+  await refreshEsp32Only(true);
+});
+
+navWidgetsBtn?.addEventListener('click', () => {
+  subView = null;
+  activeView = 'widgets';
+  renderAll();
+});
+
+dockWidgetsBtn?.addEventListener('click', () => {
+  subView = null;
+  activeView = 'widgets';
   renderAll();
 });
 
 spaceNavEl.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-admin-view]');
   if (!btn) return;
+  subView = null;
+  if (activeView !== btn.dataset.adminView) {
+    activeSpaceTab = 'devices';
+  }
   activeView = btn.dataset.adminView;
   renderAll();
 });
 
-document.getElementById('btn-open-new-space').addEventListener('click', openNewSpaceModal);
+document.getElementById('btn-open-new-space').addEventListener('click', () => {
+  subView = { type: 'new-space' };
+  renderAll();
+});
 
 document.getElementById('admin-logout-btn').addEventListener('click', async () => {
   await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' });
