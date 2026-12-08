@@ -1,9 +1,16 @@
 /* --- /admin Yönetim Paneli Stilleri --- */
 .admin-body {
   min-height: 100dvh;
+  background-color: #060d22;
+}
+
+.admin-body::before {
+  opacity: 0.22;
 }
 
 .admin-shell {
+  position: relative;
+  z-index: 1;
   --topbar-height: 62px;
   --sidebar-top-gap: 12px;
   display: grid;
@@ -268,6 +275,162 @@
 .admin-select option {
   background: #0d1836;
   color: var(--text-primary);
+}
+
+/* --- Özel Açılır Menü (Custom Select) --- */
+.custom-select {
+  position: relative;
+  width: 100%;
+}
+
+.custom-select-trigger {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid #2c3e63;
+  background: rgba(7, 12, 24, 0.86);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.custom-select-trigger:hover:not(:disabled) {
+  border-color: rgba(56, 189, 248, 0.52);
+  background: rgba(11, 20, 42, 0.94);
+}
+
+.custom-select.is-open .custom-select-trigger {
+  border-color: var(--accent-primary);
+  background: rgba(12, 22, 46, 0.98);
+}
+
+.custom-select.is-disabled .custom-select-trigger {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.custom-select-value {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.custom-select-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform 0.16s ease, color 0.15s ease;
+}
+
+.custom-select.is-open .custom-select-chevron {
+  transform: rotate(180deg);
+  color: var(--accent-primary);
+}
+
+.custom-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  padding: 5px;
+  border-radius: var(--radius-card);
+  border: 1px solid #354b76;
+  background: linear-gradient(155deg, #142449 0%, #0a142d 100%);
+  max-height: 246px;
+  overflow-y: auto;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.custom-select.is-open .custom-select-menu {
+  display: flex;
+}
+
+.custom-select-option {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.custom-select-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.custom-select-option.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.custom-select-option-label {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.custom-select-option-check {
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #38bdf8;
+  opacity: 0;
+  flex-shrink: 0;
+}
+
+.custom-select-option.active .custom-select-option-check {
+  opacity: 1;
+}
+
+.custom-select-option-check svg {
+  width: 14px;
+  height: 14px;
+}
+
+.admin-subgrid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 860px) {
+  .admin-subgrid-2 {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* --- Renk Seçici --- */
@@ -712,7 +875,120 @@
   border-color: rgba(255, 255, 255, 0.25);
 }
 
+/* --- Oda Widget Seçici --- */
+.widget-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.widget-toggle-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid #2b3c60;
+  background: rgba(7, 13, 27, 0.72);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.widget-toggle-card:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--text-primary);
+}
+
+.widget-toggle-card.active {
+  border-color: rgba(56, 189, 248, 0.78);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18) 0%, rgba(14, 28, 58, 0.85) 100%);
+  color: #ffffff;
+}
+
+.widget-toggle-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-card);
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.widget-toggle-card.active .widget-toggle-icon {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+
+.widget-toggle-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.widget-toggle-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.widget-toggle-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.widget-toggle-desc {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.widget-toggle-card.active .widget-toggle-desc {
+  color: #93c5fd;
+}
+
+.widget-toggle-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+  display: grid;
+  place-items: center;
+  color: transparent;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.widget-toggle-card.active .widget-toggle-check {
+  background: #38bdf8;
+  border-color: #38bdf8;
+  color: #061024;
+}
+
+.widget-toggle-check svg {
+  width: 13px;
+  height: 13px;
+}
+
 @media (max-width: 860px) {
+  .widget-picker-grid {
+    grid-template-columns: 1fr;
+  }
+
   .admin-shell {
     grid-template-columns: 1fr;
   }

@@ -4,6 +4,97 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-08 18:48] — Radar Mod Kutucuğu Sabit Genişlik
+- **Özet:** `.radar-mode-toggle` kutucuğuna sabit genişlik (`96px`, mobilde `88px`, `S`/dar kartta `78px`) ve yatay ortalama eklendi; `OTOMATİK` ↔ `MANUEL` geçişinde kutucuk artık daralıp genişlemez.
+- **Etkilenen Dosyalar:**
+  - `public/css/components.css`
+  - `public/sw.js` (`tekfikir-iot-v71`)
+- **Geri Alma (Rollback):** `.radar-mode-toggle` üzerindeki `width` kuralı kaldırılabilir.
+
+---
+
+## [2026-12-08 18:46] — Radar Mod Kutucuğu Etiketleri Büyük Harf (`OTOMATİK` / `MANUEL`)
+- **Özet:** Radar sensör kartındaki mod seçici kutucuğun metinleri **`OTOMATİK`** ve **`MANUEL`** olarak büyük harfe geçirildi.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js`
+  - `public/sw.js` (`tekfikir-iot-v70`)
+- **Geri Alma (Rollback):** `OTOMATİK` / `MANUEL` metinleri `Otomatik` / `Manuel` olarak geri çevrilebilir.
+
+---
+
+## [2026-12-08 18:44] — Radar Sensör Kartı: Sağda Güç Butonu + Başlık Altında Tekil Oto/Manuel Kutucuğu
+- **Özet:**
+  1. Radar sensörlü aydınlatma (`radar`) kartı standart sağdaki Aç/Kapa (`⏻`) güç butonuna döndürüldü.
+  2. Başlığın hemen altına tek bir tıklanabilir **`Otomatik` / `Manuel`** kutucuğu (`.radar-mode-toggle`, `24px` yükseklik) yerleştirildi; tıklanınca anında `Otomatik ↔ Manuel` geçişi yapar.
+  3. Başlık (`~18px`) + boşluk (`4px`) + mod kutucuğu (`24px`) toplam yüksekliği solundaki `48px` (mobilde `42px`) ikon kutusuyla birebir hizalandı ve yüksekliğini aşmayacak şekilde sınırlandı.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js`
+  - `public/css/components.css`
+  - `public/sw.js` (`tekfikir-iot-v69`)
+- **Geri Alma (Rollback):** `.radar-mode-toggle` bloğu kaldırılıp bir önceki `v68` sürümüne dönülebilir.
+
+---
+
+## [2026-12-08 18:40] — Radar Sensörlü Lamba İçin Özel 2 Satırlı 3 Konumlu Seçici Kart Tasarımı
+- **Özet:**
+  1. Radar sensörlü aydınlatma (`radar`) kartı standart tek satırlı anahtar düzeninden ayrılarak kendi işlevine uygun **2 satırlı özel kart yapısına** (`.radar-card`) geçirildi.
+  2. **Üst Satır:** Kısaltma olmadan tam cihaz adı + küçük ikon kutusu ve sağda canlı durum göstergesi (`● Sensör Aktif` / `● Hareket • Açık` / `● Sürekli Açık` / `○ Kapalı`).
+  3. **Alt Satır:** Tam genişlikte gömülü donanım tarzı **3 konumlu seçici ray** (`📡 Otomatik` | `💡 Açık` | `⏻ Kapalı`) — aktif konuma göre turkuaz, amber veya nötr satin-emboss vurgu verir; `L` boyutta geniş buton + açık kalma süresi satırı, `S` boyutta kompakt ikonlu 3'lü seçici olarak uyarlanır.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js`
+  - `public/css/components.css`
+  - `public/sw.js` (`tekfikir-iot-v68`)
+- **Geri Alma (Rollback):** `buildDeviceCardHTML` içindeki `if (device.type === 'radar')` özel kart dalı kaldırılıp standart kart şablonuna dönülebilir.
+
+---
+
+## [2026-12-08 18:34] — Radar Sensörlü Lamba Kartı İçin Dokunmatik OTO / MAN Butonu
+- **Özet:**
+  1. Radar sensörlü aydınlatma (`radar`) kartındaki küçük `MANUEL / OTO` alt rozeti kaldırılarak sağdaki güç (`⏻`) butonunun hemen yanına parmak dostu **`50×44px`** dokunmatik **`[📡 OTO / MAN]`** modu değiştirme butonu (`.radar-auto-btn`) yerleştirildi.
+  2. Otomatik sensör modunda buton parlak turkuaz emboss (`OTO`), manuel modda koyu gömülü (`MAN`) görünür; `S` boyutta ve dar konteynerlerde (`<= 205px`) sağ üstte kompakt ikili yerleşime geçer.
+- **Etkilenen Dosyalar:**
+  - `public/js/components.js`
+  - `public/css/components.css`
+  - `public/sw.js` (`tekfikir-iot-v67`)
+- **Geri Alma (Rollback):** `.radar-right-controls` bloğu kaldırılıp alt satırdaki `.radar-mode-chip` rozetine dönülebilir.
+
+---
+
+## [2026-12-08 18:30] — Admin Custom Select Bileşeni ve Radar Sensörlü Aydınlatma (`radar`) Cihaz Türü
+- **Özet:**
+  1. `/admin` cihaz ekleme/düzenleme modalındaki tüm tarayıcı varsayılan `<select>` menüleri (`Cihaz Türü`, `Kart Boyutu`, `Sağ Kontrol Stili`, `Varsayılan Sensör Modu`) sistem tasarımına tam uyumlu (`8px` radius, koyu satin-gloss yüzey, aktif tik işareti, dış tıklama/`Esc` kapatma) **Custom Select** bileşenine geçirildi.
+  2. Vavien / manuel sürekli yakma ile radar sensörlü otomatik çalışma arasında geçiş yapabilen **`radar` (Radar Sensörlü Aydınlatma — Oto / Manuel)** cihaz türü uçtan uca eklendi (`sensorMode: 'auto' | 'manual'`, `motionDetected`, `holdTimeSec: 5–600 sn`).
+  3. Dashboard kartlarında `radar` için turkuaz (`#14b8a6`) otomatik sensör şeridi ve amber manuel şeridi, alt satırda tek dokunuşla **`OTO` ↔ `MANUEL`** geçiş rozeti, güç butonuna basıldığında manuel geçersiz kılma ve **L** boyutunda **`Sensör (Oto)` · `Sürekli Açık` · `Kapalı`** 3'lü kontrol çubuğu eklendi.
+  4. `public/js/icons.js` ikon kataloğuna monokrom flat `radar` ve `chevronDown` ikonları eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/js/icons.js`
+  - `src/state/stateManager.js`
+  - `public/js/devicePrefs.js`
+  - `public/js/components.js`
+  - `public/css/components.css`
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/sw.js` (`tekfikir-iot-v66`)
+- **Geri Alma (Rollback):** `ALLOWED_DEVICE_TYPES` içinden `'radar'` çıkarılıp `admin.js` içindeki Custom Select yerine standart `<select>` döndürülebilir.
+
+---
+
+## [2026-12-08 18:19] — Admin Paneli Arka Plan Katman Düzeltmesi ve Oda Bazlı Widget Yönetimi
+- **Özet:**
+  1. `/admin` panelinde `body::before` duvar kağıdı katmanının `position: static` olan `.admin-shell` üzerine binerek saydam/puslu görünüm oluşturması düzeltildi (`.admin-shell { position: relative; z-index: 1; }` ve `.admin-body::before { opacity: 0.22; }`).
+  2. Sadece Master odaya sabit olan widget kartları (**Saat & Tarih**, **Sıcaklık & Nem Kadranı**, **Haftalık Hava Durumu**) artık her oda için ayrı ayrı açılıp kapatılabilir hale getirildi (`space.widgets`).
+  3. `/admin` panelindeki **Oda Bilgileri** ve **Yeni Oda Ekle** formlarına **Oda Widget'ları** seçicisi eklendi; seçilen widget'lar anında ilgili odada görünüyor ve Düzenleme Modu'nda boyut/sıra özelleştirmesi her odada çalışıyor.
+- **Etkilenen Dosyalar:**
+  - `public/css/admin.css` (`.admin-shell` z-index düzeltmesi + `.widget-picker-grid` stilleri)
+  - `src/state/stateManager.js` (`space.widgets` doğrulama, varsayılan Master uyumluluğu, `createSpace` / `updateSpace`)
+  - `public/js/widgets.js` (`getWidgetsForSpace`, tüm odalar için `patchMountedClimateGauge` ve `patchMountedWeatherWidget`)
+  - `public/js/components.js` (`getWidgetsForSpace(space)`)
+  - `public/js/admin.js` (`WIDGET_CATALOG`, `buildWidgetPickerHTML`, `bindWidgetPickers`)
+  - `public/sw.js` (`tekfikir-iot-v65`)
+- **Geri Alma (Rollback):** `public/css/admin.css` içindeki `.admin-shell` z-index satırı ve `space.widgets` kontrolü geri alınarak widget'lar yalnızca `hub-main` odasına döndürülebilir.
+
+---
+
 ## [2026-12-05 18:45] — Bilgisayar & Sunucu (WOL) Mimari ve Canlıya Geçiş Planı Kaydedildi
 - **Özet:**
   1. Bilgisayar ve sunucu (`wol`) cihazları için onaylanan uçtan uca mimari, durum makinesi (`wolStatus`), hibrit kontrol yöntemleri (`Ajan / SSH / Ping / Simülasyon`), güvenlik tasarımı ve canlıya geçiş kontrol listesi proje kök dizinine `WOL_PC_ARCHITECTURE_PLAN.md` olarak kaydedildi.

@@ -3,7 +3,7 @@ import { store } from './state.js';
 import { resolveSpaceDevices, resolveSpaceGridEntries } from './devicePrefs.js';
 import {
   buildWidgetCardHTML,
-  getMasterWidgetsForSpace,
+  getWidgetsForSpace,
   getWidgetMeta,
   handleClockWidgetClick,
 } from './widgets.js';
@@ -29,6 +29,13 @@ function getDeviceStateText(device) {
   }
   if (device.type === 'wol') {
     return device.on ? 'Çevrimiçi' : 'Çevrimdışı';
+  }
+  if (device.type === 'radar') {
+    const isAuto = device.sensorMode !== 'manual';
+    if (isAuto) {
+      return device.on ? 'Hareket • Açık' : 'Sensör Aktif';
+    }
+    return device.on ? 'Sürekli Açık' : 'Kapalı';
   }
   if (device.type === 'dimmer') {
     return device.on ? `Parlaklık %${device.value}` : 'Kapalı';
@@ -429,7 +436,7 @@ function getDeviceDefaultSize(device) {
 }
 
 function getDeviceDefaultRightControl(device) {
-  if (device.type === 'switch' || device.type === 'wol') {
+  if (device.type === 'switch' || device.type === 'wol' || device.type === 'radar') {
     return 'power';
   }
   if (device.rightControl === 'metric' || device.rightControl === 'power') {
@@ -502,13 +509,19 @@ export function buildDeviceCardHTML(spaceId, device) {
           </div>
         </div>
       `;
-    } else if (device.type === 'switch' || device.type === 'wol') {
+    } else if (device.type === 'switch' || device.type === 'wol' || device.type === 'radar') {
       const largeText =
         device.type === 'wol'
           ? `${device.macAddress ? `WOL • ${device.macAddress} • ` : 'WOL • '}${device.on ? 'Çevrimiçi' : 'Uyandırmak için dokun'}`
-          : device.on
-            ? 'Devrede • Kapatmak için dokun'
-            : 'Beklemede • Açmak için dokun';
+          : device.type === 'radar'
+            ? device.sensorMode === 'manual'
+              ? device.on
+                ? 'Manuel Mod • Sürekli Açık'
+                : 'Manuel Mod • Kapalı'
+              : `Otomatik Sensör • Açık Kalma ${device.holdTimeSec ?? 60} sn`
+            : device.on
+              ? 'Devrede • Kapatmak için dokun'
+              : 'Beklemede • Açmak için dokun';
       controlsHTML = `
         <div class="slider-wrap">
           <div class="large-switch-bar">
@@ -519,6 +532,15 @@ export function buildDeviceCardHTML(spaceId, device) {
       `;
     }
   }
+
+  const pendingRingHTML = `
+    <span class="card-pending-ring-btn" data-role="pending-ring" aria-label="İşlemi İptal Et" title="İptal etmek için dokun">
+      ${getIcon('x')}
+      <svg class="pending-ring-svg" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="22.5"></circle>
+      </svg>
+    </span>
+  `;
 
   const hasPowerBox = rightControl === 'power';
   const metricText = getDeviceMetricText(device);
@@ -541,15 +563,6 @@ export function buildDeviceCardHTML(spaceId, device) {
     rightSideHTML = `<span class="device-metric" data-role="device-metric">${metricText}</span>`;
   }
 
-  const pendingRingHTML = `
-    <span class="card-pending-ring-btn" data-role="pending-ring" aria-label="İşlemi İptal Et" title="İptal etmek için dokun">
-      ${getIcon('x')}
-      <svg class="pending-ring-svg" viewBox="0 0 48 48" aria-hidden="true">
-        <circle cx="24" cy="24" r="22.5"></circle>
-      </svg>
-    </span>
-  `;
-
   let subtitleHTML = `<span class="device-state-text" data-role="state-text">${getDeviceStateText(device)}</span>`;
 
   if (device.type === 'wol') {
@@ -559,6 +572,24 @@ export function buildDeviceCardHTML(spaceId, device) {
         <span class="device-state-text" data-role="state-text">${getDeviceStateText(device)}</span>
         <span class="wol-badge">WOL</span>
       </span>
+    `;
+  } else if (device.type === 'radar') {
+    const sensorMode = device.sensorMode === 'manual' ? 'manual' : 'auto';
+    const isAuto = sensorMode === 'auto';
+    subtitleHTML = `
+      <button
+        type="button"
+        class="radar-mode-toggle ${isAuto ? 'is-auto' : ''}"
+        data-action="radar-mode-toggle"
+        data-space-id="${spaceId}"
+        data-device-id="${device.id}"
+        data-sensor-mode="${sensorMode}"
+        aria-pressed="${isAuto ? 'true' : 'false'}"
+        title="${isAuto ? 'Otomatik Sensör Modu (Manuele geçmek için dokun)' : 'Manuel Mod (Otomatiğe geçmek için dokun)'}"
+      >
+        <span class="radar-led-dot" aria-hidden="true"></span>
+        <span class="radar-mode-label" data-role="radar-mode-label">${isAuto ? 'OTOMATİK' : 'MANUEL'}</span>
+      </button>
     `;
   } else if (device.type === 'fan' && size === 'l') {
     const activeSpeed = device.on ? (device.speed ?? 0) : 0;
@@ -595,8 +626,12 @@ export function buildDeviceCardHTML(spaceId, device) {
     ).join('')}</div>`;
   }
 
-  const showRightToggle = device.type !== 'switch' && device.type !== 'wol';
+  const showRightToggle = device.type !== 'switch' && device.type !== 'wol' && device.type !== 'radar';
   const isQueued = Boolean(bulkQueues.get(spaceId)?.queue?.includes(device.id));
+  const radarAttr =
+    device.type === 'radar'
+      ? `data-sensor-mode="${device.sensorMode === 'manual' ? 'manual' : 'auto'}"`
+      : '';
 
   return `
     <article
@@ -606,6 +641,7 @@ export function buildDeviceCardHTML(spaceId, device) {
       data-type="${device.type}"
       data-size="${size}"
       data-right-control="${rightControl}"
+      ${radarAttr}
     >
       ${isSurfaceSlider ? `<div class="card-surface-fill" data-role="card-surface-fill" data-pct="${fillPct}" style="--fill-scale:${(fillPct / 100).toFixed(4)}"></div>` : ''}
       <div class="card-edit-toolbar" data-edit-toolbar>
@@ -716,6 +752,13 @@ export function patchDeviceCard(deviceId, device) {
     if (device.type === 'wol') {
       const macPrefix = device.macAddress ? `WOL • ${device.macAddress} • ` : 'WOL • ';
       largeSwitchTextEl.textContent = `${macPrefix}${device.on ? 'Çevrimiçi' : 'Uyandırmak için dokun'}`;
+    } else if (device.type === 'radar') {
+      largeSwitchTextEl.textContent =
+        device.sensorMode === 'manual'
+          ? device.on
+            ? 'Manuel Mod • Sürekli Açık'
+            : 'Manuel Mod • Kapalı'
+          : `Otomatik Sensör • Açık Kalma ${device.holdTimeSec ?? 60} sn`;
     } else {
       largeSwitchTextEl.textContent = device.on
         ? 'Devrede • Kapatmak için dokun'
@@ -782,6 +825,23 @@ export function patchDeviceCard(deviceId, device) {
     card.querySelectorAll('[data-action="climate-mode"]').forEach((btn) => {
       btn.classList.toggle('active', device.mode === btn.dataset.mode);
     });
+  }
+
+  if (device.type === 'radar') {
+    const sensorMode = device.sensorMode === 'manual' ? 'manual' : 'auto';
+    const isAuto = sensorMode === 'auto';
+    card.dataset.sensorMode = sensorMode;
+    const toggleBtn = card.querySelector('[data-action="radar-mode-toggle"]');
+    if (toggleBtn) {
+      toggleBtn.dataset.sensorMode = sensorMode;
+      toggleBtn.classList.toggle('is-auto', isAuto);
+      toggleBtn.setAttribute('aria-pressed', isAuto ? 'true' : 'false');
+      toggleBtn.title = isAuto
+        ? 'Otomatik Sensör Modu (Manuele geçmek için dokun)'
+        : 'Manuel Mod (Otomatiğe geçmek için dokun)';
+      const lbl = toggleBtn.querySelector('[data-role="radar-mode-label"]');
+      if (lbl) lbl.textContent = isAuto ? 'OTOMATİK' : 'MANUEL';
+    }
   }
 }
 
@@ -872,7 +932,7 @@ export function renderDashboardContent(containerEl, snapshot, activeFilter) {
               </div>
             </header>
           `;
-          const spaceWidgets = isSingleRoom ? getMasterWidgetsForSpace(space.id) : [];
+          const spaceWidgets = isSingleRoom ? getWidgetsForSpace(space) : [];
           const gridEntries = resolveSpaceGridEntries(space.id, space.devices, spaceWidgets);
           return `
           <section class="space-section" data-space-section="${space.id}" style="--space-accent:${accent};--space-glow:${glow}">
@@ -995,7 +1055,39 @@ export function bindDashboardEvents(containerEl, scenesEl, navEl) {
       return;
     }
 
-    if (e.target.closest('.touch-slider, .fan-steps, .climate-modes, .climate-bar, [data-drag-handle]')) return;
+    const radarModeBtn = e.target.closest('[data-action="radar-mode-toggle"]');
+    if (radarModeBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const nextMode = radarModeBtn.dataset.sensorMode === 'auto' ? 'manual' : 'auto';
+      store.sendDeviceUpdate(radarModeBtn.dataset.spaceId, radarModeBtn.dataset.deviceId, {
+        sensorMode: nextMode,
+      });
+      return;
+    }
+
+    const radarPresetBtn = e.target.closest('[data-action="radar-preset"]');
+    if (radarPresetBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const preset = radarPresetBtn.dataset.preset;
+      const patch =
+        preset === 'auto'
+          ? { sensorMode: 'auto' }
+          : preset === 'manual-on'
+            ? { sensorMode: 'manual', on: true }
+            : { sensorMode: 'manual', on: false };
+      store.sendDeviceUpdate(radarPresetBtn.dataset.spaceId, radarPresetBtn.dataset.deviceId, patch);
+      return;
+    }
+
+    if (
+      e.target.closest(
+        '.touch-slider, .fan-steps, .climate-modes, .climate-bar, .radar-mode-toggle, [data-drag-handle]'
+      )
+    ) {
+      return;
+    }
 
     const card = e.target.closest('[data-device-card]');
     if (!card) return;

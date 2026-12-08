@@ -8,14 +8,43 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LAYOUT_FILE_PATH = path.join(__dirname, '../../data/layout.json');
 const ADMIN_CONFIG_PATH = path.join(__dirname, '../../data/admin-config.json');
 
-const ALLOWED_DEVICE_TYPES = ['switch', 'dimmer', 'fan', 'slider', 'climate', 'wol'];
+const ALLOWED_DEVICE_TYPES = ['switch', 'dimmer', 'fan', 'slider', 'climate', 'wol', 'radar'];
 const ALLOWED_SIZES = ['s', 'm', 'l'];
 const ALLOWED_RIGHT_CONTROLS = ['power', 'metric'];
+const ALLOWED_SENSOR_MODES = ['auto', 'manual'];
+const ALLOWED_WIDGET_IDS = ['widget-clock', 'widget-climate-gauge', 'widget-weather'];
+const DEFAULT_MASTER_WIDGETS = ['widget-clock', 'widget-climate-gauge', 'widget-weather'];
+
+function sanitizeWidgets(val, fallback = []) {
+  if (!Array.isArray(val)) return [...fallback];
+  const seen = new Set();
+  const result = [];
+  for (const id of val) {
+    if (typeof id === 'string' && ALLOWED_WIDGET_IDS.includes(id) && !seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  }
+  return result;
+}
+
+function resolveDefaultSpaceWidgets(space) {
+  if (Array.isArray(space?.widgets)) {
+    return sanitizeWidgets(space.widgets);
+  }
+  return space?.id === 'hub-main' ? [...DEFAULT_MASTER_WIDGETS] : [];
+}
 
 function sanitizeMac(val) {
   if (typeof val !== 'string') return '';
   const clean = val.trim().toUpperCase().replace(/[^0-9A-F:-]/g, '').slice(0, 17);
   return clean;
+}
+
+function sanitizeHoldTime(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 60;
+  return Math.max(5, Math.min(600, Math.round(num)));
 }
 
 function hexToGlow(hex, alpha = 0.22) {
@@ -57,14 +86,19 @@ function normalizeDeviceForType(device, nextType) {
   device.size = ALLOWED_SIZES.includes(device.size) ? device.size : 'm';
   device.rightControl = ALLOWED_RIGHT_CONTROLS.includes(device.rightControl)
     ? device.rightControl
-    : type === 'switch' || type === 'wol'
+    : type === 'switch' || type === 'wol' || type === 'radar'
       ? 'power'
       : 'metric';
-  if (type === 'switch' || type === 'wol') {
+  if (type === 'switch' || type === 'wol' || type === 'radar') {
     device.rightControl = 'power';
   }
   if (type === 'wol') {
     device.macAddress = sanitizeMac(device.macAddress) || '00:11:22:33:44:55';
+  }
+  if (type === 'radar') {
+    device.sensorMode = ALLOWED_SENSOR_MODES.includes(device.sensorMode) ? device.sensorMode : 'auto';
+    device.motionDetected = Boolean(device.motionDetected);
+    device.holdTimeSec = sanitizeHoldTime(device.holdTimeSec);
   }
 
   if (type === 'dimmer' || type === 'slider') {
@@ -105,7 +139,10 @@ function normalizeDeviceForType(device, nextType) {
 class StateManager extends EventEmitter {
   constructor() {
     super();
-    this.spaces = structuredClone(SPACES_CONFIG);
+    this.spaces = structuredClone(SPACES_CONFIG).map((s) => ({
+      ...s,
+      widgets: resolveDefaultSpaceWidgets(s),
+    }));
     this.scenes = structuredClone(SCENES_CONFIG);
     this.settings = {
       safetyDelaySec: 3, // Genel güvenlik geri sayım süresi (sn, 0 = kapalı)
@@ -133,6 +170,7 @@ class StateManager extends EventEmitter {
       if (Array.isArray(saved.spaces) && saved.spaces.length > 0) {
         this.spaces = saved.spaces.map((s) => ({
           ...s,
+          widgets: resolveDefaultSpaceWidgets(s),
           devices: Array.isArray(s.devices)
             ? s.devices.map((d) => normalizeDeviceForType({ ...d }, d.type))
             : [],
@@ -262,7 +300,33 @@ class StateManager extends EventEmitter {
     if (!device) return null;
 
     // Güvenli alan bazlı güncelleme (whitelist)
-    if (typeof patch.on === 'boolean') {
+    if (device.type === 'radar') {
+      const explicitMode =
+        typeof patch.sensorMode === 'string' && ALLOWED_SENSOR_MODES.includes(patch.sensorMode)
+          ? patch.sensorMode
+          : null;
+      if (explicitMode) {
+        device.sensorMode = explicitMode;
+      }
+      if (typeof patch.motionDetected === 'boolean') {
+        device.motionDetected = patch.motionDetected;
+        if (device.sensorMode === 'auto' && typeof patch.on !== 'boolean') {
+          device.on = device.motionDetected;
+        }
+      }
+      if (typeof patch.holdTimeSec === 'number' && Number.isFinite(patch.holdTimeSec)) {
+        device.holdTimeSec = sanitizeHoldTime(patch.holdTimeSec);
+      }
+      if (typeof patch.on === 'boolean') {
+        // Otomatik moddayken güç butonuna basılırsa manuel (vavien) moda geçerek lambayı sabit aç/kapa
+        if (!explicitMode && device.sensorMode === 'auto') {
+          device.sensorMode = 'manual';
+        }
+        device.on = patch.on;
+      } else if (explicitMode === 'auto') {
+        device.on = Boolean(device.motionDetected);
+      }
+    } else if (typeof patch.on === 'boolean') {
       device.on = patch.on;
       if (device.type === 'fan') {
         if (!device.on) {
@@ -350,7 +414,9 @@ class StateManager extends EventEmitter {
     const targetOn = Boolean(on);
     for (const device of space.devices) {
       device.on = targetOn;
-      if (device.type === 'fan') {
+      if (device.type === 'radar' && !targetOn) {
+        device.motionDetected = false;
+      } else if (device.type === 'fan') {
         if (!targetOn) {
           if (device.pwm > 0) device.lastPwm = device.pwm;
           device.speed = 0;
@@ -540,6 +606,7 @@ class StateManager extends EventEmitter {
         humidity: 45,
         airQuality: 'İyi',
       },
+      widgets: sanitizeWidgets(data.widgets, []),
       devices: [],
     };
 
@@ -571,6 +638,9 @@ class StateManager extends EventEmitter {
       if (/^#[0-9a-f]{6}$/i.test(hex)) {
         space.theme = { accent: hex, glow: hexToGlow(hex) };
       }
+    }
+    if (patch.widgets !== undefined) {
+      space.widgets = sanitizeWidgets(patch.widgets, []);
     }
 
     this.saveAdminConfigToDisk();
@@ -611,15 +681,31 @@ class StateManager extends EventEmitter {
         type,
         icon: sanitizeIcon(
           data.icon,
-          type === 'fan' ? 'fan' : type === 'climate' ? 'acUnit' : type === 'wol' ? 'wol' : 'bulb'
+          type === 'fan'
+            ? 'fan'
+            : type === 'climate'
+              ? 'acUnit'
+              : type === 'wol'
+                ? 'wol'
+                : type === 'radar'
+                  ? 'radar'
+                  : 'bulb'
         ),
         size: ALLOWED_SIZES.includes(data.size) ? data.size : 'm',
         rightControl: ALLOWED_RIGHT_CONTROLS.includes(data.rightControl)
           ? data.rightControl
-          : type === 'switch' || type === 'wol'
+          : type === 'switch' || type === 'wol' || type === 'radar'
             ? 'power'
             : 'metric',
         macAddress: type === 'wol' ? sanitizeMac(data.macAddress) : undefined,
+        sensorMode:
+          type === 'radar' && ALLOWED_SENSOR_MODES.includes(data.sensorMode)
+            ? data.sensorMode
+            : type === 'radar'
+              ? 'auto'
+              : undefined,
+        holdTimeSec: type === 'radar' ? sanitizeHoldTime(data.holdTimeSec) : undefined,
+        motionDetected: type === 'radar' ? false : undefined,
         safetyDelaySec: sanitizeDelay(data.safetyDelaySec, true),
         on: false,
       },
@@ -660,6 +746,12 @@ class StateManager extends EventEmitter {
     }
     if (patch.macAddress !== undefined) {
       device.macAddress = sanitizeMac(patch.macAddress);
+    }
+    if (patch.sensorMode !== undefined && ALLOWED_SENSOR_MODES.includes(patch.sensorMode)) {
+      device.sensorMode = patch.sensorMode;
+    }
+    if (patch.holdTimeSec !== undefined) {
+      device.holdTimeSec = sanitizeHoldTime(patch.holdTimeSec);
     }
 
     const nextType = patch.type !== undefined ? patch.type : device.type;

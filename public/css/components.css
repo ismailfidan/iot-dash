@@ -491,6 +491,24 @@
     0 6px 14px -4px rgba(2, 6, 23, 0.55);
 }
 
+.device-card[data-type="radar"][data-sensor-mode="auto"] {
+  --card-accent: #14b8a6;
+  box-shadow:
+    inset 3px 0 0 rgba(20, 184, 166, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 6px 14px -4px rgba(2, 6, 23, 0.55);
+}
+
+.device-card[data-type="radar"][data-sensor-mode="manual"] {
+  --card-accent: #f59e0b;
+  box-shadow:
+    inset 3px 0 0 rgba(148, 163, 184, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 6px 14px -4px rgba(2, 6, 23, 0.55);
+}
+
 .device-card[data-size="l"] {
   justify-content: space-between;
   padding: 12px 14px;
@@ -881,6 +899,149 @@ body.is-edit-mode .device-card .card-edit-toolbar * {
 .device-card[data-type="wol"].is-pending.is-pending-on .wol-led-dot {
   background: #22c55e;
   box-shadow: 0 0 6px rgba(34, 197, 94, 0.7);
+}
+
+/* Radar Sensörlü Aydınlatma — Başlık Altında Tekil Otomatik / Manuel Kutucuğu */
+.device-card.is-on[data-type="radar"][data-sensor-mode="auto"] {
+  border-color: color-mix(in srgb, #14b8a6 68%, #1e325c);
+  box-shadow:
+    inset 3px 0 0 #2dd4bf,
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.42),
+    0 6px 14px -4px rgba(2, 6, 23, 0.6);
+}
+
+.device-card.is-on[data-type="radar"][data-sensor-mode="manual"] {
+  box-shadow:
+    inset 3px 0 0 #f59e0b,
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.42),
+    0 6px 14px -4px rgba(2, 6, 23, 0.6);
+}
+
+/* Başlık + Otomatik/Manuel kutucuğu toplam yüksekliği solundaki 48px (mobilde 42px) ikon kutusunu aşmaz */
+.device-card[data-type="radar"] .device-info {
+  justify-content: space-between;
+  gap: 4px;
+  height: 48px;
+  max-height: 48px;
+}
+
+.device-card[data-type="radar"] .device-name {
+  line-height: 1.12;
+}
+
+.radar-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: flex-start;
+  width: 96px;
+  height: 24px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(6, 12, 26, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.radar-mode-toggle:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #ffffff;
+}
+
+.radar-mode-toggle.is-auto {
+  background: linear-gradient(165deg, rgba(45, 212, 191, 0.24) 0%, rgba(13, 148, 136, 0.18) 100%);
+  border-color: rgba(45, 212, 191, 0.62);
+  color: #ccfbf1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.device-card[data-type="radar"][data-sensor-mode="manual"].is-on .radar-mode-toggle {
+  background: linear-gradient(165deg, rgba(251, 191, 36, 0.2) 0%, rgba(217, 119, 6, 0.15) 100%);
+  border-color: rgba(251, 191, 36, 0.52);
+  color: #fef3c7;
+}
+
+.radar-led-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.radar-mode-toggle.is-auto .radar-led-dot {
+  background: #2dd4bf;
+  box-shadow: 0 0 6px rgba(45, 212, 191, 0.9);
+}
+
+.device-card[data-type="radar"][data-sensor-mode="manual"].is-on .radar-led-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.9);
+}
+
+.radar-mode-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 600px) {
+  .device-card[data-type="radar"] .device-info {
+    height: 42px;
+    max-height: 42px;
+    gap: 3px;
+  }
+
+  .radar-mode-toggle {
+    width: 88px;
+    height: 21px;
+    padding: 0 6px;
+    font-size: 0.66rem;
+  }
+}
+
+.device-card[data-type="radar"][data-size="s"] .device-info {
+  height: auto;
+  max-height: 34px;
+  gap: 2px;
+}
+
+.device-card[data-type="radar"][data-size="s"] .radar-mode-toggle {
+  width: 78px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 0.6rem;
+  gap: 4px;
+}
+
+@container device-card (max-width: 205px) {
+  .device-card[data-type="radar"] .device-info {
+    height: auto;
+    max-height: 32px;
+    gap: 2px;
+  }
+
+  .radar-mode-toggle {
+    width: 78px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 0.6rem;
+    gap: 4px;
+  }
 }
 
 /* --- Drag & Drop Sıralama Durumları --- */

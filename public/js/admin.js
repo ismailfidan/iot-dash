@@ -2,11 +2,28 @@ import { getIcon, ICON_CATALOG } from './icons.js';
 
 const DEVICE_TYPES = [
   { id: 'switch', label: 'Anahtar / Priz (Aç-Kapa)' },
+  { id: 'radar', label: 'Radar Sensörlü Aydınlatma (Oto / Manuel)' },
   { id: 'wol', label: 'Bilgisayar / Sunucu (WOL)' },
   { id: 'dimmer', label: 'Dimmer / LED Parlaklık' },
   { id: 'fan', label: 'Fan / PWM Hız Kontrolü' },
   { id: 'slider', label: 'Stor / Perde / Seviye' },
   { id: 'climate', label: 'Klima Ünitesi' },
+];
+
+const SIZE_OPTIONS = [
+  { id: 's', label: 'S (1×1 Kompakt)' },
+  { id: 'm', label: 'M (2×1 Standart)' },
+  { id: 'l', label: 'L (2×2 Geniş Barlı)' },
+];
+
+const RIGHT_CONTROL_OPTIONS = [
+  { id: 'power', label: '⏻ Güç Butonu' },
+  { id: 'metric', label: '% / °C Gösterge' },
+];
+
+const RADAR_MODE_OPTIONS = [
+  { id: 'auto', label: 'Otomatik (Radar Sensör Aktif)' },
+  { id: 'manual', label: 'Manuel (Sabit / Vavien Kontrol)' },
 ];
 
 const ACCENT_PRESETS = [
@@ -18,6 +35,27 @@ const ACCENT_PRESETS = [
   '#fb7185',
   '#f97316',
   '#60a5fa',
+];
+
+const WIDGET_CATALOG = [
+  {
+    id: 'widget-clock',
+    name: 'Saat & Tarih',
+    desc: 'Saat, Kronometre & Zaman Sayacı',
+    icon: 'clock',
+  },
+  {
+    id: 'widget-climate-gauge',
+    name: 'Sıcaklık & Nem',
+    desc: 'Optik Oda İklim Kadranı',
+    icon: 'thermometer',
+  },
+  {
+    id: 'widget-weather',
+    name: 'Hava Durumu',
+    desc: 'Canlı 7 Günlük Tahmin',
+    icon: 'weatherPartly',
+  },
 ];
 
 const authOverlay = document.getElementById('admin-auth-overlay');
@@ -177,6 +215,167 @@ function bindColorPickers(root) {
     );
   });
 }
+
+function buildWidgetPickerHTML(selectedWidgets = []) {
+  const selected = new Set(Array.isArray(selectedWidgets) ? selectedWidgets : []);
+  return `
+    <div class="widget-picker-grid" data-widget-picker>
+      ${WIDGET_CATALOG.map((w) => {
+        const isActive = selected.has(w.id);
+        return `
+          <button
+            type="button"
+            class="widget-toggle-card ${isActive ? 'active' : ''}"
+            data-toggle-widget="${w.id}"
+            aria-pressed="${isActive ? 'true' : 'false'}"
+          >
+            <span class="widget-toggle-icon">${getIcon(w.icon)}</span>
+            <span class="widget-toggle-meta">
+              <span class="widget-toggle-name">${escapeHtml(w.name)}</span>
+              <span class="widget-toggle-desc">${escapeHtml(w.desc)}</span>
+            </span>
+            <span class="widget-toggle-check">${getIcon('check')}</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function bindWidgetPickers(root) {
+  root.querySelectorAll('[data-widget-picker]').forEach((grid) => {
+    grid.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-toggle-widget]');
+      if (!btn) return;
+      const next = !btn.classList.contains('active');
+      btn.classList.toggle('active', next);
+      btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+    });
+  });
+}
+
+function getSelectedWidgets(root) {
+  return [...root.querySelectorAll('[data-toggle-widget].active')].map(
+    (btn) => btn.dataset.toggleWidget
+  );
+}
+
+function closeAllCustomSelects(exceptEl = null) {
+  document.querySelectorAll('.custom-select.is-open').forEach((sel) => {
+    if (sel === exceptEl) return;
+    sel.classList.remove('is-open');
+    sel.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false');
+  });
+}
+
+function buildCustomSelectHTML(id, name, options, selectedValue) {
+  const activeOpt = options.find((o) => o.id === selectedValue) || options[0];
+  return `
+    <div class="custom-select" data-custom-select="${escapeHtml(id)}">
+      <input type="hidden" id="${escapeHtml(id)}" name="${escapeHtml(name)}" value="${escapeHtml(activeOpt?.id ?? '')}" />
+      <button
+        type="button"
+        class="custom-select-trigger"
+        data-select-trigger
+        aria-haspopup="listbox"
+        aria-expanded="false"
+      >
+        <span class="custom-select-value" data-select-label>${escapeHtml(activeOpt?.label ?? '')}</span>
+        <span class="custom-select-chevron">${getIcon('chevronDown')}</span>
+      </button>
+      <div class="custom-select-menu" role="listbox">
+        ${options
+          .map((opt) => {
+            const isSelected = opt.id === activeOpt?.id;
+            return `
+              <button
+                type="button"
+                class="custom-select-option ${isSelected ? 'active' : ''}"
+                role="option"
+                aria-selected="${isSelected ? 'true' : 'false'}"
+                data-select-option="${escapeHtml(opt.id)}"
+              >
+                <span class="custom-select-option-label">${escapeHtml(opt.label)}</span>
+                <span class="custom-select-option-check">${getIcon('check')}</span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
+}
+
+function setCustomSelectValue(selectRoot, nextVal, emitChange = false) {
+  if (!selectRoot) return;
+  const input = selectRoot.querySelector('input[type="hidden"]');
+  const labelEl = selectRoot.querySelector('[data-select-label]');
+  const optionBtn = selectRoot.querySelector(`[data-select-option="${CSS.escape(String(nextVal))}"]`);
+  if (!input || !optionBtn) return;
+
+  const changed = input.value !== String(nextVal);
+  input.value = String(nextVal);
+  if (labelEl) {
+    labelEl.textContent = optionBtn.querySelector('.custom-select-option-label')?.textContent || '';
+  }
+  selectRoot.querySelectorAll('[data-select-option]').forEach((btn) => {
+    const active = btn === optionBtn;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+
+  if (emitChange && changed) {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}
+
+function setCustomSelectDisabled(selectRoot, disabled) {
+  if (!selectRoot) return;
+  selectRoot.classList.toggle('is-disabled', Boolean(disabled));
+  const trigger = selectRoot.querySelector('[data-select-trigger]');
+  if (trigger) trigger.disabled = Boolean(disabled);
+  if (disabled) {
+    selectRoot.classList.remove('is-open');
+    trigger?.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function bindCustomSelects(root) {
+  root.querySelectorAll('[data-custom-select]').forEach((selectRoot) => {
+    const trigger = selectRoot.querySelector('[data-select-trigger]');
+    trigger?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (selectRoot.classList.contains('is-disabled')) return;
+      const willOpen = !selectRoot.classList.contains('is-open');
+      closeAllCustomSelects(selectRoot);
+      selectRoot.classList.toggle('is-open', willOpen);
+      trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    selectRoot.addEventListener('click', (e) => {
+      const optBtn = e.target.closest('[data-select-option]');
+      if (!optBtn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setCustomSelectValue(selectRoot, optBtn.dataset.selectOption, true);
+      selectRoot.classList.remove('is-open');
+      trigger?.setAttribute('aria-expanded', 'false');
+    });
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-custom-select]')) {
+    closeAllCustomSelects();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeAllCustomSelects();
+  }
+});
 
 function renderSafetyView() {
   const globalSec = configState.settings?.safetyDelaySec ?? 3;
@@ -398,6 +597,8 @@ function renderSpaceView(spaceId) {
   if (!space) return;
   const accent = space.theme?.accent || '#38bdf8';
   const globalSec = configState.settings?.safetyDelaySec ?? 3;
+  const activeWidgets = Array.isArray(space.widgets) ? space.widgets : [];
+  const widgetCountSuffix = activeWidgets.length > 0 ? ` • ${activeWidgets.length} Widget` : '';
 
   mainEl.innerHTML = `
     <div class="admin-page-head">
@@ -405,7 +606,7 @@ function renderSpaceView(spaceId) {
         <div class="admin-page-icon" style="--space-accent:${escapeHtml(accent)}">${getIcon(space.icon)}</div>
         <div>
           <h2>${escapeHtml(space.name)}</h2>
-          <p>${escapeHtml(space.subtitle || 'Oda ve cihaz yapılandırması')} • ${space.devices.length} Cihaz</p>
+          <p>${escapeHtml(space.subtitle || 'Oda ve cihaz yapılandırması')} • ${space.devices.length} Cihaz${widgetCountSuffix}</p>
         </div>
       </div>
       <div class="admin-actions-row">
@@ -454,6 +655,10 @@ function renderSpaceView(spaceId) {
           ${buildIconPickerHTML('icon', space.icon)}
         </div>
         <div class="admin-field is-full">
+          <label>Oda Widget'ları (Dashboard Kartları)</label>
+          ${buildWidgetPickerHTML(activeWidgets)}
+        </div>
+        <div class="admin-field is-full">
           <div class="admin-actions-row" style="justify-content:space-between">
             <button type="button" id="btn-delete-space" class="admin-btn admin-btn-danger">
               <span>Odayı Sil</span>
@@ -489,6 +694,10 @@ function renderSpaceView(spaceId) {
                   }
                   const sizeLabel = (dev.size || 'm').toUpperCase();
                   const rightLabel = dev.rightControl === 'power' ? '⏻ Güç' : '% Gösterge';
+                  const radarModeTag =
+                    dev.type === 'radar'
+                      ? `<span class="admin-tag">${dev.sensorMode === 'manual' ? 'Manuel Mod' : `Oto Sensör (${dev.holdTimeSec ?? 60} sn)`}</span>`
+                      : '';
 
                   return `
                   <div class="admin-device-row">
@@ -500,6 +709,7 @@ function renderSpaceView(spaceId) {
                         <span class="admin-device-name">${escapeHtml(dev.name)}</span>
                         <div class="admin-device-tags">
                           <span class="admin-tag is-type">${escapeHtml(getDeviceTypeLabel(dev.type))}</span>
+                          ${radarModeTag}
                           <span class="admin-tag">Boyut: ${sizeLabel}</span>
                           <span class="admin-tag">${rightLabel}</span>
                           ${delayTag}
@@ -522,6 +732,7 @@ function renderSpaceView(spaceId) {
   const spaceForm = document.getElementById('admin-space-form');
   bindIconPickers(spaceForm);
   bindColorPickers(spaceForm);
+  bindWidgetPickers(spaceForm);
 
   spaceForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -534,6 +745,7 @@ function renderSpaceView(spaceId) {
           subtitle: fd.get('subtitle'),
           icon: fd.get('icon'),
           accent: fd.get('accent'),
+          widgets: getSelectedWidgets(spaceForm),
         }),
       });
       configState = res.snapshot;
@@ -638,6 +850,10 @@ function openNewSpaceModal() {
         ${buildIconPickerHTML('icon', 'home')}
       </div>
       <div class="admin-field is-full">
+        <label>Oda Widget'ları (İsteğe Bağlı)</label>
+        ${buildWidgetPickerHTML([])}
+      </div>
+      <div class="admin-field is-full">
         <div class="admin-actions-row">
           <button type="button" class="admin-btn admin-btn-secondary" data-modal-close>Vazgeç</button>
           <button type="submit" class="admin-btn admin-btn-primary">${getIcon('check')}<span>Oda Oluştur</span></button>
@@ -649,6 +865,7 @@ function openNewSpaceModal() {
   const form = document.getElementById('modal-new-space-form');
   bindIconPickers(form);
   bindColorPickers(form);
+  bindWidgetPickers(form);
   form.querySelector('[data-modal-close]')?.addEventListener('click', closeModal);
 
   form.addEventListener('submit', async (e) => {
@@ -662,6 +879,7 @@ function openNewSpaceModal() {
           subtitle: fd.get('subtitle'),
           icon: fd.get('icon'),
           accent: fd.get('accent'),
+          widgets: getSelectedWidgets(form),
         }),
       });
       configState = res.snapshot;
@@ -680,8 +898,12 @@ function openDeviceModal(spaceId, device) {
   const currentType = device?.type || 'switch';
   const currentIcon = device?.icon || 'bulb';
   const currentSize = device?.size || 'm';
-  const currentRight = device?.rightControl || (currentType === 'switch' || currentType === 'wol' ? 'power' : 'metric');
+  const currentRight =
+    device?.rightControl ||
+    (currentType === 'switch' || currentType === 'wol' || currentType === 'radar' ? 'power' : 'metric');
   const currentMac = device?.macAddress || '';
+  const currentSensorMode = device?.sensorMode === 'manual' ? 'manual' : 'auto';
+  const currentHoldTime = device?.holdTimeSec ?? 60;
   const globalSec = configState.settings?.safetyDelaySec ?? 3;
 
   let delayMode = 'global';
@@ -704,32 +926,34 @@ function openDeviceModal(spaceId, device) {
         <input id="dev-name" name="name" type="text" class="admin-input" value="${escapeHtml(device?.name || '')}" placeholder="Örn: Tavan LED" required maxlength="40" />
       </div>
       <div class="admin-field">
-        <label for="dev-type">Cihaz Türü</label>
-        <select id="dev-type" name="type" class="admin-select">
-          ${DEVICE_TYPES.map(
-            (t) => `<option value="${t.id}" ${t.id === currentType ? 'selected' : ''}>${escapeHtml(t.label)}</option>`
-          ).join('')}
-        </select>
+        <label>Cihaz Türü</label>
+        ${buildCustomSelectHTML('dev-type', 'type', DEVICE_TYPES, currentType)}
       </div>
       <div class="admin-field">
-        <label for="dev-size">Kart Boyutu</label>
-        <select id="dev-size" name="size" class="admin-select">
-          <option value="s" ${currentSize === 's' ? 'selected' : ''}>S (1×1 Kompakt)</option>
-          <option value="m" ${currentSize === 'm' ? 'selected' : ''}>M (2×1 Standart)</option>
-          <option value="l" ${currentSize === 'l' ? 'selected' : ''}>L (2×2 Geniş Barlı)</option>
-        </select>
+        <label>Kart Boyutu</label>
+        ${buildCustomSelectHTML('dev-size', 'size', SIZE_OPTIONS, currentSize)}
       </div>
       <div class="admin-field">
-        <label for="dev-right">Sağ Kontrol Stili</label>
-        <select id="dev-right" name="rightControl" class="admin-select">
-          <option value="power" ${currentRight === 'power' ? 'selected' : ''}>⏻ Güç Butonu</option>
-          <option value="metric" ${currentRight === 'metric' ? 'selected' : ''}>% / °C Gösterge</option>
-        </select>
+        <label>Sağ Kontrol Stili</label>
+        ${buildCustomSelectHTML('dev-right', 'rightControl', RIGHT_CONTROL_OPTIONS, currentRight)}
       </div>
 
       <div class="admin-field is-full ${currentType === 'wol' ? '' : 'hidden'}" id="dev-mac-wrap">
         <label for="dev-mac">WOL MAC Adresi</label>
         <input id="dev-mac" name="macAddress" type="text" class="admin-input" value="${escapeHtml(currentMac)}" placeholder="Örn: 00:11:22:33:44:55" maxlength="17" />
+      </div>
+
+      <div class="admin-field is-full ${currentType === 'radar' ? '' : 'hidden'}" id="dev-radar-wrap">
+        <div class="admin-subgrid-2">
+          <div class="admin-field">
+            <label>Varsayılan Sensör Modu</label>
+            ${buildCustomSelectHTML('dev-sensor-mode', 'sensorMode', RADAR_MODE_OPTIONS, currentSensorMode)}
+          </div>
+          <div class="admin-field">
+            <label for="dev-hold-time">Sensör Açık Kalma Süresi (sn)</label>
+            <input id="dev-hold-time" name="holdTimeSec" type="number" class="admin-input" min="5" max="600" step="5" value="${currentHoldTime}" placeholder="60" />
+          </div>
+        </div>
       </div>
 
       <div class="admin-field is-full">
@@ -760,19 +984,26 @@ function openDeviceModal(spaceId, device) {
 
   const form = document.getElementById('modal-device-form');
   bindIconPickers(form);
+  bindCustomSelects(form);
   form.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', closeModal));
 
-  const typeSelect = document.getElementById('dev-type');
-  const rightSelect = document.getElementById('dev-right');
+  const typeInput = document.getElementById('dev-type');
+  const rightInput = document.getElementById('dev-right');
+  const rightSelectRoot = form.querySelector('[data-custom-select="dev-right"]');
   const macWrap = document.getElementById('dev-mac-wrap');
+  const radarWrap = document.getElementById('dev-radar-wrap');
   const syncRightLock = () => {
-    const isPowerOnly = typeSelect.value === 'switch' || typeSelect.value === 'wol';
-    if (isPowerOnly) rightSelect.value = 'power';
-    rightSelect.disabled = isPowerOnly;
-    macWrap?.classList.toggle('hidden', typeSelect.value !== 'wol');
+    const t = typeInput.value;
+    const isPowerOnly = t === 'switch' || t === 'wol' || t === 'radar';
+    if (isPowerOnly) {
+      setCustomSelectValue(rightSelectRoot, 'power', false);
+    }
+    setCustomSelectDisabled(rightSelectRoot, isPowerOnly);
+    macWrap?.classList.toggle('hidden', t !== 'wol');
+    radarWrap?.classList.toggle('hidden', t !== 'radar');
   };
   syncRightLock();
-  typeSelect.addEventListener('change', syncRightLock);
+  typeInput.addEventListener('change', syncRightLock);
 
   let selectedDelayMode = delayMode;
   const delayGroup = document.getElementById('dev-delay-mode-group');
@@ -794,13 +1025,18 @@ function openDeviceModal(spaceId, device) {
     if (selectedDelayMode === 'instant') safetyDelaySec = 0;
     else if (selectedDelayMode === 'custom') safetyDelaySec = Number(customInput.value) || 1;
 
+    const typeVal = typeInput.value;
+    const isPowerOnly = typeVal === 'switch' || typeVal === 'wol' || typeVal === 'radar';
+
     const payload = {
       name: fd.get('name'),
-      type: typeSelect.value,
+      type: typeVal,
       size: fd.get('size'),
-      rightControl: typeSelect.value === 'switch' || typeSelect.value === 'wol' ? 'power' : rightSelect.value,
+      rightControl: isPowerOnly ? 'power' : rightInput.value,
       icon: fd.get('icon'),
-      macAddress: typeSelect.value === 'wol' ? fd.get('macAddress') : undefined,
+      macAddress: typeVal === 'wol' ? fd.get('macAddress') : undefined,
+      sensorMode: typeVal === 'radar' ? fd.get('sensorMode') : undefined,
+      holdTimeSec: typeVal === 'radar' ? Number(fd.get('holdTimeSec')) || 60 : undefined,
       safetyDelaySec,
     };
 

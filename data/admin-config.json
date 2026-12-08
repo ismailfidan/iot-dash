@@ -224,7 +224,25 @@
           "macAddress": "00:11:22:33:44:55",
           "safetyDelaySec": null,
           "on": false
+        },
+        {
+          "id": "dev-mxeuxtx8-oimt",
+          "name": "Sensörlü Lamba",
+          "type": "radar",
+          "icon": "bulb",
+          "size": "m",
+          "rightControl": "power",
+          "sensorMode": "auto",
+          "holdTimeSec": 60,
+          "motionDetected": false,
+          "safetyDelaySec": null,
+          "on": false
         }
+      ],
+      "widgets": [
+        "widget-clock",
+        "widget-climate-gauge",
+        "widget-weather"
       ]
     },
     {
@@ -292,6 +310,9 @@
           "on": true,
           "safetyDelaySec": null
         }
+      ],
+      "widgets": [
+        "widget-clock"
       ]
     },
     {
@@ -300,8 +321,8 @@
       "subtitle": "Mini Merkez 2 • ESP-NOW",
       "icon": "cog",
       "theme": {
-        "accent": "#fb923c",
-        "glow": "rgba(251, 146, 60, 0.22)"
+        "accent": "#22c55e",
+        "glow": "rgba(34, 197, 94, 0.22)"
       },
       "node": {
         "nodeId": "ESP32-MINI-02",
@@ -336,7 +357,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "bulb",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -353,7 +374,8 @@
           "autoMode": false,
           "safetyDelaySec": null
         }
-      ]
+      ],
+      "widgets": []
     },
     {
       "id": "mini-3",
@@ -454,7 +476,8 @@
           "autoMode": false,
           "safetyDelaySec": null
         }
-      ]
+      ],
+      "widgets": []
     },
     {
       "id": "mini-4",
@@ -507,7 +530,8 @@
           "safetyDelaySec": null,
           "lastValue": 35
         }
-      ]
+      ],
+      "widgets": []
     },
     {
       "id": "mini-5",
@@ -569,8 +593,9 @@
           "on": false,
           "safetyDelaySec": null
         }
-      ]
+      ],
+      "widgets": []
     }
   ],
-  "updatedAt": 1796484966365
+  "updatedAt": 1796743920572
 }

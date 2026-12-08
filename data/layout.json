@@ -46,6 +46,11 @@
       "rightControl": "power"
     },
     {
+      "id": "master-pc-wol",
+      "size": "m",
+      "rightControl": "power"
+    },
+    {
       "id": "master-switch-l",
       "size": "m",
       "rightControl": "power"
@@ -67,6 +72,11 @@
     },
     {
       "id": "dev-mxakrjkt-zlez",
+      "size": "m",
+      "rightControl": "power"
+    },
+    {
+      "id": "dev-mxeuxtx8-oimt",
       "size": "m",
       "rightControl": "power"
     }

@@ -347,7 +347,27 @@ class ClientStateStore {
     const device = space.devices.find((d) => d.id === deviceId);
     if (!device) return;
 
-    if (typeof patch.on === 'boolean') {
+    if (device.type === 'radar') {
+      const explicitMode =
+        patch.sensorMode === 'auto' || patch.sensorMode === 'manual' ? patch.sensorMode : null;
+      if (explicitMode) {
+        device.sensorMode = explicitMode;
+      }
+      if (typeof patch.motionDetected === 'boolean') {
+        device.motionDetected = patch.motionDetected;
+        if (device.sensorMode === 'auto' && typeof patch.on !== 'boolean') {
+          device.on = device.motionDetected;
+        }
+      }
+      if (typeof patch.on === 'boolean') {
+        if (!explicitMode && device.sensorMode === 'auto') {
+          device.sensorMode = 'manual';
+        }
+        device.on = patch.on;
+      } else if (explicitMode === 'auto') {
+        device.on = Boolean(device.motionDetected);
+      }
+    } else if (typeof patch.on === 'boolean') {
       device.on = patch.on;
       if (device.type === 'fan') {
         if (!device.on) {

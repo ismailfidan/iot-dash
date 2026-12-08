@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tekfikir-iot-v64';
+const CACHE_NAME = 'tekfikir-iot-v71';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

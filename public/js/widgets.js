@@ -104,6 +104,14 @@ export function getWidgetMeta(id) {
   return WIDGET_MAP.get(id) || null;
 }
 
+export function getWidgetsForSpace(space) {
+  if (!space) return [];
+  if (Array.isArray(space.widgets)) {
+    return space.widgets.map((id) => WIDGET_MAP.get(id)).filter(Boolean);
+  }
+  return space.id === MASTER_SPACE_ID ? MASTER_WIDGETS : [];
+}
+
 export function getMasterWidgetsForSpace(spaceId) {
   return spaceId === MASTER_SPACE_ID ? MASTER_WIDGETS : [];
 }
@@ -732,8 +740,10 @@ export function startWidgetClockTicker() {
 }
 
 export function patchMountedClimateGauge(space) {
-  if (!space || space.id !== MASTER_SPACE_ID) return;
-  const card = document.querySelector('[data-widget="climate-gauge"]');
+  if (!space) return;
+  const card = document.querySelector(
+    `[data-space-section="${space.id}"] [data-widget="climate-gauge"]`
+  );
   if (!card) return;
   const temp = space.sensors?.temperature ?? 23.4;
   const hum = space.sensors?.humidity ?? 46;
@@ -773,9 +783,12 @@ export function patchMountedClimateGauge(space) {
 }
 
 export function patchMountedWeatherWidget() {
-  const bodyEl = document.querySelector('[data-widget-weather-body]');
-  if (!bodyEl) return;
-  bodyEl.innerHTML = buildWeatherInnerHTML(weatherCache);
+  const bodies = document.querySelectorAll('[data-widget-weather-body]');
+  if (bodies.length === 0) return;
+  const html = buildWeatherInnerHTML(weatherCache);
+  bodies.forEach((bodyEl) => {
+    bodyEl.innerHTML = html;
+  });
 }
 
 export async function loadWeatherData(forceRefresh = false) {
