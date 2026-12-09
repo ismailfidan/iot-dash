@@ -1,0 +1,1000 @@
+/* ============================================================================
+   ANA MODÜL CAROUSEL + KAMERALAR (4×2 LENS) + SUNUCU DURUMU (BENTO) TASARIMI
+   Kurallar: 8px radius (--radius-card), gölgesiz frosted-glass, hover translateY yok,
+   monokrom flat SVG ikonlar, Plus Jakarta Sans + tabular-nums.
+   ============================================================================ */
+
+/* --- Carousel Kiosk Kabuğu --- */
+.app-shell {
+  --topbar-height: 62px;
+  --topbar-total-height: var(--topbar-height);
+  --sidebar-top-gap: 12px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: transparent;
+}
+
+.app-shell .topbar {
+  grid-column: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  height: var(--topbar-height);
+  min-height: var(--topbar-height);
+  padding: 0 12px;
+  z-index: 25;
+}
+
+.app-shell .topbar-brand {
+  justify-self: start;
+}
+
+.app-shell .topbar-right {
+  justify-self: end;
+  margin-left: 0;
+}
+
+/* Düzenleme butonu sadece Akıllı Alanlar (Sayfa 1) aktifken gösterilir */
+.app-shell[data-active-module="cameras"] #btn-toggle-edit,
+.app-shell[data-active-module="server"] #btn-toggle-edit {
+  display: none;
+}
+
+/* --- Üst Çubuk Modül Geçiş Hapları --- */
+.carousel-nav-pills {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-card);
+  background: rgba(8, 15, 34, 0.56);
+  border: 1px solid var(--glass-border);
+}
+
+.carousel-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.carousel-nav-pill:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
+.carousel-nav-pill.is-active {
+  background: color-mix(in srgb, var(--module-accent, var(--accent-primary)) 20%, rgba(15, 26, 54, 0.82));
+  border-color: color-mix(in srgb, var(--module-accent, var(--accent-primary)) 58%, transparent);
+  color: var(--text-primary);
+}
+
+.carousel-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  color: inherit;
+}
+
+.carousel-pill-icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.carousel-nav-pill.is-active .carousel-pill-icon {
+  color: var(--module-accent, var(--accent-primary));
+}
+
+/* --- Carousel Viewport & Ray --- */
+.carousel-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.carousel-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.34s var(--ease-spring);
+}
+
+.carousel-track.is-dragging {
+  transition: none;
+  cursor: grabbing;
+}
+
+.carousel-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Sayfa 1: Akıllı Alanlar (Sol Oda Menüsü + Kontrol Izgarası) */
+.spaces-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  align-items: start;
+  width: 100%;
+  min-height: 100%;
+}
+
+.app-shell.is-collapsed .spaces-layout {
+  grid-template-columns: 74px 1fr;
+}
+
+.spaces-layout .sidebar {
+  position: sticky;
+  top: var(--sidebar-top-gap);
+  height: calc(100dvh - var(--topbar-total-height) - var(--sidebar-top-gap));
+}
+
+.spaces-layout .main-content {
+  min-height: calc(100dvh - var(--topbar-total-height));
+}
+
+.spaces-layout .dashboard-content {
+  padding-bottom: 48px;
+}
+
+/* Sayfa 2 & 3: Tam Genişlik Modül İçerik Yüzeyi */
+.module-page-content {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 14px 18px 54px;
+}
+
+/* Alt Kiosk Sayfa Nokta Göstergesi */
+.carousel-dots {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: var(--radius-card);
+  background: rgba(8, 15, 34, 0.72);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--glass-blur-light);
+  -webkit-backdrop-filter: var(--glass-blur-light);
+}
+
+.carousel-dot {
+  width: 8px;
+  height: 6px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: rgba(148, 163, 184, 0.42);
+  cursor: pointer;
+  transition: width 0.22s var(--ease-spring), background-color 0.18s ease;
+}
+
+.carousel-dot:hover {
+  background: rgba(243, 244, 246, 0.75);
+}
+
+.carousel-dot.is-active {
+  width: 24px;
+  background: var(--accent-primary);
+}
+
+.carousel-dot[data-carousel-dot="1"].is-active {
+  background: #fb7185;
+}
+
+.carousel-dot[data-carousel-dot="2"].is-active {
+  background: #34d399;
+}
+
+/* Ortak Temsili Tasarım Durum Rozeti */
+.module-design-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--space-accent, var(--accent-primary)) 14%, rgba(14, 23, 46, 0.52));
+  border: 1px solid color-mix(in srgb, var(--space-accent, var(--accent-primary)) 38%, transparent);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.module-design-pill svg {
+  width: 14px;
+  height: 14px;
+  color: var(--space-accent, var(--accent-primary));
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+   SAYFA 2: GÜVENLİK KAMERALARI (4 ADET 2 LENSLİ Wİ-Fİ KAMERA — 2×2 KART)
+   ============================================================================ */
+.cameras-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.camera-card {
+  --cam-accent: #fb7185;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  background: var(--glass-sheen), var(--bg-card);
+  backdrop-filter: var(--glass-blur-light);
+  -webkit-backdrop-filter: var(--glass-blur-light);
+  border: 1px solid var(--glass-border);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.camera-card:hover {
+  border-color: var(--glass-border-strong);
+  background: var(--glass-sheen), var(--bg-card-hover);
+}
+
+.camera-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.camera-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.camera-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-card);
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--cam-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cam-accent) 36%, transparent);
+  color: var(--cam-accent);
+  flex-shrink: 0;
+}
+
+.camera-card-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.camera-card-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.camera-card-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.camera-card-sub {
+  font-size: 0.71rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.camera-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.camera-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: rgba(251, 113, 133, 0.12);
+  border: 1px solid rgba(251, 113, 133, 0.34);
+  color: #fecdd3;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fb7185;
+}
+
+.camera-expand-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.camera-expand-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--glass-border-strong);
+  color: var(--text-primary);
+}
+
+.camera-expand-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Her Kamera Kartı İçindeki 2 Lens Yan Yana (Sabit + PTZ) */
+.camera-lenses-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.camera-lens-slot {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    radial-gradient(120% 100% at 50% 0%, rgba(30, 48, 86, 0.65) 0%, rgba(7, 13, 30, 0.92) 100%);
+  background-size: 24px 24px, 24px 24px, 100% 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text-primary);
+  transition: border-color 0.16s ease;
+}
+
+.camera-lens-slot:hover {
+  border-color: rgba(251, 113, 133, 0.55);
+}
+
+.camera-lens-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  z-index: 2;
+}
+
+.camera-lens-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(6, 13, 34, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.camera-lens-tag.is-ptz {
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
+}
+
+.camera-lens-res {
+  font-size: 0.64rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(6, 13, 34, 0.65);
+}
+
+.camera-lens-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.camera-lens-center-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-card);
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  color: var(--text-secondary);
+}
+
+.camera-lens-center-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.camera-lens-center-text {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.camera-lens-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.64rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* Kamera Tam Ekran Önizleme Modalı */
+.camera-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(4, 9, 24, 0.82);
+}
+
+.camera-preview-modal {
+  width: min(1120px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  background: rgba(11, 20, 44, 0.96);
+  border: 1px solid var(--glass-border-strong);
+}
+
+.camera-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.camera-preview-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-card);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+}
+
+.camera-preview-mode-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.camera-preview-mode-btn.is-active {
+  background: rgba(251, 113, 133, 0.2);
+  border-color: rgba(251, 113, 133, 0.48);
+  color: var(--text-primary);
+}
+
+.camera-preview-stage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.camera-preview-stage.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.camera-preview-stage .camera-lens-slot {
+  cursor: default;
+  padding: 12px;
+}
+
+/* ============================================================================
+   SAYFA 3: SUNUCU & SİSTEM DURUMU (BENTO GRID — TEMSİLİ YERLEŞİM)
+   ============================================================================ */
+.server-bento {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.server-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.server-kpi-card {
+  --kpi-accent: #34d399;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  background: var(--glass-sheen), var(--bg-card);
+  backdrop-filter: var(--glass-blur-light);
+  -webkit-backdrop-filter: var(--glass-blur-light);
+  border: 1px solid var(--glass-border);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.server-kpi-card:hover {
+  border-color: var(--glass-border-strong);
+  background: var(--glass-sheen), var(--bg-card-hover);
+}
+
+.server-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.server-kpi-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.server-kpi-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-card);
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--kpi-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--kpi-accent) 36%, transparent);
+  color: var(--kpi-accent);
+  flex-shrink: 0;
+}
+
+.server-kpi-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.server-kpi-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.server-kpi-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: color-mix(in srgb, var(--kpi-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--kpi-accent) 34%, transparent);
+  color: var(--kpi-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.server-kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.server-kpi-value {
+  font-family: var(--font-sans);
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  line-height: 1.1;
+}
+
+.server-kpi-detail {
+  font-size: 0.72rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.server-meter-track {
+  width: 100%;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.server-meter-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--kpi-accent);
+}
+
+/* Alt 2 Geniş Panel (Ağ & Tailscale + Servisler & ESP32 Hub) */
+.server-panels-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.server-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  background: var(--glass-sheen), var(--bg-card);
+  backdrop-filter: var(--glass-blur-light);
+  -webkit-backdrop-filter: var(--glass-blur-light);
+  border: 1px solid var(--glass-border);
+}
+
+.server-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.server-panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.server-panel-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-card);
+  display: grid;
+  place-items: center;
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  color: #34d399;
+  flex-shrink: 0;
+}
+
+.server-panel-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.server-panel-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.server-panel-sub {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+
+.server-net-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.server-mini-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 11px;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.server-mini-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.server-mini-val {
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* Temsili Trafik Çubuk Grafiği (Saf CSS) */
+.server-spark-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: rgba(6, 13, 34, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.server-spark-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.server-spark-bars {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  height: 44px;
+}
+
+.server-spark-bar {
+  border-radius: 3px;
+  background: linear-gradient(180deg, #34d399 0%, rgba(52, 211, 153, 0.28) 100%);
+  min-height: 6px;
+}
+
+/* Servis & Düğüm Durum Listesi */
+.server-service-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.server-service-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.server-service-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.server-service-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  flex-shrink: 0;
+}
+
+.server-service-dot.is-standby {
+  background: #f59e0b;
+}
+
+.server-service-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.server-service-meta {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.server-service-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 8px;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  color: #86efac;
+  flex-shrink: 0;
+}
+
+.server-service-badge.is-standby {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #fde68a;
+}
+
+/* ============================================================================
+   RESPONSIVE KIRILIMLAR (TABLET & MOBİL)
+   ============================================================================ */
+@media (max-width: 1120px) {
+  .server-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .cameras-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .server-panels-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 859px ve altında üst çubuk 2 satırlı kompakt kiosk düzenine geçer */
+@media (max-width: 859px) {
+  .app-shell {
+    --topbar-total-height: 102px;
+  }
+
+  .app-shell .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    height: auto;
+    min-height: var(--topbar-height);
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .carousel-nav-pills {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .carousel-nav-pill {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 0.75rem;
+  }
+
+  .device-settings-popover {
+    top: calc(var(--topbar-total-height) + 6px);
+  }
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    --topbar-height: 52px;
+    --topbar-total-height: 94px;
+    --sidebar-top-gap: 10px;
+  }
+
+  .spaces-layout {
+    grid-template-columns: 172px 1fr;
+  }
+
+  .app-shell.is-collapsed .spaces-layout {
+    grid-template-columns: 56px 1fr;
+  }
+
+  .module-page-content {
+    padding: 10px 10px 48px;
+  }
+
+  .camera-preview-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .server-kpi-value {
+    font-size: 1.32rem;
+  }
+
+  .device-settings-popover {
+    top: calc(var(--topbar-total-height) + 6px);
+  }
+}
+
+@media (max-width: 440px) {
+  .camera-lenses-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .server-net-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Mobil / Dokunmatik 120Hz Performans Koruması (Backdrop-Filter İptali) */
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  .camera-card,
+  .server-kpi-card,
+  .server-panel,
+  .carousel-dots {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(11, 20, 44, 0.86);
+  }
+}

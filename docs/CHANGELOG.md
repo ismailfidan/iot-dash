@@ -4,6 +4,24 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-09 18:55] — 3 Modüllü Kiosk Carousel + Kameralar (4×2 Lens) & Sunucu Durumu Tasarım İskeleti
+- **Özet:**
+  1. **Ana Modül Carousel Mimarisi (`carousel.js`, `carousel.css`, `index.html`):** Tek ekran karmaşasını önlemek için üst çubukta `[Alanlar • Kameralar • Sunucu]` hap butonları, altta sayfa noktaları, dokunmatik/fare yatay kaydırma (slider/dimmer `.has-surface-slider` ve düzenleme modu kilitli) ve klavye oklarıyla sınırlı (`1 ↔ 2 ↔ 3`) geçiş yapan kaydırmalı sayfa kabuğu eklendi. Kiosk açılışında her zaman Sayfa 1 (`Akıllı Alanlar`) açılır; sol oda menüsü yalnızca 1. sayfada görünür, 2. ve 3. sayfalar tam genişliği kullanır.
+  2. **Güvenlik Kameraları Temsili Grid (`camerasView.js`):** 4 adet 2 lensli Wi-Fi kamera için 2×2 frosted-glass kart ızgarası (her kartta yan yana Sabit + PTZ 16:9 lens yuvası, ileride gerçek akış bağlanması için `data-camera-slot` nitelikleri) ve Çift/Sabit/PTZ modlu tam ekran önizleme modalı eklendi.
+  3. **Sunucu & Sistem Durumu Temsili Bento Grid (`serverStatusView.js`):** Gerçek canlı veri bağlanmadan tasarımsal yerleşim olarak üstte 4 KPI kartı (`CPU`, `RAM`, `Disk`, `Sıcaklık & Uptime`) ve altta 2 geniş panel (`Ağ & Tailscale`, `Servisler & ESP32 Hub`) modüler `data-server-slot` yapısıyla eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/index.html`
+  - `public/css/carousel.css` *(yeni)*
+  - `public/js/carousel.js` *(yeni)*
+  - `public/js/camerasView.js` *(yeni)*
+  - `public/js/serverStatusView.js` *(yeni)*
+  - `public/js/app.js`
+  - `public/js/icons.js`
+  - `public/sw.js` (`tekfikir-iot-v95`)
+- **Geri Alma (Rollback):** `public/css/carousel.css`, `public/js/carousel.js`, `public/js/camerasView.js`, `public/js/serverStatusView.js` dosyaları silinip `index.html`, `app.js`, `icons.js` ve `sw.js` bir önceki commit durumuna döndürülebilir.
+
+---
+
 ## [2026-12-09 01:09] — `/admin` Başlık Aksiyon ve Geri Butonları Birebir `44px` Simetri
 - **Özet:** `.admin-page-head .admin-btn` ve `.admin-back-btn` butonlarının tamamı `.admin-page-icon` ile birebir aynı **`44px`** yükseklik, `0 16px` yatay dolgu ve `700` ağırlığa eşitlendi.
 - **Etkilenen Dosyalar:**

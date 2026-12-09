@@ -32,6 +32,9 @@ import {
   startWidgetClockTicker,
   updateMountedClockWidgets,
 } from './widgets.js';
+import { createModuleCarousel } from './carousel.js';
+import { mountCamerasView } from './camerasView.js';
+import { mountServerStatusView } from './serverStatusView.js';
 
 const authOverlay = document.getElementById('auth-overlay');
 const appShell = document.getElementById('app-shell');
@@ -71,6 +74,12 @@ const topbarLogoutBtn = document.getElementById('topbar-logout-btn');
 const topbarLogoutIcon = document.getElementById('topbar-logout-icon');
 const deviceSettingsBackdrop = document.getElementById('device-settings-backdrop');
 const deviceSettingsPopover = document.getElementById('device-settings-popover');
+const carouselViewportEl = document.getElementById('carousel-viewport');
+const carouselTrackEl = document.getElementById('carousel-track');
+const carouselNavPillsEl = document.getElementById('carousel-nav-pills');
+const carouselDotsEl = document.getElementById('carousel-dots');
+const camerasViewRoot = document.getElementById('cameras-view-root');
+const serverViewRoot = document.getElementById('server-view-root');
 
 // Statik ikonları yerleştir
 document.getElementById('auth-logo-icon').innerHTML = getIcon('shield');
@@ -82,6 +91,41 @@ if (iconCancelEdit) iconCancelEdit.innerHTML = getIcon('x');
 if (iconSaveEdit) iconSaveEdit.innerHTML = getIcon('check');
 if (topbarSettingsIcon) topbarSettingsIcon.innerHTML = getIcon('settings');
 if (topbarLogoutIcon) topbarLogoutIcon.innerHTML = getIcon('logout');
+carouselNavPillsEl?.querySelectorAll('[data-pill-icon]').forEach((el) => {
+  el.innerHTML = getIcon(el.dataset.pillIcon);
+});
+
+// Temsili Kameralar & Sunucu Durumu Modüllerini ve Ana Carousel'i Başlat
+const camerasView = mountCamerasView(camerasViewRoot);
+const serverStatusView = mountServerStatusView(serverViewRoot);
+
+const moduleCarousel = createModuleCarousel({
+  appShellEl: appShell,
+  viewportEl: carouselViewportEl,
+  trackEl: carouselTrackEl,
+  navEl: carouselNavPillsEl,
+  dotsEl: carouselDotsEl,
+  slides: ['spaces', 'cameras', 'server'],
+  initialIndex: 0,
+  onChange({ id, prevId }) {
+    closeDeviceSettings();
+    if (prevId === 'spaces' && document.body.classList.contains('is-edit-mode')) {
+      setEditMode(false);
+      if (store.snapshot) {
+        renderDashboardContent(dashboardContentEl, store.snapshot, store.activeFilter);
+        applyDeviceGridVars();
+      }
+    }
+    if (prevId === 'cameras') camerasView?.onDeactivate?.();
+    if (prevId === 'server') serverStatusView?.onDeactivate?.();
+
+    if (id === 'cameras') camerasView?.onActivate?.();
+    if (id === 'server') serverStatusView?.onActivate?.();
+    if (id === 'spaces') {
+      requestAnimationFrame(() => applyDeviceGridVars());
+    }
+  },
+});
 
 function setEditMode(enabled) {
   if (enabled) cancelAllPendingToggles();
@@ -129,10 +173,12 @@ btnSaveEdit?.addEventListener('click', () => {
 });
 
 topbarActiveBtn?.addEventListener('click', () => {
+  moduleCarousel.goTo('spaces');
   store.setFilter('all');
 });
 
 topbarTopologyBtn?.addEventListener('click', () => {
+  moduleCarousel.goTo('spaces');
   store.setFilter('topology');
 });
 
@@ -573,6 +619,7 @@ document.fonts?.ready?.then(syncBrandTextWidth);
 async function startAuthenticatedApp() {
   authOverlay.classList.add('hidden');
   appShell.classList.remove('hidden');
+  moduleCarousel.goTo(0, { silent: true, animate: false });
   syncBrandTextWidth();
   document.fonts?.ready?.then(syncBrandTextWidth);
   try {

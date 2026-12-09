@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/css/tokens.css" />
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/carousel.css" />
 </head>
 <body>
   <!-- Güvenli Giriş Ekranı -->
@@ -61,6 +62,46 @@
           <span class="brand-sub">AKILLI YAŞAM ALANLARI</span>
         </div>
       </div>
+
+      <!-- Ana Modül Carousel Geçiş Hapları -->
+      <nav id="carousel-nav-pills" class="carousel-nav-pills" role="tablist" aria-label="Ana Modüller">
+        <button
+          type="button"
+          class="carousel-nav-pill is-active"
+          role="tab"
+          aria-selected="true"
+          data-carousel-go="0"
+          data-module-id="spaces"
+          style="--module-accent: #38bdf8"
+        >
+          <span class="carousel-pill-icon" data-pill-icon="grid"></span>
+          <span class="carousel-pill-label">Alanlar</span>
+        </button>
+        <button
+          type="button"
+          class="carousel-nav-pill"
+          role="tab"
+          aria-selected="false"
+          data-carousel-go="1"
+          data-module-id="cameras"
+          style="--module-accent: #fb7185"
+        >
+          <span class="carousel-pill-icon" data-pill-icon="camera"></span>
+          <span class="carousel-pill-label">Kameralar</span>
+        </button>
+        <button
+          type="button"
+          class="carousel-nav-pill"
+          role="tab"
+          aria-selected="false"
+          data-carousel-go="2"
+          data-module-id="server"
+          style="--module-accent: #34d399"
+        >
+          <span class="carousel-pill-icon" data-pill-icon="hub"></span>
+          <span class="carousel-pill-label">Sunucu</span>
+        </button>
+      </nav>
 
       <div class="topbar-right">
         <button
@@ -137,41 +178,90 @@
       </div>
     </header>
 
-    <!-- Yan Menü (Header Altında Sol Sütun) -->
-    <aside class="sidebar glass-panel">
-      <div class="sidebar-scroll">
-        <nav class="nav-list" id="space-nav" aria-label="Yaşam Alanları">
-          <!-- JS tarafından doldurulacak -->
-        </nav>
-      </div>
+    <!-- Kaydırmalı Ana Modül Carousel Kabuğu (1: Akıllı Alanlar | 2: Kameralar | 3: Sunucu Durumu) -->
+    <div id="carousel-viewport" class="carousel-viewport" aria-label="Modül Sayfaları">
+      <div id="carousel-track" class="carousel-track">
+        <!-- Sayfa 1: Akıllı Alanlar (Sol Oda Menüsü + Kontrol Izgarası) -->
+        <section
+          id="carousel-slide-spaces"
+          class="carousel-slide is-active"
+          data-carousel-slide="spaces"
+          role="tabpanel"
+          aria-label="Akıllı Alanlar"
+        >
+          <div class="spaces-layout">
+            <!-- Yan Menü (Sadece Akıllı Alanlar Sayfasında) -->
+            <aside class="sidebar glass-panel">
+              <div class="sidebar-scroll">
+                <nav class="nav-list" id="space-nav" aria-label="Yaşam Alanları">
+                  <!-- JS tarafından doldurulacak -->
+                </nav>
+              </div>
 
-      <div class="sidebar-footer">
-        <button type="button" id="sidebar-toggle-btn" class="sidebar-toggle-icon-btn" title="Menüyü Daralt" aria-label="Menüyü Aç veya Daralt">
-          <span id="sidebar-toggle-icon"></span>
-        </button>
-      </div>
-    </aside>
+              <div class="sidebar-footer">
+                <button type="button" id="sidebar-toggle-btn" class="sidebar-toggle-icon-btn" title="Menüyü Daralt" aria-label="Menüyü Aç veya Daralt">
+                  <span id="sidebar-toggle-icon"></span>
+                </button>
+              </div>
+            </aside>
 
-    <!-- Ana İçerik Alanı (Header Altında Sağ Çalışma Yüzeyi) -->
-    <main class="main-content">
-
-      <!-- Dinamik Kiosk Kontrol Izgarası -->
-      <section class="dashboard-content">
-        <header class="page-heading space-header" id="page-heading">
-          <div class="space-title-group">
-            <div id="view-icon" class="space-icon-box"></div>
-            <div>
-              <h2 id="view-title">Master Cihazlar</h2>
-              <p id="view-subtitle" class="space-subtitle">Ana Merkez ESP32 • Tüm Buton Stilleri</p>
-            </div>
+            <!-- Ana İçerik Alanı (Header Altında Sağ Çalışma Yüzeyi) -->
+            <main class="main-content">
+              <!-- Dinamik Kiosk Kontrol Izgarası -->
+              <section class="dashboard-content">
+                <header class="page-heading space-header" id="page-heading">
+                  <div class="space-title-group">
+                    <div id="view-icon" class="space-icon-box"></div>
+                    <div>
+                      <h2 id="view-title">Master Cihazlar</h2>
+                      <p id="view-subtitle" class="space-subtitle">Ana Merkez ESP32 • Tüm Buton Stilleri</p>
+                    </div>
+                  </div>
+                  <div id="view-sensors" class="space-telemetry"></div>
+                </header>
+                <div id="dashboard-content">
+                  <!-- JS tarafından doldurulacak -->
+                </div>
+              </section>
+            </main>
           </div>
-          <div id="view-sensors" class="space-telemetry"></div>
-        </header>
-        <div id="dashboard-content">
-          <!-- JS tarafından doldurulacak -->
-        </div>
-      </section>
-    </main>
+        </section>
+
+        <!-- Sayfa 2: Güvenlik Kameraları (Tam Genişlik • 4×2 Lens Temsili Grid) -->
+        <section
+          id="carousel-slide-cameras"
+          class="carousel-slide"
+          data-carousel-slide="cameras"
+          role="tabpanel"
+          aria-label="Güvenlik Kameraları"
+        >
+          <div id="cameras-view-root" class="module-page-content"></div>
+        </section>
+
+        <!-- Sayfa 3: Sunucu & Sistem Durumu (Tam Genişlik • Bento Temsili Grid) -->
+        <section
+          id="carousel-slide-server"
+          class="carousel-slide"
+          data-carousel-slide="server"
+          role="tabpanel"
+          aria-label="Sunucu Durumu"
+        >
+          <div id="server-view-root" class="module-page-content"></div>
+        </section>
+      </div>
+
+      <!-- Alt Kiosk Sayfa Göstergesi (Noktalar) -->
+      <div id="carousel-dots" class="carousel-dots" aria-label="Sayfa Göstergesi">
+        <button type="button" class="carousel-dot is-active" data-carousel-dot="0" aria-label="Akıllı Alanlar" title="Akıllı Alanlar"></button>
+        <button type="button" class="carousel-dot" data-carousel-dot="1" aria-label="Güvenlik Kameraları" title="Güvenlik Kameraları"></button>
+        <button type="button" class="carousel-dot" data-carousel-dot="2" aria-label="Sunucu Durumu" title="Sunucu Durumu"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kamera Tam Ekran Önizleme Modalı (Temsili Yerleşim) -->
+  <div id="camera-preview-backdrop" class="camera-preview-backdrop hidden" role="dialog" aria-modal="true" aria-label="Kamera Önizleme">
+    <div id="camera-preview-modal" class="camera-preview-modal"></div>
   </div>
 
   <!-- Cihaza Özgü Görünüm & Izgara Ayarları Paneli -->
