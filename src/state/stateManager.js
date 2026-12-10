@@ -24,6 +24,217 @@ const ALLOWED_SENSOR_KINDS = ['sht31', 'dht22', 'mq2', 'acs712', 'radar_presence
 const ALLOWED_SENSOR_DRIVERS = ['gpio', 'i2c', 'ads1115'];
 const ALLOWED_CLOCK_SOURCES = ['server', 'browser'];
 const ALLOWED_HOUR_FORMATS = ['24', '12'];
+const ALLOWED_CAMERA_LENS_MODES = ['dual', 'single'];
+const ALLOWED_CAMERA_STREAM_MODES = ['tas-tech-dual', 'custom-rtsp', 'placeholder'];
+
+const DEFAULT_CAMERAS_CONFIG = [
+  {
+    id: 'cam-1',
+    name: 'Kamera 01 • Ön Giriş',
+    location: 'Ön Cephe & Giriş Kapısı',
+    enabled: true,
+    streamMode: 'tas-tech-dual',
+    accent: '#fb7185',
+    ip: '192.168.1.100',
+    port: 554,
+    username: '',
+    password: '',
+    rssi: '-52 dBm',
+    lensMode: 'dual',
+    capabilities: { ptz: true, audio: true, nightVision: true, motion: true },
+    lenses: [
+      { id: 'cam-1-fixed', label: 'Sabit Lens', role: 'fixed', channel: 'Kanal 1 • 2.8mm', res: '1280×720', streamUrl: '' },
+      { id: 'cam-1-ptz', label: 'PTZ Lens', role: 'ptz', channel: 'Kanal 2 • 360°', res: '1280×720', streamUrl: '' },
+    ],
+  },
+  {
+    id: 'cam-2',
+    name: 'Kamera 02 • Atölye Ana Hat',
+    location: 'Ana Üretim Koridoru',
+    enabled: true,
+    streamMode: 'placeholder',
+    accent: '#38bdf8',
+    ip: '192.168.1.101',
+    port: 554,
+    username: '',
+    password: '',
+    rssi: '-56 dBm',
+    lensMode: 'dual',
+    capabilities: { ptz: true, audio: true, nightVision: true, motion: true },
+    lenses: [
+      { id: 'cam-2-fixed', label: 'Sabit Lens', role: 'fixed', channel: 'Kanal 1 • 2.8mm', res: '1280×720', streamUrl: '' },
+      { id: 'cam-2-ptz', label: 'PTZ Lens', role: 'ptz', channel: 'Kanal 2 • 360°', res: '1280×720', streamUrl: '' },
+    ],
+  },
+  {
+    id: 'cam-3',
+    name: 'Kamera 03 • Lazer & Montaj',
+    location: 'Lazer Kesim & Montaj Bölümü',
+    enabled: true,
+    streamMode: 'placeholder',
+    accent: '#fb923c',
+    ip: '192.168.1.102',
+    port: 554,
+    username: '',
+    password: '',
+    rssi: '-60 dBm',
+    lensMode: 'dual',
+    capabilities: { ptz: true, audio: false, nightVision: true, motion: true },
+    lenses: [
+      { id: 'cam-3-fixed', label: 'Sabit Lens', role: 'fixed', channel: 'Kanal 1 • 2.8mm', res: '1280×720', streamUrl: '' },
+      { id: 'cam-3-ptz', label: 'PTZ Lens', role: 'ptz', channel: 'Kanal 2 • 360°', res: '1280×720', streamUrl: '' },
+    ],
+  },
+  {
+    id: 'cam-4',
+    name: 'Kamera 04 • Arka Çevre',
+    location: 'Arka Bahçe & Yükleme Alanı',
+    enabled: true,
+    streamMode: 'placeholder',
+    accent: '#34d399',
+    ip: '192.168.1.103',
+    port: 554,
+    username: '',
+    password: '',
+    rssi: '-64 dBm',
+    lensMode: 'dual',
+    capabilities: { ptz: true, audio: true, nightVision: true, motion: true },
+    lenses: [
+      { id: 'cam-4-fixed', label: 'Sabit Lens', role: 'fixed', channel: 'Kanal 1 • 2.8mm', res: '1280×720', streamUrl: '' },
+      { id: 'cam-4-ptz', label: 'PTZ Lens', role: 'ptz', channel: 'Kanal 2 • 360°', res: '1280×720', streamUrl: '' },
+    ],
+  },
+];
+
+function sanitizeCameraHost(raw) {
+  const s = String(raw || '').trim().slice(0, 120);
+  if (!s) return '';
+  return s.replace(/[^\w.:-]/g, '');
+}
+
+function sanitizeCameraPort(raw) {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n) || n < 1 || n > 65535) return 554;
+  return n;
+}
+
+function sanitizeCameraLens(raw, camId, role, fallbackLabel, fallbackChannel) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    id: typeof src.id === 'string' && src.id.trim() ? src.id.trim().slice(0, 64) : `${camId}-${role}`,
+    label: String(src.label || fallbackLabel).trim().slice(0, 40) || fallbackLabel,
+    role,
+    channel: String(src.channel || fallbackChannel).trim().slice(0, 48) || fallbackChannel,
+    res: String(src.res || '1280×720').trim().slice(0, 32) || '1280×720',
+    streamUrl: String(src.streamUrl || '').trim().slice(0, 260),
+  };
+}
+
+function normalizeCamera(raw, index = 0, existing = null) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name || '').trim().slice(0, 64);
+  if (!name) return null;
+
+  const id =
+    typeof raw.id === 'string' && raw.id.trim()
+      ? raw.id.trim().slice(0, 48)
+      : `cam-${Date.now().toString(36)}-${index}`;
+
+  const lensMode = ALLOWED_CAMERA_LENS_MODES.includes(raw.lensMode) ? raw.lensMode : 'dual';
+  const streamMode = ALLOWED_CAMERA_STREAM_MODES.includes(raw.streamMode) ? raw.streamMode : 'placeholder';
+  const rawLenses = Array.isArray(raw.lenses) ? raw.lenses : [];
+  const fixedSrc = rawLenses.find((l) => l?.role === 'fixed') || rawLenses[0] || {};
+  const ptzSrc = rawLenses.find((l) => l?.role === 'ptz') || rawLenses[1] || {};
+
+  const fixedLens = sanitizeCameraLens(fixedSrc, id, 'fixed', 'Sabit Lens', 'Kanal 1 • 2.8mm');
+  const ptzLens = sanitizeCameraLens(ptzSrc, id, 'ptz', 'PTZ Lens', 'Kanal 2 • 360°');
+  const lenses = lensMode === 'single' ? [fixedLens] : [fixedLens, ptzLens];
+
+  const caps = raw.capabilities && typeof raw.capabilities === 'object' ? raw.capabilities : {};
+  const accent =
+    typeof raw.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.accent.trim())
+      ? raw.accent.trim()
+      : '#fb7185';
+
+  // Şifre yönetimi: clearPassword=true ise temizle, yeni şifre geldiyse güncelle, boş bırakıldıysa mevcut şifreyi koru
+  let password = existing ? String(existing.password || '') : '';
+  if (raw.clearPassword === true) {
+    password = '';
+  } else if (typeof raw.password === 'string' && raw.password.length > 0) {
+    password = raw.password.slice(0, 128);
+  }
+
+  return {
+    id,
+    name,
+    location: String(raw.location || '').trim().slice(0, 72),
+    enabled: raw.enabled !== false,
+    streamMode,
+    accent,
+    ip: sanitizeCameraHost(raw.ip),
+    port: sanitizeCameraPort(raw.port),
+    username: String(raw.username || '').trim().slice(0, 64),
+    password,
+    rssi: String(raw.rssi || '-55 dBm').trim().slice(0, 24) || '-55 dBm',
+    lensMode,
+    capabilities: {
+      ptz: Boolean(caps.ptz),
+      audio: Boolean(caps.audio),
+      nightVision: Boolean(caps.nightVision),
+      motion: Boolean(caps.motion),
+    },
+    lenses,
+  };
+}
+
+function serializeCameraForClient(cam) {
+  return {
+    id: cam.id,
+    name: cam.name,
+    location: cam.location,
+    enabled: cam.enabled,
+    streamMode: cam.streamMode || 'placeholder',
+    accent: cam.accent,
+    ip: cam.ip,
+    port: cam.port,
+    rssi: cam.rssi,
+    lensMode: cam.lensMode,
+    capabilities: { ...cam.capabilities },
+    lenses: cam.lenses.map((l) => ({
+      id: l.id,
+      label: l.label,
+      role: l.role,
+      channel: l.channel,
+      res: l.res,
+    })),
+  };
+}
+
+function serializeCameraForAdmin(cam) {
+  return {
+    id: cam.id,
+    name: cam.name,
+    location: cam.location,
+    enabled: cam.enabled,
+    streamMode: cam.streamMode || 'placeholder',
+    accent: cam.accent,
+    ip: cam.ip,
+    port: cam.port,
+    username: cam.username,
+    hasPassword: Boolean(cam.password),
+    rssi: cam.rssi,
+    lensMode: cam.lensMode,
+    capabilities: { ...cam.capabilities },
+    lenses: cam.lenses.map((l) => ({
+      id: l.id,
+      label: l.label,
+      role: l.role,
+      channel: l.channel,
+      res: l.res,
+      streamUrl: l.streamUrl || '',
+    })),
+  };
+}
 
 function getDefaultWidgetSettings() {
   return {
@@ -511,6 +722,9 @@ class StateManager extends EventEmitter {
     this.scenes = structuredClone(SCENES_CONFIG)
       .map((sc, idx) => normalizeScene(sc, idx))
       .filter(Boolean);
+    this.cameras = structuredClone(DEFAULT_CAMERAS_CONFIG)
+      .map((cam, idx) => normalizeCamera(cam, idx))
+      .filter(Boolean);
     this.settings = {
       safetyDelaySec: 3, // Genel güvenlik geri sayım süresi (sn, 0 = kapalı)
       widgets: getDefaultWidgetSettings(),
@@ -563,6 +777,11 @@ class StateManager extends EventEmitter {
           .map((sc, idx) => normalizeScene(sc, idx))
           .filter(Boolean);
       }
+      if (Array.isArray(saved.cameras)) {
+        this.cameras = saved.cameras
+          .map((cam, idx) => normalizeCamera(cam, idx))
+          .filter(Boolean);
+      }
       return true;
     } catch {
       return false;
@@ -579,6 +798,7 @@ class StateManager extends EventEmitter {
         settings: this.settings,
         spaces: this.spaces,
         scenes: this.scenes,
+        cameras: this.cameras,
         updatedAt: Date.now(),
       };
       fs.writeFileSync(ADMIN_CONFIG_PATH, JSON.stringify(payload, null, 2), 'utf8');
@@ -658,6 +878,7 @@ class StateManager extends EventEmitter {
     return {
       spaces: this.spaces,
       scenes: this.scenes,
+      cameras: this.cameras.map(serializeCameraForClient),
       settings: this.settings,
       activeScene: this.activeScene,
       hubConnected: this.hubConnected,
@@ -665,6 +886,17 @@ class StateManager extends EventEmitter {
       serverTimeMs: Date.now(),
       mode: this.hubConnected ? 'live-esp32' : 'design-simulation',
     };
+  }
+
+  getAdminSnapshot() {
+    return {
+      ...this.getSnapshot(),
+      cameras: this.cameras.map(serializeCameraForAdmin),
+    };
+  }
+
+  getCameraRaw(cameraId) {
+    return this.cameras.find((c) => c.id === cameraId) || null;
   }
 
   broadcastFullSnapshot(source = 'admin') {
@@ -1063,6 +1295,96 @@ class StateManager extends EventEmitter {
     this.scenes = next;
     this.saveAdminConfigToDisk();
     return { scenes: structuredClone(this.scenes), snapshot: this.broadcastFullSnapshot(source) };
+  }
+
+  /**
+   * Admin: Yeni güvenlik kamerası ekler
+   */
+  createCamera(data, source = 'admin') {
+    if (!data || typeof data !== 'object') return null;
+    const id = `cam-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const camera = normalizeCamera({ ...data, id }, this.cameras.length);
+    if (!camera) return null;
+
+    this.cameras.push(camera);
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      camera: serializeCameraForAdmin(camera),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  /**
+   * Admin: Mevcut kamerayı günceller
+   */
+  updateCamera(cameraId, patch, source = 'admin') {
+    const idx = this.cameras.findIndex((c) => c.id === cameraId);
+    if (idx === -1 || !patch || typeof patch !== 'object') return null;
+
+    const current = this.cameras[idx];
+    const merged = normalizeCamera(
+      {
+        ...current,
+        ...patch,
+        id: current.id,
+        capabilities:
+          patch.capabilities !== undefined
+            ? { ...current.capabilities, ...patch.capabilities }
+            : current.capabilities,
+        lenses: patch.lenses !== undefined ? patch.lenses : current.lenses,
+      },
+      idx,
+      current
+    );
+    if (!merged) return null;
+
+    this.cameras[idx] = merged;
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      camera: serializeCameraForAdmin(merged),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  /**
+   * Admin: Kamerayı siler
+   */
+  deleteCamera(cameraId, source = 'admin') {
+    const idx = this.cameras.findIndex((c) => c.id === cameraId);
+    if (idx === -1) return null;
+
+    this.cameras.splice(idx, 1);
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      deletedId: cameraId,
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  /**
+   * Admin: Kamera sıralamasını günceller
+   */
+  reorderCameras(cameraIds, source = 'admin') {
+    if (!Array.isArray(cameraIds)) return null;
+    const map = new Map(this.cameras.map((c) => [c.id, c]));
+    const next = [];
+    for (const id of cameraIds) {
+      if (typeof id === 'string' && map.has(id)) {
+        next.push(map.get(id));
+        map.delete(id);
+      }
+    }
+    for (const leftover of map.values()) next.push(leftover);
+    this.cameras = next;
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      cameras: this.cameras.map(serializeCameraForAdmin),
+      snapshot: this.getAdminSnapshot(),
+    };
   }
 
   /**

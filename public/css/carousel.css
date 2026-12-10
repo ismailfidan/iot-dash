@@ -168,25 +168,33 @@
   padding-bottom: 48px;
 }
 
-/* Sayfa 2 & 3: Tam Genişlik Modül İçerik Yüzeyi */
+/* Sayfa 2 & 3: Tam Genişlik (Full-Width) Modül İçerik Yüzeyi */
 .module-page-content {
   width: 100%;
-  max-width: 1680px;
-  margin: 0 auto;
-  padding: 14px 18px 54px;
+  max-width: none;
+  margin: 0;
+  padding: 12px 14px 50px;
+}
+
+#cameras-view-root.module-page-content {
+  height: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 14px;
 }
 
 /* Alt Kiosk Sayfa Nokta Göstergesi */
 .carousel-dots {
   position: fixed;
   left: 50%;
-  bottom: 10px;
+  bottom: 6px;
   transform: translateX(-50%);
   z-index: 30;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 10px;
+  padding: 4px 9px;
   border-radius: var(--radius-card);
   background: rgba(8, 15, 34, 0.72);
   border: 1px solid var(--glass-border);
@@ -251,15 +259,61 @@
 .cameras-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
+  width: 100%;
+}
+
+/* 4 Kamera (8 Lens) Tam Ekran Yüksekliğe Oturan 2×2 Yerleşim (Alt Boşluk Yok) */
+@media (min-width: 961px) and (min-height: 520px) {
+  .cameras-grid.is-fit-viewport {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .cameras-grid.is-fit-viewport.is-single-row {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .cameras-grid.is-fit-viewport .camera-card {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .cameras-grid.is-fit-viewport .camera-lenses-pair {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .cameras-grid.is-fit-viewport .camera-lens-slot {
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+}
+
+.cameras-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 42px 20px;
+  border-radius: var(--radius-card);
+  background: var(--glass-sheen), var(--bg-card);
+  border: 1px dashed var(--glass-border-strong);
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 0.86rem;
 }
 
 .camera-card {
   --cam-accent: #fb7185;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: 8px;
+  padding: 10px;
   border-radius: var(--radius-card);
   background: var(--glass-sheen), var(--bg-card);
   backdrop-filter: var(--glass-blur-light);
@@ -341,22 +395,45 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
-  padding: 0 8px;
+  height: 30px;
+  padding: 0 9px;
   border-radius: calc(var(--radius-card) - 2px);
-  background: rgba(251, 113, 133, 0.12);
-  border: 1px solid rgba(251, 113, 133, 0.34);
-  color: #fecdd3;
-  font-size: 0.68rem;
+  background: color-mix(in srgb, var(--cam-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cam-accent) 36%, transparent);
+  color: var(--text-primary);
+  font-size: 0.7rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .camera-status-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #fb7185;
+  background: var(--cam-accent);
+}
+
+.camera-cap-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.camera-cap-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .camera-expand-btn {
@@ -384,11 +461,25 @@
   height: 15px;
 }
 
-/* Her Kamera Kartı İçindeki 2 Lens Yan Yana (Sabit + PTZ) */
+/* Her Kamera Kartı İçindeki 2 Lens Yan Yana (Sabit + PTZ) veya Tek Lens */
 .camera-lenses-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.camera-lenses-pair.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.camera-status-chip.is-live {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: #bbf7d0;
+}
+
+.camera-status-chip.is-live .camera-status-dot {
+  background: #22c55e;
 }
 
 .camera-lens-slot {
@@ -412,6 +503,37 @@
   font-family: inherit;
   color: var(--text-primary);
   transition: border-color 0.16s ease;
+}
+
+.camera-live-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  z-index: 1;
+  opacity: 0;
+  background: #040814;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.camera-lens-slot.is-stream-live .camera-live-img {
+  opacity: 1;
+}
+
+.camera-lens-slot.is-stream-live .camera-lens-center {
+  opacity: 0;
+}
+
+.camera-lens-slot.is-stream-live .camera-lens-bottom {
+  opacity: 0.88;
+}
+
+.camera-preview-stage .camera-live-img {
+  object-fit: contain;
+  background: #030712;
 }
 
 .camera-lens-slot:hover {
@@ -455,6 +577,8 @@
 }
 
 .camera-lens-center {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -463,6 +587,7 @@
   text-align: center;
   color: var(--text-muted);
   pointer-events: none;
+  transition: opacity 0.2s ease;
 }
 
 .camera-lens-center-icon {
@@ -488,6 +613,8 @@
 }
 
 .camera-lens-bottom {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -496,6 +623,13 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+}
+
+.camera-lens-slot.is-stream-live .camera-lens-bottom span {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(6, 13, 34, 0.68);
+  color: var(--text-secondary);
 }
 
 /* Kamera Tam Ekran Önizleme Modalı */
@@ -573,6 +707,105 @@
 .camera-preview-stage .camera-lens-slot {
   cursor: default;
   padding: 12px;
+}
+
+/* Tam Ekran Önizleme PTZ & Akış Kontrol Çubuğu */
+.camera-ptz-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: rgba(7, 14, 32, 0.78);
+  border: 1px solid var(--glass-border);
+}
+
+.camera-ptz-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.camera-ptz-group-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.camera-ptz-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.camera-ptz-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--glass-border-strong);
+}
+
+.camera-ptz-btn:active,
+.camera-ptz-btn.is-pressed {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.68);
+  color: #ffffff;
+}
+
+.camera-ptz-btn.is-stop {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fecaca;
+}
+
+.camera-ptz-btn.is-stop:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.7);
+}
+
+.camera-ptz-btn.is-active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #bae6fd;
+}
+
+.camera-ptz-btn.is-save-armed {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.65);
+  color: #fde68a;
+}
+
+.camera-ptz-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.camera-ptz-status {
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
 }
 
 /* ============================================================================
@@ -902,6 +1135,11 @@
 }
 
 @media (max-width: 960px) {
+  #cameras-view-root.module-page-content {
+    height: auto;
+    padding: 10px 10px 44px;
+  }
+
   .cameras-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -960,8 +1198,13 @@
     grid-template-columns: 56px 1fr;
   }
 
-  .module-page-content {
-    padding: 10px 10px 48px;
+  .module-page-content,
+  #cameras-view-root.module-page-content {
+    padding: 8px 8px 46px;
+  }
+
+  .camera-cap-badges {
+    display: none;
   }
 
   .camera-preview-stage {

@@ -52,6 +52,11 @@ echo -e "${YELLOW}📦 [3/4] Node.js bağımlılıkları güncelleniyor (npm ins
 export PATH="/www/server/nodejs/v24.19.0/bin:$PATH"
 npm install --omit=dev --no-audit --no-fund
 mkdir -p data
+if command -v ffmpeg &> /dev/null; then
+  echo -e "${GREEN}✔ FFmpeg hazır: $(ffmpeg -version | head -n 1)${NC}"
+else
+  echo -e "${YELLOW}⚠️ FFmpeg bulunamadı! Canlı kamera akışı için: sudo apt update && sudo apt install -y ffmpeg${NC}"
+fi
 echo -e "${GREEN}✔ Bağımlılıklar başarıyla yüklendi.${NC}\n"
 
 # 4. PM2 Servisi Yeniden Başlatma

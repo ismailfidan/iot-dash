@@ -25,6 +25,7 @@ import {
   searchWeatherLocations,
 } from './src/services/weatherService.js';
 import { esp32Manager } from './src/services/esp32Manager.js';
+import { cameraStreamManager } from './src/camera/cameraStreamManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3004;
@@ -74,12 +75,13 @@ const authLimiter = rateLimit({
   message: { error: 'Çok fazla başarısız giriş denemesi. Lütfen 15 dakika sonra tekrar deneyin.' },
 });
 
-// Genel API rate limit
+// Genel API rate limit (canlı kamera MJPEG akışı ve PTZ hareketleri kendi oturum korumasıyla muaf tutulur)
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path.startsWith('/cameras/'),
 });
 
 app.use('/api/', apiLimiter);
@@ -154,7 +156,7 @@ app.get('/api/admin/me', (req, res) => {
 
 // --- Korumalı /admin Yönetim API'leri ---
 app.get('/api/admin/config', requireAdminAuth, (req, res) => {
-  return res.json(stateManager.getSnapshot());
+  return res.json(stateManager.getAdminSnapshot());
 });
 
 app.put('/api/admin/settings', requireAdminAuth, (req, res) => {
@@ -310,6 +312,49 @@ app.put('/api/admin/scenes-order', requireAdminAuth, (req, res) => {
   return res.json(result);
 });
 
+// --- Korumalı /admin Güvenlik Kameraları API'leri ---
+app.post('/api/admin/cameras', requireAdminAuth, (req, res) => {
+  const result = stateManager.createCamera(req.body || {}, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(400).json({ error: 'Kamera adı zorunludur.' });
+  }
+  return res.status(201).json(result);
+});
+
+app.put('/api/admin/cameras-order', requireAdminAuth, (req, res) => {
+  const { cameraIds } = req.body || {};
+  const result = stateManager.reorderCameras(cameraIds, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(400).json({ error: 'Geçersiz kamera sıralama listesi.' });
+  }
+  return res.json(result);
+});
+
+app.put('/api/admin/cameras/:cameraId', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateCamera(
+    req.params.cameraId,
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Kamera bulunamadı veya bilgiler geçersiz.' });
+  }
+  cameraStreamManager.invalidateCamera(req.params.cameraId);
+  return res.json(result);
+});
+
+app.delete('/api/admin/cameras/:cameraId', requireAdminAuth, (req, res) => {
+  const result = stateManager.deleteCamera(
+    req.params.cameraId,
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Kamera bulunamadı.' });
+  }
+  cameraStreamManager.invalidateCamera(req.params.cameraId);
+  return res.json(result);
+});
+
 // --- Korumalı /admin ESP32 Donanım & Keşif API'leri ---
 app.get('/api/admin/esp32/status', requireAdminAuth, (req, res) => {
   return res.json(esp32Manager.getStatusSnapshot());
@@ -387,6 +432,97 @@ app.put('/api/admin/spaces/:spaceId/sensors', requireAdminAuth, (req, res) => {
     return res.status(400).json({ error: result.error });
   }
   return res.json({ ...result, esp32: esp32Manager.getStatusSnapshot() });
+});
+
+// --- Korumalı Canlı Kamera Akışı (MJPEG) & ONVIF PTZ API'leri ---
+app.get('/api/cameras/:cameraId/stream/:lensRole', requireAuth, (req, res) => {
+  const { cameraId, lensRole } = req.params;
+  if (lensRole !== 'fixed' && lensRole !== 'ptz') {
+    return res.status(400).json({ error: 'Geçersiz lens tipi.' });
+  }
+  cameraStreamManager.attachClient(cameraId, lensRole, res);
+});
+
+app.get('/api/cameras/:cameraId/status', requireAuth, (req, res) => {
+  const status = cameraStreamManager.getStatus(req.params.cameraId);
+  if (!status) {
+    return res.status(404).json({ error: 'Kamera bulunamadı.' });
+  }
+  return res.json(status);
+});
+
+app.post('/api/cameras/:cameraId/quality', requireAuth, (req, res) => {
+  const quality = req.body?.quality;
+  if (quality !== 'hd' && quality !== 'sd') {
+    return res.status(400).json({ error: 'Geçersiz kalite değeri (hd veya sd).' });
+  }
+  const ok = cameraStreamManager.setQuality(req.params.cameraId, quality);
+  if (!ok) {
+    return res.status(404).json({ error: 'Canlı kamera bulunamadı.' });
+  }
+  return res.json({ ok: true, quality });
+});
+
+app.post('/api/cameras/:cameraId/restart', requireAuth, (req, res) => {
+  const ok = cameraStreamManager.restartCamera(req.params.cameraId);
+  if (!ok) {
+    return res.status(404).json({ error: 'Canlı kamera bulunamadı.' });
+  }
+  return res.json({ ok: true });
+});
+
+app.post('/api/cameras/:cameraId/ptz/move', requireAuth, async (req, res) => {
+  const ptz = cameraStreamManager.getPtzClient(req.params.cameraId);
+  if (!ptz) {
+    return res.status(404).json({ error: 'Bu kamera için PTZ desteklenmiyor veya canlı değil.' });
+  }
+  try {
+    const { x = 0, y = 0, z = 0 } = req.body || {};
+    const r = await ptz.move(x, y, z);
+    return res.json({ ok: r.ok, httpStatus: r.status });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/cameras/:cameraId/ptz/stop', requireAuth, async (req, res) => {
+  const ptz = cameraStreamManager.getPtzClient(req.params.cameraId);
+  if (!ptz) {
+    return res.status(404).json({ error: 'Bu kamera için PTZ desteklenmiyor veya canlı değil.' });
+  }
+  try {
+    const r = await ptz.stop();
+    return res.json({ ok: r.ok, httpStatus: r.status });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/cameras/:cameraId/ptz/preset', requireAuth, async (req, res) => {
+  const ptz = cameraStreamManager.getPtzClient(req.params.cameraId);
+  if (!ptz) {
+    return res.status(404).json({ error: 'Bu kamera için PTZ desteklenmiyor veya canlı değil.' });
+  }
+  try {
+    const { action = 'goto', token = '1' } = req.body || {};
+    const r = action === 'set' ? await ptz.setPreset(token) : await ptz.gotoPreset(token);
+    return res.json({ ok: r.ok, httpStatus: r.status });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/cameras/:cameraId/ptz/home', requireAuth, async (req, res) => {
+  const ptz = cameraStreamManager.getPtzClient(req.params.cameraId);
+  if (!ptz) {
+    return res.status(404).json({ error: 'Bu kamera için PTZ desteklenmiyor veya canlı değil.' });
+  }
+  try {
+    const r = await ptz.gotoHome();
+    return res.json({ ok: r.ok, httpStatus: r.status });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err.message });
+  }
 });
 
 // --- Korumalı State API (WebSocket fallback & ilk yükleme) ---
@@ -485,6 +621,13 @@ server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
 setupWebSockets(server);
 esp32Manager.attach(stateManager);
+cameraStreamManager.attach(stateManager);
+
+function gracefulShutdown() {
+  cameraStreamManager.shutdown().finally(() => process.exit(0));
+}
+process.on('SIGINT', gracefulShutdown);
+process.on('SIGTERM', gracefulShutdown);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n[IoT Dashboard] Sunucu çalışıyor: http://localhost:${PORT} (ve ağ/Tailscale IP:3004)`);

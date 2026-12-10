@@ -4,6 +4,89 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-10 14:52] — Canlı Dağıtım Hazırlığı (`.gitignore` `example/` Hariç Tutma & `update.sh` FFmpeg Kontrolü)
+- **Özet:**
+  1. `.gitignore` dosyasına `example/` eklenerek geliştirme amaçlı örnek klasörün GitHub deposuna gönderilmesi engellendi.
+  2. `update.sh` içine canlı Linux sunucu dağıtımında `ffmpeg` kurulumunu doğrulayan kontrol ve kurulum komutu uyarısı eklendi; `data/admin-config.json` değişiklikleri canlı dağıtımla birlikte senkronize edilir.
+- **Etkilenen Dosyalar:**
+  - `.gitignore`
+  - `update.sh`
+  - `data/admin-config.json`
+- **Geri Alma (Rollback):** `.gitignore` içindeki `example/` satırı ve `update.sh` içindeki `ffmpeg` kontrol bloğu kaldırılabilir.
+
+---
+
+## [2026-12-10 14:46] — Kamera MJPEG Düşük Gecikme Optimizasyonu (Kuyruksuz Frame-Drop + FFmpeg Low-Delay)
+- **Özet:**
+  1. **Kuyruksuz Frame-Drop & `TCP_NODELAY` (`cameraStreamManager.js`):** Tailscale / Wi-Fi üzerinden bağlanan tabletlerde TCP tampon birikmesi nedeniyle oluşan 5+ saniyelik gecikmeyi önlemek için istemci başına yazma meşguliyet kontrolü (`busy` / `writableLength > 0` ise eski kareyi atla), tek `Buffer.concat` paketiyle yazım ve `socket.setNoDelay(true)` eklendi.
+  2. **Düşük Gecikmeli FFmpeg Hattı:** `-threads 1`, `-max_delay 0`, `-fps_mode passthrough`, `-fflags +nobuffer+discardcorrupt+flush_packets`, `-avioflags direct`, Sabit lens (`554`) için `500ms` hızlı analiz ve **`-q:v 12`** (SD'de `9`) JPEG sıkıştırma uygulandı; tek `stdout` bloğunda biriken karelerde yalnızca en son taze kare yayınlanır.
+- **Etkilenen Dosyalar:**
+  - `src/camera/cameraStreamManager.js`
+- **Geri Alma (Rollback):** `src/camera/cameraStreamManager.js` bir önceki commit durumuna döndürülebilir.
+
+---
+
+## [2026-12-10 14:38] — Canlı Çift Lensli Wi-Fi Kamera (`192.168.1.100`) Akış & ONVIF PTZ Entegrasyonu
+- **Özet:**
+  1. **Çekirdek Kamera Motoru (`src/camera/`):** `example/camera-control-ptz` klasöründen yalnızca gerekli çekirdek parçalar alınarak sıfır ek bağımlılıklı **RTSP SDP Düzeltici Proxy** (`rtspSdpProxy.js` — çoklu kamera için dinamik portlu `H264→H265`), **ONVIF PTZ İstemcisi** (`onvifPtz.js`) ve talep bazlı paylaşımlı **FFmpeg → MJPEG Akış Yöneticisi** (`cameraStreamManager.js` — son izleyici ayrıldıktan 4 sn sonra FFmpeg'i otomatik durdurur) oluşturuldu.
+  2. **API & Bağlantı Modu (`stateManager.js`, `server.js`, `admin.js`):** Kameralara `streamMode` (`tas-tech-dual` | `custom-rtsp` | `placeholder`) eklendi; **Kamera 01** varsayılan olarak **`192.168.1.100`** (`tas-tech-dual`) canlı modda, **Kamera 02–04** temsili bekleme modunda yapılandırıldı. Oturum korumalı `/api/cameras/:cameraId/stream/:lensRole`, `/status`, `/quality`, `/restart` ve `/ptz/{move,stop,preset,home}` uçları eklendi.
+  3. **Canlı Dashboard & Tam Ekran PTZ Kontrolü (`camerasView.js`, `carousel.css`):** Canlı MJPEG akışları yalnızca **Kameralar** sayfası aktifken bağlanır (başka sayfaya geçilince veya sekme gizlenince akış otomatik kapanır). Tam ekran önizleme modalına **PTZ Yön Pedi (dokunmatik/fare basılı tut + klavye okları/Space)**, **Home**, **Preset 1–4 (Git / Konum Kaydet)**, **HD (`1280×720`) / SD (`640×360`)** ve **Yeniden Başlat** çubuğu eklendi.
+- **Etkilenen Dosyalar:**
+  - `src/camera/rtspSdpProxy.js` *(yeni)*
+  - `src/camera/onvifPtz.js` *(yeni)*
+  - `src/camera/cameraStreamManager.js` *(yeni)*
+  - `src/state/stateManager.js`
+  - `server.js`
+  - `public/js/admin.js`
+  - `public/js/camerasView.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v99`)
+- **Geri Alma (Rollback):** `src/camera/` klasörü silinip `stateManager.js`, `server.js`, `admin.js`, `camerasView.js`, `carousel.css` ve `sw.js` bir önceki commit durumuna döndürülebilir.
+
+---
+
+## [2026-12-10 14:28] — Kameralar Sayfası Alt Boşluksuz Tam Yükseklik (`2×2`) & `1280×720` Varsayılan Çözünürlük
+- **Özet:**
+  1. **Tam Yükseklik 2×2 Kamera Duvarı (`carousel.css`, `camerasView.js`):** 4 kamera (8 lens) için masaüstü/yatay ekranlarda (`>= 961px`) `.cameras-grid.is-fit-viewport` sınıfıyla `grid-template-rows: repeat(2, minmax(0, 1fr))` uygulanarak ekranın alt kısmında kalan boşluk tamamen kaldırıldı; 1–2 aktif kamerada tek satır tam yükseklik, `<= 960px` mobilde ise `16:9` kaydırılabilir tek sütun korunur.
+  2. **Varsayılan Kamera Çözünürlüğü (`stateManager.js`, `admin.js`, `camerasView.js`):** Tüm varsayılan lens çözünürlük etiketleri kameraların gerçek çıktısı olan **`1280×720`** olarak güncellendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/js/camerasView.js`
+  - `src/state/stateManager.js`
+  - `public/js/admin.js`
+  - `public/sw.js` (`tekfikir-iot-v98`)
+- **Geri Alma (Rollback):** `carousel.css` içindeki `.cameras-grid.is-fit-viewport` bloğu kaldırılarak sabit `16:9` yüksekliğe dönülebilir.
+
+---
+
+## [2026-12-10 14:25] — Kamera Kartı Sağ Rozet ve Aksiyon Kutucukları Birebir `30px` Yükseklik Simetrisi
+- **Özet:** Kamera kartı başlığının sağındaki yetenek rozetleri (`.camera-cap-badge`), lens durum etiketi (`.camera-status-chip`) ve tam ekran büyütme butonu (`.camera-expand-btn`) birebir aynı **`30px`** yükseklik ve `calc(var(--radius-card) - 2px)` köşe yarıçapına eşitlendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v97`)
+- **Geri Alma (Rollback):** `.camera-cap-badge` (`24px`) ve `.camera-status-chip` (`26px`) yükseklikleri eski değerlerine döndürülebilir.
+
+---
+
+## [2026-12-10 14:22] — Full-Width & Başlıksız Kameralar Sayfası + `/admin` Güvenlik Kameraları Yönetimi
+- **Özet:**
+  1. **Full-Width Modül Sayfaları & Başlıksız Kameralar (`carousel.css`, `camerasView.js`):** Hem **Kameralar** hem **Sunucu Durumu** sayfalarındaki `1680px` genişlik sınırı kaldırılarak `%100` full-width yerleşime geçildi. **Kameralar** sayfasındaki üst başlık bandı kaldırıldı; kompakt 2×2 full-width kamera kartları doğrudan kenardan kenara başlayacak şekilde düzenlendi (tek lens / çift lens uyumlu, yetenek rozetli).
+  2. **Merkezi Kamera Veri Modeli & Gizlilik (`stateManager.js`, `server.js`):** Kameralar `data/admin-config.json` içine kalıcı olarak eklendi. Yeni korumalı API rotaları (`POST /api/admin/cameras`, `PUT /api/admin/cameras/:cameraId`, `DELETE /api/admin/cameras/:cameraId`, `PUT /api/admin/cameras-order`) tanımlandı. Kamera kullanıcı adı, şifre ve RTSP akış yolları yalnızca sunucuda saklanır (`getSnapshot()` tarayıcı dashboard'una sızdırmaz; `/admin` yanıtında dahi şifre düz metin yerine `hasPassword` bayrağıyla döner).
+  3. **`/admin` → Kameralar Sekmesi (`admin.html`, `admin.js`, `admin.css`):** Sol menüye **Kameralar** sekmesi eklendi. Kamera ekleme/düzenleme/silme, `↑ ↓` sıralama, hızlı `Göster / Gizle` anahtarı, `Çift Lens (Sabit + PTZ)` / `Tek Lens` seçimi, lens bazlı kanal/çözünürlük/RTSP alanları, IP/Port/Kullanıcı/Şifre ve `PTZ / Ses / Gece Görüşü / Hareket` yetenek anahtarları eklendi; tüm değişiklikler açık dashboard ekranlarına WebSocket ile anında yansır.
+- **Etkilenen Dosyalar:**
+  - `src/state/stateManager.js`
+  - `server.js`
+  - `public/admin.html`
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/js/camerasView.js`
+  - `public/js/app.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v96`)
+- **Geri Alma (Rollback):** İlgili commit geri alınarak `cameras` alanı `stateManager.js`, `server.js`, `/admin` ve `camerasView.js` dosyalarından çıkarılabilir.
+
+---
+
 ## [2026-12-09 18:55] — 3 Modüllü Kiosk Carousel + Kameralar (4×2 Lens) & Sunucu Durumu Tasarım İskeleti
 - **Özet:**
   1. **Ana Modül Carousel Mimarisi (`carousel.js`, `carousel.css`, `index.html`):** Tek ekran karmaşasını önlemek için üst çubukta `[Alanlar • Kameralar • Sunucu]` hap butonları, altta sayfa noktaları, dokunmatik/fare yatay kaydırma (slider/dimmer `.has-surface-slider` ve düzenleme modu kilitli) ve klavye oklarıyla sınırlı (`1 ↔ 2 ↔ 3`) geçiş yapan kaydırmalı sayfa kabuğu eklendi. Kiosk açılışında her zaman Sayfa 1 (`Akıllı Alanlar`) açılır; sol oda menüsü yalnızca 1. sayfada görünür, 2. ve 3. sayfalar tam genişliği kullanır.

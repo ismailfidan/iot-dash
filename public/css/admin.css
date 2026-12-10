@@ -2747,7 +2747,151 @@
   .admin-form-grid,
   .admin-form-grid-3,
   .admin-form-grid-4,
-  .safety-control-grid {
+  .safety-control-grid,
+  .cam-cap-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* --- /admin Güvenlik Kameraları Yönetimi --- */
+.admin-device-row.is-camera-disabled {
+  opacity: 0.62;
+}
+
+.admin-tag.is-cam-enabled {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.36);
+  color: #86efac;
+}
+
+.admin-tag.is-cam-disabled {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: var(--text-muted);
+}
+
+.admin-tag.is-cam-secret {
+  background: rgba(251, 113, 133, 0.12);
+  border-color: rgba(251, 113, 133, 0.34);
+  color: #fecdd3;
+}
+
+.cam-cap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cam-cap-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(7, 13, 27, 0.65);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.cam-cap-chip:hover {
+  border-color: rgba(255, 255, 255, 0.25);
+  color: var(--text-primary);
+}
+
+.cam-cap-chip.is-active {
+  background: rgba(251, 113, 133, 0.15);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: var(--text-primary);
+}
+
+.cam-cap-chip-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cam-cap-chip-left svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+.cam-cap-chip.is-active .cam-cap-chip-left svg {
+  color: #fb7185;
+}
+
+.cam-cap-state {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+}
+
+.cam-cap-chip.is-active .cam-cap-state {
+  background: rgba(251, 113, 133, 0.22);
+  color: #fecdd3;
+}
+
+.cam-lens-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(6, 13, 30, 0.5);
+}
+
+.cam-lens-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.cam-lens-box-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.cam-lens-box-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  color: #bae6fd;
+}
+
+.cam-lens-box-badge.is-fixed {
+  background: rgba(251, 113, 133, 0.14);
+  border-color: rgba(251, 113, 133, 0.34);
+  color: #fecdd3;
+}
+
+.cam-pass-clear-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.cam-pass-clear-row input {
+  accent-color: #fb7185;
 }

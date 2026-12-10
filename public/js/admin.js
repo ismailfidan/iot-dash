@@ -26,6 +26,12 @@ const RADAR_MODE_OPTIONS = [
   { id: 'manual', label: 'Manuel (Sabit / Vavien Kontrol)' },
 ];
 
+const CAMERA_STREAM_MODES = [
+  { id: 'tas-tech-dual', label: 'Canlı • iCam365 / TAS-Tech 2 Lens (554 + 8001 + ONVIF)' },
+  { id: 'custom-rtsp', label: 'Canlı • Özel RTSP Akış Adresi' },
+  { id: 'placeholder', label: 'Temsili / Beklemede (FFmpeg Çalıştırmaz)' },
+];
+
 const SCENE_SCOPE_OPTIONS = [
   { id: 'selected-only', label: 'Sadece seçilen cihazları uygula' },
   { id: 'close-others', label: 'Seçilmeyen diğerlerini kapat (WOL korunur, Radar Oto)' },
@@ -85,6 +91,8 @@ const navEsp32Btn = document.getElementById('nav-esp32-btn');
 const navEsp32Badge = document.getElementById('nav-esp32-badge');
 const navWidgetsBtn = document.getElementById('nav-widgets-btn');
 const navWidgetsBadge = document.getElementById('nav-widgets-badge');
+const navCamerasBtn = document.getElementById('nav-cameras-btn');
+const navCamerasBadge = document.getElementById('nav-cameras-badge');
 const dockEsp32Btn = document.getElementById('dock-esp32-btn');
 const dockWidgetsBtn = document.getElementById('dock-widgets-btn');
 
@@ -97,6 +105,7 @@ document.getElementById('nav-safety-icon').innerHTML = getIcon('shield');
 document.getElementById('nav-scenes-icon').innerHTML = getIcon('sparkle');
 document.getElementById('nav-esp32-icon').innerHTML = getIcon('cpu');
 document.getElementById('nav-widgets-icon').innerHTML = getIcon('sliders');
+document.getElementById('nav-cameras-icon').innerHTML = getIcon('camera');
 
 let configState = null;
 let esp32Status = null;
@@ -157,6 +166,7 @@ async function loadConfig() {
     activeView !== 'scenes' &&
     activeView !== 'esp32' &&
     activeView !== 'widgets' &&
+    activeView !== 'cameras' &&
     !configState.spaces.some((s) => s.id === activeView)
   ) {
     activeView = 'safety';
@@ -217,6 +227,8 @@ function renderAll() {
     renderDeviceFormPage(subView.spaceId, subView.deviceId);
   } else if (subView?.type === 'scene-form') {
     renderSceneFormPage(subView.sceneId);
+  } else if (subView?.type === 'camera-form') {
+    renderCameraFormPage(subView.cameraId);
   } else if (activeView === 'safety') {
     renderSafetyView();
   } else if (activeView === 'scenes') {
@@ -225,6 +237,8 @@ function renderAll() {
     renderEsp32View();
   } else if (activeView === 'widgets') {
     renderWidgetsView();
+  } else if (activeView === 'cameras') {
+    renderCamerasView();
   } else {
     renderSpaceView(activeView);
   }
@@ -274,6 +288,12 @@ function renderSidebar() {
   }
   navWidgetsBtn?.classList.toggle('active', activeView === 'widgets');
   dockWidgetsBtn?.classList.toggle('active', activeView === 'widgets');
+
+  const cameras = Array.isArray(configState.cameras) ? configState.cameras : [];
+  if (navCamerasBadge) {
+    navCamerasBadge.textContent = String(cameras.length);
+  }
+  navCamerasBtn?.classList.toggle('active', activeView === 'cameras');
 
   spaceNavEl.innerHTML = configState.spaces
     .map((space) => {
@@ -3417,6 +3437,523 @@ function renderSceneFormPage(sceneId) {
   });
 }
 
+// --- Güvenlik Kameraları Yönetimi ---
+function renderCamerasView() {
+  const cameras = Array.isArray(configState.cameras) ? configState.cameras : [];
+  const activeCount = cameras.filter((c) => c.enabled !== false).length;
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:#fb7185">${getIcon('camera')}</div>
+        <div>
+          <h2>Güvenlik Kameraları</h2>
+          <p>Yerel ağdaki 2 lensli ve tek lensli Wi-Fi kameraların adlarını, ağ bilgilerini, lenslerini ve yeteneklerini yönetin</p>
+        </div>
+      </div>
+      <div class="admin-actions-row">
+        <button type="button" id="btn-add-camera" class="admin-btn admin-btn-accent">
+          <span>+ Yeni Kamera Ekle</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-guide-bar">
+      <span><strong>Canlı Senkronizasyon &amp; Gizlilik:</strong> Yapılan ekleme, düzenleme, gizleme ve <strong>↑ ↓</strong> sıralama değişiklikleri dashboard'daki <strong>Kameralar</strong> sayfasına anında yansır. Kamera kullanıcı adı, şifre ve RTSP akış yolları yalnızca sunucuda saklanır; tarayıcıya yayınlanmaz.</span>
+    </div>
+
+    <section class="admin-card">
+      <div class="admin-card-head">
+        <div>
+          <div class="admin-card-title">Kayıtlı Kameralar (${activeCount} Aktif / ${cameras.length} Toplam)</div>
+          <div class="admin-card-sub">Pasif yapılan kameralar dashboard ekranından gizlenir, ayarları korunur.</div>
+        </div>
+      </div>
+
+      ${
+        cameras.length === 0
+          ? `<div class="admin-empty-state">Henüz güvenlik kamerası eklenmemiş. Sağ üstteki "+ Yeni Kamera Ekle" butonundan ilk kameranızı oluşturabilirsiniz.</div>`
+          : `<div class="admin-devices-list">
+              ${cameras
+                .map((cam, idx) => {
+                  const accent = cam.accent || '#fb7185';
+                  const isEnabled = cam.enabled !== false;
+                  const streamMode = cam.streamMode || 'placeholder';
+                  const isLiveMode = streamMode === 'tas-tech-dual' || streamMode === 'custom-rtsp';
+                  const streamBadgeLabel =
+                    streamMode === 'tas-tech-dual'
+                      ? 'Canlı • TAS-Tech'
+                      : streamMode === 'custom-rtsp'
+                        ? 'Canlı • Özel RTSP'
+                        : 'Temsili';
+                  const lensLabel = cam.lensMode === 'single' ? 'Tek Lens' : '2 Lens (Sabit + PTZ)';
+                  const hostInfo = cam.ip ? `${cam.ip}:${cam.port || 554}` : 'IP Tanımlanmadı';
+                  const caps = cam.capabilities || {};
+                  const capTags = [
+                    caps.ptz ? '<span class="admin-tag">PTZ</span>' : '',
+                    caps.audio ? '<span class="admin-tag">Ses</span>' : '',
+                    caps.nightVision ? '<span class="admin-tag">Gece Görüşü</span>' : '',
+                    caps.motion ? '<span class="admin-tag">Hareket</span>' : '',
+                  ]
+                    .filter(Boolean)
+                    .join('');
+
+                  return `
+                  <div class="admin-device-row ${isEnabled ? '' : 'is-camera-disabled'}">
+                    <div class="admin-device-left">
+                      <div class="admin-device-icon-box" style="--space-accent:${escapeHtml(accent)}">
+                        ${getIcon('camera')}
+                      </div>
+                      <div class="admin-device-meta">
+                        <span class="admin-device-name">${escapeHtml(cam.name)}</span>
+                        <span class="admin-card-sub" style="margin-top:0">
+                          ${cam.location ? `${escapeHtml(cam.location)} • ` : ''}${escapeHtml(hostInfo)}
+                        </span>
+                        <div class="admin-device-tags">
+                          <span class="admin-tag ${isEnabled ? 'is-cam-enabled' : 'is-cam-disabled'}">${isEnabled ? 'Aktif' : 'Gizli'}</span>
+                          <span class="admin-tag ${isLiveMode ? 'is-cam-enabled' : ''}">${streamBadgeLabel}</span>
+                          <span class="admin-tag is-type">${lensLabel}</span>
+                          ${capTags}
+                          ${cam.hasPassword ? '<span class="admin-tag is-cam-secret">Şifre Kayıtlı</span>' : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="admin-row-actions">
+                      <div class="scene-reorder-group">
+                        <button type="button" class="scene-reorder-btn" data-move-camera="${escapeHtml(cam.id)}" data-dir="-1" title="Yukarı Taşı" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                        <button type="button" class="scene-reorder-btn" data-move-camera="${escapeHtml(cam.id)}" data-dir="1" title="Aşağı Taşı" ${idx === cameras.length - 1 ? 'disabled' : ''}>↓</button>
+                      </div>
+                      <button type="button" class="admin-icon-action" data-toggle-camera="${escapeHtml(cam.id)}">${isEnabled ? 'Gizle' : 'Göster'}</button>
+                      <button type="button" class="admin-icon-action" data-edit-camera="${escapeHtml(cam.id)}">Düzenle</button>
+                      <button type="button" class="admin-icon-action is-delete" data-delete-camera="${escapeHtml(cam.id)}">Sil</button>
+                    </div>
+                  </div>
+                `;
+                })
+                .join('')}
+            </div>`
+      }
+    </section>
+  `;
+
+  document.getElementById('btn-add-camera').addEventListener('click', () => {
+    subView = { type: 'camera-form', cameraId: null };
+    renderAll();
+  });
+
+  mainEl.querySelectorAll('[data-edit-camera]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      subView = { type: 'camera-form', cameraId: btn.dataset.editCamera };
+      renderAll();
+    });
+  });
+
+  mainEl.querySelectorAll('[data-toggle-camera]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const cam = cameras.find((c) => c.id === btn.dataset.toggleCamera);
+      if (!cam) return;
+      try {
+        const res = await apiRequest(`/api/admin/cameras/${encodeURIComponent(cam.id)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ enabled: cam.enabled === false }),
+        });
+        configState = res.snapshot;
+        renderAll();
+        showToast(cam.enabled === false ? `"${cam.name}" dashboard'da görünür yapıldı.` : `"${cam.name}" dashboard'dan gizlendi.`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-delete-camera]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const cam = cameras.find((c) => c.id === btn.dataset.deleteCamera);
+      if (!cam) return;
+      if (!confirm(`"${cam.name}" kamerasını silmek istediğinize emin misiniz?`)) return;
+      try {
+        const res = await apiRequest(`/api/admin/cameras/${encodeURIComponent(cam.id)}`, {
+          method: 'DELETE',
+        });
+        configState = res.snapshot;
+        renderAll();
+        showToast('Kamera silindi ve dashboard güncellendi.');
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  mainEl.querySelectorAll('[data-move-camera]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.moveCamera;
+      const dir = Number(btn.dataset.dir);
+      const ids = cameras.map((c) => c.id);
+      const i = ids.indexOf(id);
+      const target = i + dir;
+      if (i === -1 || target < 0 || target >= ids.length) return;
+      [ids[i], ids[target]] = [ids[target], ids[i]];
+      try {
+        const res = await apiRequest('/api/admin/cameras-order', {
+          method: 'PUT',
+          body: JSON.stringify({ cameraIds: ids }),
+        });
+        configState = res.snapshot;
+        renderAll();
+        showToast('Kamera sıralaması güncellendi.');
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+}
+
+function renderCameraFormPage(cameraId) {
+  const cameras = Array.isArray(configState.cameras) ? configState.cameras : [];
+  const cam = cameraId ? cameras.find((c) => c.id === cameraId) || null : null;
+  const isEdit = Boolean(cam);
+  const currentAccent = cam?.accent || '#fb7185';
+  const currentLensMode = cam?.lensMode === 'single' ? 'single' : 'dual';
+  const currentStreamMode = cam?.streamMode || 'tas-tech-dual';
+  const isEnabled = cam ? cam.enabled !== false : true;
+  const caps = {
+    ptz: cam?.capabilities?.ptz ?? true,
+    audio: cam?.capabilities?.audio ?? true,
+    nightVision: cam?.capabilities?.nightVision ?? true,
+    motion: cam?.capabilities?.motion ?? true,
+  };
+
+  const fixedLens =
+    cam?.lenses?.find((l) => l.role === 'fixed') ||
+    cam?.lenses?.[0] || {
+      label: 'Sabit Lens',
+      channel: 'Kanal 1 • 2.8mm',
+      res: '1280×720',
+      streamUrl: '',
+    };
+  const ptzLens =
+    cam?.lenses?.find((l) => l.role === 'ptz') ||
+    cam?.lenses?.[1] || {
+      label: 'PTZ Lens',
+      channel: 'Kanal 2 • 360°',
+      res: '1280×720',
+      streamUrl: '',
+    };
+
+  const goBack = () => {
+    subView = null;
+    activeView = 'cameras';
+    renderAll();
+  };
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:${escapeHtml(currentAccent)}">${getIcon('camera')}</div>
+        <div>
+          <h2>${isEdit ? 'Kamerayı Düzenle' : 'Yeni Kamera Ekle'}</h2>
+          <p>${isEdit ? escapeHtml(cam.name) : 'Ağdaki yeni Wi-Fi kamera için isim, ağ, lens ve yetenek bilgilerini tanımlayın'}</p>
+        </div>
+      </div>
+      <div class="admin-actions-row">
+        <button type="button" class="admin-back-btn" data-page-back>
+          ${getIcon('chevronLeft')}
+          <span>Güvenlik Kameraları</span>
+        </button>
+      </div>
+    </div>
+
+    <form id="page-camera-form" class="admin-split-layout" autocomplete="off">
+      <section class="admin-card admin-split-form-card">
+        <div class="admin-step-head">
+          <div class="admin-step-head-left">
+            <span class="admin-step-badge">1</span>
+            <div>
+              <div class="admin-step-title">Kamera Kimliği &amp; Ağ Erişimi</div>
+              <div class="admin-step-desc">İsim, konum, yerel IP/port ve sunucu taraflı erişim bilgileri</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-form-grid">
+          <div class="admin-field">
+            <label for="cam-name">Kamera Adı</label>
+            <input id="cam-name" name="name" type="text" class="admin-input" value="${escapeHtml(cam?.name || '')}" placeholder="Örn: Kamera 01 • Ön Giriş" required maxlength="64" />
+          </div>
+          <div class="admin-field">
+            <label for="cam-location">Konum / Bölge</label>
+            <input id="cam-location" name="location" type="text" class="admin-input" value="${escapeHtml(cam?.location || '')}" placeholder="Örn: Ön Cephe &amp; Giriş Kapısı" maxlength="72" />
+          </div>
+
+          <div class="admin-field is-full">
+            <label>Bağlantı &amp; Akış Modu</label>
+            ${buildCustomSelectHTML('cam-stream-mode', 'streamMode', CAMERA_STREAM_MODES, currentStreamMode)}
+          </div>
+
+          <div class="admin-field">
+            <label for="cam-ip">IP / Host Adresi (LAN)</label>
+            <input id="cam-ip" name="ip" type="text" class="admin-input" value="${escapeHtml(cam?.ip || '')}" placeholder="192.168.1.100" maxlength="120" />
+          </div>
+          <div class="admin-field">
+            <label for="cam-port">RTSP / Yayın Portu</label>
+            <input id="cam-port" name="port" type="number" class="admin-input" min="1" max="65535" step="1" value="${cam?.port || 554}" />
+          </div>
+
+          <div class="admin-field">
+            <label for="cam-user">Kullanıcı Adı (Opsiyonel)</label>
+            <input id="cam-user" name="username" type="text" class="admin-input" value="${escapeHtml(cam?.username || '')}" placeholder="admin" maxlength="64" autocomplete="off" />
+          </div>
+          <div class="admin-field">
+            <label for="cam-pass">Şifre (Yalnızca Sunucuda Saklanır)</label>
+            <input
+              id="cam-pass"
+              name="password"
+              type="password"
+              class="admin-input"
+              value=""
+              placeholder="${cam?.hasPassword ? 'Kayıtlı şifre korunur (değiştirmek için yazın)' : 'Opsiyonel erişim şifresi'}"
+              maxlength="128"
+              autocomplete="new-password"
+            />
+            ${
+              cam?.hasPassword
+                ? `<label class="cam-pass-clear-row"><input type="checkbox" id="cam-clear-pass" /><span>Kayıtlı şifreyi temizle</span></label>`
+                : ''
+            }
+          </div>
+
+          <div class="admin-field">
+            <label>Dashboard Görünürlüğü</label>
+            <div class="segment-group" id="cam-enabled-group">
+              <button type="button" class="segment-btn ${isEnabled ? 'active' : ''}" data-cam-enabled="true">Aktif (Göster)</button>
+              <button type="button" class="segment-btn ${!isEnabled ? 'active' : ''}" data-cam-enabled="false">Pasif (Gizle)</button>
+            </div>
+          </div>
+          <div class="admin-field">
+            <label>Lens Yapısı</label>
+            <div class="segment-group" id="cam-lens-mode-group">
+              <button type="button" class="segment-btn ${currentLensMode === 'dual' ? 'active' : ''}" data-cam-lens-mode="dual">2 Lens (Sabit + PTZ)</button>
+              <button type="button" class="segment-btn ${currentLensMode === 'single' ? 'active' : ''}" data-cam-lens-mode="single">Tek Lens</button>
+            </div>
+          </div>
+
+          <div class="admin-field is-full">
+            <label>Kamera Vurgu Rengi</label>
+            <div class="color-picker-row">
+              ${ACCENT_PRESETS.map(
+                (hex) => `
+                <button type="button" class="color-swatch ${hex.toLowerCase() === currentAccent.toLowerCase() ? 'active' : ''}" data-color-swatch="${hex}" style="background:${hex}"></button>
+              `
+              ).join('')}
+              <input type="color" name="accent" class="color-native-input" data-color-native value="${escapeHtml(currentAccent)}" />
+            </div>
+          </div>
+
+          <div class="admin-field is-full">
+            <div class="admin-actions-row">
+              <button type="button" class="admin-btn admin-btn-secondary" data-page-back>Vazgeç</button>
+              <button type="submit" class="admin-btn admin-btn-primary">${getIcon('check')}<span>${isEdit ? 'Kamerayı Kaydet' : 'Kamerayı Oluştur'}</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <div class="admin-step-head">
+          <div class="admin-step-head-left">
+            <span class="admin-step-badge">2</span>
+            <div>
+              <div class="admin-step-title">Yetenekler &amp; Lens Ayarları</div>
+              <div class="admin-step-desc">Kamera kartında gösterilecek özellik rozetlerini ve her lensin kanal/akış yolunu belirleyin</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-form-grid">
+          <div class="admin-field is-full">
+            <label>Kamera Yetenekleri</label>
+            <div class="cam-cap-grid" id="cam-caps-grid">
+              <button type="button" class="cam-cap-chip ${caps.ptz ? 'is-active' : ''}" data-cam-cap="ptz">
+                <span class="cam-cap-chip-left">${getIcon('eye')}<span>PTZ Kontrol</span></span>
+                <span class="cam-cap-state">${caps.ptz ? 'Açık' : 'Kapalı'}</span>
+              </button>
+              <button type="button" class="cam-cap-chip ${caps.audio ? 'is-active' : ''}" data-cam-cap="audio">
+                <span class="cam-cap-chip-left">${getIcon('speaker')}<span>Ses / Mikrofon</span></span>
+                <span class="cam-cap-state">${caps.audio ? 'Açık' : 'Kapalı'}</span>
+              </button>
+              <button type="button" class="cam-cap-chip ${caps.nightVision ? 'is-active' : ''}" data-cam-cap="nightVision">
+                <span class="cam-cap-chip-left">${getIcon('moon')}<span>Gece Görüşü (IR)</span></span>
+                <span class="cam-cap-state">${caps.nightVision ? 'Açık' : 'Kapalı'}</span>
+              </button>
+              <button type="button" class="cam-cap-chip ${caps.motion ? 'is-active' : ''}" data-cam-cap="motion">
+                <span class="cam-cap-chip-left">${getIcon('radar')}<span>Hareket Algılama</span></span>
+                <span class="cam-cap-state">${caps.motion ? 'Açık' : 'Kapalı'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-field is-full">
+            <div class="cam-lens-box">
+              <div class="cam-lens-box-head">
+                <span class="cam-lens-box-title">Lens 1 — Birincil / Sabit Lens</span>
+                <span class="cam-lens-box-badge is-fixed">Sabit</span>
+              </div>
+              <div class="admin-form-grid">
+                <div class="admin-field">
+                  <label for="lens-fixed-label">Lens Adı</label>
+                  <input id="lens-fixed-label" type="text" class="admin-input" value="${escapeHtml(fixedLens.label)}" placeholder="Sabit Lens" maxlength="40" />
+                </div>
+                <div class="admin-field">
+                  <label for="lens-fixed-channel">Kanal / Açıklama</label>
+                  <input id="lens-fixed-channel" type="text" class="admin-input" value="${escapeHtml(fixedLens.channel)}" placeholder="Kanal 1 • 2.8mm" maxlength="48" />
+                </div>
+                <div class="admin-field">
+                  <label for="lens-fixed-res">Çözünürlük Etiketi</label>
+                  <input id="lens-fixed-res" type="text" class="admin-input" value="${escapeHtml(fixedLens.res)}" placeholder="1280×720" maxlength="32" />
+                </div>
+                <div class="admin-field">
+                  <label for="lens-fixed-url">Akış / RTSP Yolu (Opsiyonel)</label>
+                  <input id="lens-fixed-url" type="text" class="admin-input" value="${escapeHtml(fixedLens.streamUrl || '')}" placeholder="rtsp://.../stream1" maxlength="260" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-field is-full ${currentLensMode === 'dual' ? '' : 'hidden'}" id="cam-lens-ptz-wrap">
+            <div class="cam-lens-box">
+              <div class="cam-lens-box-head">
+                <span class="cam-lens-box-title">Lens 2 — İkincil / PTZ Lens</span>
+                <span class="cam-lens-box-badge">PTZ</span>
+              </div>
+              <div class="admin-form-grid">
+                <div class="admin-field">
+                  <label for="lens-ptz-label">Lens Adı</label>
+                  <input id="lens-ptz-label" type="text" class="admin-input" value="${escapeHtml(ptzLens.label)}" placeholder="PTZ Lens" maxlength="40" />
+                </div>
+                <div class="admin-field">
+                  <label for="lens-ptz-channel">Kanal / Açıklama</label>
+                  <input id="lens-ptz-channel" type="text" class="admin-input" value="${escapeHtml(ptzLens.channel)}" placeholder="Kanal 2 • 360°" maxlength="48" />
+                </div>
+                <div class="admin-field">
+                  <label for="lens-ptz-res">Çözünürlük Etiketi</label>
+                  <input id="lens-ptz-res" type="text" class="admin-input" value="${escapeHtml(ptzLens.res)}" placeholder="1280×720" maxlength="32" />
+                </div>
+                <div class="admin-field">
+                  <label for="lens-ptz-url">Akış / RTSP Yolu (Opsiyonel)</label>
+                  <input id="lens-ptz-url" type="text" class="admin-input" value="${escapeHtml(ptzLens.streamUrl || '')}" placeholder="rtsp://.../stream2" maxlength="260" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </form>
+  `;
+
+  const form = document.getElementById('page-camera-form');
+  bindColorPickers(form);
+  bindCustomSelects(form);
+  mainEl.querySelectorAll('[data-page-back]').forEach((b) => b.addEventListener('click', goBack));
+
+  let selectedEnabled = isEnabled;
+  let selectedLensMode = currentLensMode;
+  const selectedCaps = { ...caps };
+
+  const ptzWrapEl = document.getElementById('cam-lens-ptz-wrap');
+
+  document.getElementById('cam-enabled-group')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cam-enabled]');
+    if (!btn) return;
+    selectedEnabled = btn.dataset.camEnabled === 'true';
+    document.querySelectorAll('#cam-enabled-group .segment-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+  });
+
+  document.getElementById('cam-lens-mode-group')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cam-lens-mode]');
+    if (!btn) return;
+    selectedLensMode = btn.dataset.camLensMode === 'single' ? 'single' : 'dual';
+    document.querySelectorAll('#cam-lens-mode-group .segment-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    ptzWrapEl?.classList.toggle('hidden', selectedLensMode !== 'dual');
+  });
+
+  document.getElementById('cam-caps-grid')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-cam-cap]');
+    if (!chip) return;
+    const key = chip.dataset.camCap;
+    selectedCaps[key] = !selectedCaps[key];
+    chip.classList.toggle('is-active', selectedCaps[key]);
+    const stateEl = chip.querySelector('.cam-cap-state');
+    if (stateEl) stateEl.textContent = selectedCaps[key] ? 'Açık' : 'Kapalı';
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('cam-name').value.trim();
+    if (!name) {
+      showToast('Kamera adı zorunludur.');
+      return;
+    }
+
+    const lenses = [
+      {
+        id: fixedLens.id || undefined,
+        role: 'fixed',
+        label: document.getElementById('lens-fixed-label').value.trim() || 'Sabit Lens',
+        channel: document.getElementById('lens-fixed-channel').value.trim() || 'Kanal 1 • 2.8mm',
+        res: document.getElementById('lens-fixed-res').value.trim() || '1280×720',
+        streamUrl: document.getElementById('lens-fixed-url').value.trim(),
+      },
+    ];
+
+    if (selectedLensMode === 'dual') {
+      lenses.push({
+        id: ptzLens.id || undefined,
+        role: 'ptz',
+        label: document.getElementById('lens-ptz-label').value.trim() || 'PTZ Lens',
+        channel: document.getElementById('lens-ptz-channel').value.trim() || 'Kanal 2 • 360°',
+        res: document.getElementById('lens-ptz-res').value.trim() || '1280×720',
+        streamUrl: document.getElementById('lens-ptz-url').value.trim(),
+      });
+    }
+
+    const payload = {
+      name,
+      location: document.getElementById('cam-location').value.trim(),
+      ip: document.getElementById('cam-ip').value.trim(),
+      port: Number(document.getElementById('cam-port').value) || 554,
+      username: document.getElementById('cam-user').value.trim(),
+      password: document.getElementById('cam-pass').value,
+      clearPassword: Boolean(document.getElementById('cam-clear-pass')?.checked),
+      enabled: selectedEnabled,
+      streamMode: form.querySelector('input[name="streamMode"]')?.value || 'placeholder',
+      lensMode: selectedLensMode,
+      accent: form.querySelector('[data-color-native]')?.value || '#fb7185',
+      capabilities: selectedCaps,
+      lenses,
+    };
+
+    try {
+      const url = isEdit ? `/api/admin/cameras/${encodeURIComponent(cam.id)}` : '/api/admin/cameras';
+      const method = isEdit ? 'PUT' : 'POST';
+      const res = await apiRequest(url, {
+        method,
+        body: JSON.stringify(payload),
+      });
+      configState = res.snapshot;
+      subView = null;
+      activeView = 'cameras';
+      renderAll();
+      showToast(isEdit ? 'Kamera güncellendi ve dashboard senkronize edildi.' : 'Yeni kamera eklendi.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+}
+
 // Navigasyon & Eylemler
 navSafetyBtn.addEventListener('click', () => {
   subView = null;
@@ -3454,6 +3991,19 @@ dockWidgetsBtn?.addEventListener('click', () => {
   subView = null;
   activeView = 'widgets';
   renderAll();
+});
+
+navCamerasBtn?.addEventListener('click', async () => {
+  subView = null;
+  activeView = 'cameras';
+  renderAll();
+  // Diğer sekmelerden dönüldüğünde admin kamera metadata'sını (hasPassword, streamUrl) taze tut
+  try {
+    configState = await apiRequest('/api/admin/config');
+    if (activeView === 'cameras' && !subView) renderAll();
+  } catch {
+    // Mevcut snapshot ile devam
+  }
 });
 
 spaceNavEl.addEventListener('click', (e) => {

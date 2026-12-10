@@ -847,5 +847,159 @@
       ]
     }
   ],
-  "updatedAt": 1796767594325
+  "cameras": [
+    {
+      "id": "cam-1",
+      "name": "Kamera 01 • Atölye",
+      "location": "Atölye / Üretim",
+      "enabled": true,
+      "streamMode": "tas-tech-dual",
+      "accent": "#fb7185",
+      "ip": "192.168.1.100",
+      "port": 554,
+      "username": "",
+      "password": "",
+      "rssi": "-52 dBm",
+      "lensMode": "dual",
+      "capabilities": {
+        "ptz": true,
+        "audio": true,
+        "nightVision": true,
+        "motion": true
+      },
+      "lenses": [
+        {
+          "id": "cam-1-fixed",
+          "label": "Sabit Lens",
+          "role": "fixed",
+          "channel": "Kanal 1 • 2.8mm",
+          "res": "1280×720",
+          "streamUrl": ""
+        },
+        {
+          "id": "cam-1-ptz",
+          "label": "PTZ Lens",
+          "role": "ptz",
+          "channel": "Kanal 2 • 360°",
+          "res": "1280×720",
+          "streamUrl": ""
+        }
+      ]
+    },
+    {
+      "id": "cam-2",
+      "name": "Kamera 02 • Atölye Ana Hat",
+      "location": "Ana Üretim Koridoru",
+      "enabled": true,
+      "streamMode": "placeholder",
+      "accent": "#38bdf8",
+      "ip": "192.168.1.101",
+      "port": 554,
+      "username": "",
+      "password": "",
+      "rssi": "-56 dBm",
+      "lensMode": "dual",
+      "capabilities": {
+        "ptz": true,
+        "audio": true,
+        "nightVision": true,
+        "motion": true
+      },
+      "lenses": [
+        {
+          "id": "cam-2-fixed",
+          "label": "Sabit Lens",
+          "role": "fixed",
+          "channel": "Kanal 1 • 2.8mm",
+          "res": "1280×720",
+          "streamUrl": ""
+        },
+        {
+          "id": "cam-2-ptz",
+          "label": "PTZ Lens",
+          "role": "ptz",
+          "channel": "Kanal 2 • 360°",
+          "res": "1280×720",
+          "streamUrl": ""
+        }
+      ]
+    },
+    {
+      "id": "cam-3",
+      "name": "Kamera 03 • Lazer & Montaj",
+      "location": "Lazer Kesim & Montaj Bölümü",
+      "enabled": true,
+      "streamMode": "placeholder",
+      "accent": "#fb923c",
+      "ip": "192.168.1.102",
+      "port": 554,
+      "username": "",
+      "password": "",
+      "rssi": "-60 dBm",
+      "lensMode": "dual",
+      "capabilities": {
+        "ptz": true,
+        "audio": false,
+        "nightVision": true,
+        "motion": true
+      },
+      "lenses": [
+        {
+          "id": "cam-3-fixed",
+          "label": "Sabit Lens",
+          "role": "fixed",
+          "channel": "Kanal 1 • 2.8mm",
+          "res": "1280×720",
+          "streamUrl": ""
+        },
+        {
+          "id": "cam-3-ptz",
+          "label": "PTZ Lens",
+          "role": "ptz",
+          "channel": "Kanal 2 • 360°",
+          "res": "1280×720",
+          "streamUrl": ""
+        }
+      ]
+    },
+    {
+      "id": "cam-4",
+      "name": "Kamera 04 • Arka Çevre",
+      "location": "Arka Bahçe & Yükleme Alanı",
+      "enabled": true,
+      "streamMode": "placeholder",
+      "accent": "#34d399",
+      "ip": "192.168.1.103",
+      "port": 554,
+      "username": "",
+      "password": "",
+      "rssi": "-64 dBm",
+      "lensMode": "dual",
+      "capabilities": {
+        "ptz": true,
+        "audio": true,
+        "nightVision": true,
+        "motion": true
+      },
+      "lenses": [
+        {
+          "id": "cam-4-fixed",
+          "label": "Sabit Lens",
+          "role": "fixed",
+          "channel": "Kanal 1 • 2.8mm",
+          "res": "1280×720",
+          "streamUrl": ""
+        },
+        {
+          "id": "cam-4-ptz",
+          "label": "PTZ Lens",
+          "role": "ptz",
+          "channel": "Kanal 2 • 360°",
+          "res": "1280×720",
+          "streamUrl": ""
+        }
+      ]
+    }
+  ],
+  "updatedAt": 1796902505803
 }

@@ -561,6 +561,7 @@ store.subscribe((event, snapshot) => {
   renderNavigation(spaceNavEl, snapshot, store.activeFilter);
   renderScenes(scenesGridEl, snapshot);
   renderDashboardContent(dashboardContentEl, snapshot, store.activeFilter);
+  camerasView?.update?.(snapshot.cameras);
   updateMountedClockWidgets();
   applyDeviceGridVars();
   updateHeaderTitles(snapshot, store.activeFilter);
