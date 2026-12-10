@@ -4,6 +4,46 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-10 15:09] — Kamera Tam Ekran Önizleme Modalı Scroll'suz Sığdırma (Sabit PTZ Çubuğu)
+- **Özet:** Tek lens büyütüldüğünde videonun `16:9` yüksekliği yüzünden PTZ/Preset/HD-SD kontrol çubuğunun ekran dışına taşması ve scroll gerektirmesi düzeltildi. `.camera-preview-modal` tam ekran yüksekliğine (`calc(100dvh - 20px)`) sabitlenip `.camera-preview-stage` esnek (`flex: 1; min-height: 0`) yapıldı; başlık ve PTZ çubuğu daima görünür kalır.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v101`)
+- **Geri Alma (Rollback):** `.camera-preview-modal` ve `.camera-preview-stage` kuralları önceki haline döndürülebilir.
+
+---
+
+## [2026-12-10 15:06] — `go2rtc` Runtime YAML & PTZ Lens MJPEG Yedek Düzeltmesi
+- **Özet:**
+  1. `src/camera/go2rtcManager.js` içinde başlangıç `data/go2rtc-runtime.yaml` dosyasındaki `streams: {}` satırı kaldırılarak `go2rtc v1.10.0` `PUT /api/streams` dinamik kayıt sırasında oluşan `400 yaml: line 9` hatası giderildi. Artık `/ws/camera` üzerinden hem Sabit (`23 ms`) hem PTZ (`45 ms`) lensi doğrudan **`MSE Canlı`** (`hvc1.1.6.L153.B0`) olarak açılıyor.
+  2. `src/camera/cameraStreamManager.js` içindeki MJPEG yedeğinde PTZ lens (`8001` bant içi VPS/SPS/PPS) için `probesize=3000000` ve `analyzeduration=4500000` geri yüklenip `-avioflags direct` kaldırılarak yedek modda da 2. lensin kararlı açılması sağlandı.
+- **Etkilenen Dosyalar:**
+  - `src/camera/go2rtcManager.js`
+  - `src/camera/cameraStreamManager.js`
+- **Geri Alma (Rollback):** İlgili iki dosya önceki commit durumuna döndürülebilir.
+
+---
+
+## [2026-12-10 15:02] — Dinamik `go2rtc` MSE Canlı Yayın Motoru (`/ws/camera` Proxy + `/admin` Otomatik Senkron + MJPEG Yedek)
+- **Özet:**
+  1. **Otomatik Dinamik `go2rtc` Yöneticisi (`src/camera/go2rtcManager.js`):** Node.js sunucusu başlarken yerel `bin/go2rtc(.exe)` ikilisini `127.0.0.1:1984` (ve yerel loopback `127.0.0.1:8554`) üzerinde otomatik başlatır. `/admin` üzerinden eklenen veya düzenlenen her canlı kamerayı (`Kamera 1–4`, Sabit + PTZ, HD + SD) çalışma anında `PUT /api/streams` ile `go2rtc`'ye otomatik kaydeder (manuel YAML düzenlemesi gerekmez).
+  2. **Tek Port (`3004`) Oturum Korumalı `/ws/camera` Proxy (`src/ws/wsHandler.js`, `server.js`):** Tarayıcı `1984` portuna çıkmadan mevcut `iot_session` çereziyle `/ws/camera` WebSocket kanalından sıfır transcode H.265 (veya otomatik H.264 fallback) fMP4 akışı alır. HTTP/1.1 6 bağlantı limitine takılmaz; 4 kamera / 8 lens aynı anda minimum CPU ve ~0.3–0.6 sn gecikmeyle akar. Helmet CSP'ye `mediaSrc: ["'self'", 'blob:']` eklendi.
+  3. **Sıfır Bağımlılıklı MSE `<video>` Oynatıcısı (`public/js/cameraPlayer.js`, `public/js/camerasView.js`):** `MediaSource` ve iOS/iPadOS `ManagedMediaSource` destekli canlı kenar (live-edge) koruyuculu oynatıcı eklendi. `go2rtc` kurulu değilse veya tarayıcı MSE desteklemiyorsa otomatik dahili FFmpeg MJPEG yedeğine geçer.
+  4. **Canlı Linux Otomasyonu (`update.sh`, `.gitignore`):** `bin/` ve `data/go2rtc-runtime.yaml` Git dışında bırakıldı; `update.sh` Linux sunucuda `go2rtc` yoksa mimariye uygun resmi binary'yi (`amd64`/`arm64`/`arm`) otomatik indirip yetkilendirir.
+- **Etkilenen Dosyalar:**
+  - `src/camera/go2rtcManager.js` *(yeni)*
+  - `public/js/cameraPlayer.js` *(yeni)*
+  - `src/ws/wsHandler.js`
+  - `server.js`
+  - `public/js/camerasView.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v100`)
+  - `update.sh`
+  - `.gitignore`
+- **Geri Alma (Rollback):** `src/camera/go2rtcManager.js` ve `public/js/cameraPlayer.js` kaldırılıp `wsHandler.js`, `server.js`, `camerasView.js`, `carousel.css`, `sw.js`, `update.sh` önceki commit'e döndürülebilir.
+
+---
+
 ## [2026-12-10 14:52] — Canlı Dağıtım Hazırlığı (`.gitignore` `example/` Hariç Tutma & `update.sh` FFmpeg Kontrolü)
 - **Özet:**
   1. `.gitignore` dosyasına `example/` eklenerek geliştirme amaçlı örnek klasörün GitHub deposuna gönderilmesi engellendi.

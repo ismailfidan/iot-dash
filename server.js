@@ -26,6 +26,7 @@ import {
 } from './src/services/weatherService.js';
 import { esp32Manager } from './src/services/esp32Manager.js';
 import { cameraStreamManager } from './src/camera/cameraStreamManager.js';
+import { go2rtcManager } from './src/camera/go2rtcManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3004;
@@ -47,6 +48,7 @@ app.use(
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:'],
+        mediaSrc: ["'self'", 'blob:'],
         connectSrc: ["'self'", 'ws:', 'wss:'],
         fontSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -318,6 +320,7 @@ app.post('/api/admin/cameras', requireAdminAuth, (req, res) => {
   if (!result) {
     return res.status(400).json({ error: 'Kamera adı zorunludur.' });
   }
+  go2rtcManager.syncAllCameras().catch(() => {});
   return res.status(201).json(result);
 });
 
@@ -340,6 +343,7 @@ app.put('/api/admin/cameras/:cameraId', requireAdminAuth, (req, res) => {
     return res.status(404).json({ error: 'Kamera bulunamadı veya bilgiler geçersiz.' });
   }
   cameraStreamManager.invalidateCamera(req.params.cameraId);
+  go2rtcManager.invalidateCamera(req.params.cameraId).catch(() => {});
   return res.json(result);
 });
 
@@ -352,6 +356,7 @@ app.delete('/api/admin/cameras/:cameraId', requireAdminAuth, (req, res) => {
     return res.status(404).json({ error: 'Kamera bulunamadı.' });
   }
   cameraStreamManager.invalidateCamera(req.params.cameraId);
+  go2rtcManager.invalidateCamera(req.params.cameraId).catch(() => {});
   return res.json(result);
 });
 
@@ -448,7 +453,10 @@ app.get('/api/cameras/:cameraId/status', requireAuth, (req, res) => {
   if (!status) {
     return res.status(404).json({ error: 'Kamera bulunamadı.' });
   }
-  return res.json(status);
+  return res.json({
+    ...status,
+    engine: go2rtcManager.isReady() ? 'go2rtc-mse' : 'mjpeg',
+  });
 });
 
 app.post('/api/cameras/:cameraId/quality', requireAuth, (req, res) => {
@@ -622,9 +630,11 @@ server.headersTimeout = 66_000;
 setupWebSockets(server);
 esp32Manager.attach(stateManager);
 cameraStreamManager.attach(stateManager);
+go2rtcManager.attach(stateManager, cameraStreamManager);
+go2rtcManager.start().catch(() => {});
 
 function gracefulShutdown() {
-  cameraStreamManager.shutdown().finally(() => process.exit(0));
+  Promise.allSettled([cameraStreamManager.shutdown(), go2rtcManager.shutdown()]).finally(() => process.exit(0));
 }
 process.on('SIGINT', gracefulShutdown);
 process.on('SIGTERM', gracefulShutdown);

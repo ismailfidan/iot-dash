@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tekfikir-iot-v99';
+const CACHE_NAME = 'tekfikir-iot-v101';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,7 @@ const STATIC_ASSETS = [
   '/css/components.css',
   '/css/carousel.css',
   '/js/app.js',
+  '/js/cameraPlayer.js',
   '/js/camerasView.js',
   '/js/carousel.js',
   '/js/components.js',

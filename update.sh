@@ -51,11 +51,36 @@ echo -e "${GREEN}✔ .env dosyası hazır.${NC}\n"
 echo -e "${YELLOW}📦 [3/4] Node.js bağımlılıkları güncelleniyor (npm install)...${NC}"
 export PATH="/www/server/nodejs/v24.19.0/bin:$PATH"
 npm install --omit=dev --no-audit --no-fund
-mkdir -p data
+mkdir -p data bin
 if command -v ffmpeg &> /dev/null; then
   echo -e "${GREEN}✔ FFmpeg hazır: $(ffmpeg -version | head -n 1)${NC}"
 else
-  echo -e "${YELLOW}⚠️ FFmpeg bulunamadı! Canlı kamera akışı için: sudo apt update && sudo apt install -y ffmpeg${NC}"
+  echo -e "${YELLOW}⚠️ FFmpeg bulunamadı! H.264/MJPEG yedeği için: sudo apt update && sudo apt install -y ffmpeg${NC}"
+fi
+
+# go2rtc (düşük gecikmeli MSE çoklu kamera motoru) otomatik kontrol & tek seferlik kurulum
+if [ -x "bin/go2rtc" ] || [ -x "/usr/local/bin/go2rtc" ] || command -v go2rtc &> /dev/null; then
+  echo -e "${GREEN}✔ go2rtc hazır (düşük gecikmeli MSE aktif).${NC}"
+else
+  ARCH="$(uname -m)"
+  GO2RTC_ASSET=""
+  case "$ARCH" in
+    x86_64|amd64) GO2RTC_ASSET="go2rtc_linux_amd64" ;;
+    aarch64|arm64) GO2RTC_ASSET="go2rtc_linux_arm64" ;;
+    armv7l|armv6l) GO2RTC_ASSET="go2rtc_linux_arm" ;;
+  esac
+  if [ -n "$GO2RTC_ASSET" ] && command -v curl &> /dev/null; then
+    echo -e "${YELLOW}📥 go2rtc (${GO2RTC_ASSET}) indiriliyor...${NC}"
+    if curl -fsSL "https://github.com/AlexxIT/go2rtc/releases/latest/download/${GO2RTC_ASSET}" -o bin/go2rtc; then
+      chmod +x bin/go2rtc
+      echo -e "${GREEN}✔ go2rtc kuruldu: $(./bin/go2rtc -version 2>&1 || echo 'hazır')${NC}"
+    else
+      rm -f bin/go2rtc
+      echo -e "${YELLOW}⚠️ go2rtc indirilemedi; dahili FFmpeg MJPEG yedeği kullanılacak.${NC}"
+    fi
+  else
+    echo -e "${YELLOW}⚠️ go2rtc otomatik indirilemedi (${ARCH}); dahili FFmpeg MJPEG yedeği kullanılacak.${NC}"
+  fi
 fi
 echo -e "${GREEN}✔ Bağımlılıklar başarıyla yüklendi.${NC}\n"
 

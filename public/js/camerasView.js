@@ -1,11 +1,12 @@
 /**
- * Güvenlik Kameraları Görünümü (Sayfa 2 — Full-Width, Başlıksız, Canlı MJPEG + ONVIF PTZ)
+ * Güvenlik Kameraları Görünümü (Sayfa 2 — Full-Width, Başlıksız, go2rtc MSE + MJPEG Yedekli + ONVIF PTZ)
  * - /admin → Kameralar verisiyle canlı senkronize olur
- * - Canlı kameralar yalnızca Kameralar sayfası aktifken akış açar; sayfadan çıkılınca
- *   veya sekme gizlenince bağlantıyı keser (sunucu FFmpeg sürecini 4 sn sonra otomatik kapatır)
- * - Tam ekran önizleme modalında PTZ yön pedi, Home, Preset 1–4, HD/SD ve Yeniden Başlat bulunur
+ * - Öncelikli olarak /ws/camera (go2rtc MSE <video>) üzerinden sıfır transcode / düşük gecikmeyle akar;
+ *   go2rtc yoksa veya tarayıcı desteklemiyorsa otomatik dahili FFmpeg MJPEG <img> yedeğine geçer
+ * - Akışlar yalnızca Kameralar sayfası aktifken bağlanır; başka sayfaya geçince veya sekme gizlenince kesilir
  */
 import { getIcon } from './icons.js';
+import { createMseVideoPlayer, isMseSupported } from './cameraPlayer.js';
 
 const ICON_UP = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`;
 const ICON_DOWN = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
@@ -23,7 +24,7 @@ function isLiveCamera(cam) {
   return cam && (cam.streamMode === 'tas-tech-dual' || cam.streamMode === 'custom-rtsp');
 }
 
-function buildLensSlotHTML(cam, lens, isModal = false) {
+function buildLensSlotHTML(cam, lens, isModal = false, quality = 'hd') {
   const isPtz = lens.role === 'ptz';
   const live = isLiveCamera(cam);
   const tagClass = isPtz ? 'camera-lens-tag is-ptz' : 'camera-lens-tag';
@@ -32,7 +33,8 @@ function buildLensSlotHTML(cam, lens, isModal = false) {
     ? ''
     : `type="button" data-cam-open="${escapeHtml(cam.id)}" data-lens-role="${escapeHtml(lens.role)}" title="${escapeHtml(cam.name)} — ${escapeHtml(lens.label)} büyüt"`;
 
-  const streamUrl = `/api/cameras/${encodeURIComponent(cam.id)}/stream/${encodeURIComponent(lens.role)}`;
+  const mjpegUrl = `/api/cameras/${encodeURIComponent(cam.id)}/stream/${encodeURIComponent(lens.role)}`;
+  const wsPath = `/ws/camera?cam=${encodeURIComponent(cam.id)}&lens=${encodeURIComponent(lens.role)}&q=${encodeURIComponent(quality)}`;
 
   return `
     <${tagName}
@@ -40,16 +42,18 @@ function buildLensSlotHTML(cam, lens, isModal = false) {
       data-camera-slot="${escapeHtml(lens.id)}"
       data-camera-id="${escapeHtml(cam.id)}"
       data-lens-type="${escapeHtml(lens.role)}"
+      ${live ? `data-live-ws="${wsPath}" data-live-mjpeg="${mjpegUrl}"` : ''}
       ${extraAttrs}
     >
       ${
         live
-          ? `<img class="camera-live-img" alt="${escapeHtml(cam.name)} ${escapeHtml(lens.label)}" data-live-stream-src="${streamUrl}" decoding="async" />`
+          ? `<video class="camera-live-video hidden" muted autoplay playsinline></video>
+             <img class="camera-live-img hidden" alt="${escapeHtml(cam.name)} ${escapeHtml(lens.label)}" decoding="async" />`
           : ''
       }
       <div class="camera-lens-top">
         <span class="${tagClass}">${escapeHtml(lens.label)}</span>
-        <span class="camera-lens-res">${escapeHtml(lens.res || '1280×720')}</span>
+        <span class="camera-lens-res">${escapeHtml(quality === 'sd' ? '640×360' : lens.res || '1280×720')}</span>
       </div>
 
       <div class="camera-lens-center">
@@ -59,13 +63,13 @@ function buildLensSlotHTML(cam, lens, isModal = false) {
 
       <div class="camera-lens-bottom">
         <span>${escapeHtml(lens.channel || '')}</span>
-        <span>${live ? 'Yerel LAN' : 'Temsili Yuva'}</span>
+        <span data-slot-engine-label>${live ? 'Yerel LAN' : 'Temsili Yuva'}</span>
       </div>
     </${tagName}>
   `;
 }
 
-function buildCameraCardHTML(cam) {
+function buildCameraCardHTML(cam, quality = 'hd') {
   const accent = cam.accent || '#fb7185';
   const lenses = Array.isArray(cam.lenses) ? cam.lenses : [];
   const isSingle = lenses.length <= 1;
@@ -115,7 +119,7 @@ function buildCameraCardHTML(cam) {
       </header>
 
       <div class="camera-lenses-pair ${isSingle ? 'is-single' : ''}">
-        ${lenses.map((lens) => buildLensSlotHTML(cam, lens, false)).join('')}
+        ${lenses.map((lens) => buildLensSlotHTML(cam, lens, false, quality)).join('')}
       </div>
     </article>
   `;
@@ -132,6 +136,8 @@ export function mountCamerasView(rootEl) {
   let previewState = null; // { camId, mode: 'dual' | 'fixed' | 'ptz', quality: 'hd' | 'sd', savePresetArmed: boolean }
   let activeKeyDir = null;
   let ptzHolding = false;
+  const cameraQualities = new Map(); // camId -> 'hd' | 'sd'
+  const activePlayers = new Map(); // slotEl -> { destroy() }
   const retryTimers = new Set();
 
   function clearRetryTimers() {
@@ -139,46 +145,109 @@ export function mountCamerasView(rootEl) {
     retryTimers.clear();
   }
 
+  function attachMjpegFallback(slot) {
+    const img = slot.querySelector('.camera-live-img');
+    const video = slot.querySelector('.camera-live-video');
+    const baseSrc = slot.dataset.liveMjpeg;
+    if (!img || !baseSrc) return;
+
+    video?.classList.add('hidden');
+    img.classList.remove('hidden');
+
+    const engineLabel = slot.querySelector('[data-slot-engine-label]');
+    if (engineLabel) engineLabel.textContent = 'MJPEG';
+
+    img.onload = () => {
+      slot.classList.add('is-stream-live');
+    };
+
+    img.onerror = () => {
+      slot.classList.remove('is-stream-live');
+      if (!isPageActive || document.visibilityState === 'hidden') return;
+      const centerText = slot.querySelector('.camera-lens-center-text');
+      if (centerText) centerText.textContent = 'Yeniden bağlanıyor...';
+      const timer = setTimeout(() => {
+        retryTimers.delete(timer);
+        if (!isPageActive || document.visibilityState === 'hidden' || !img.isConnected) return;
+        img.src = `${baseSrc}?r=${Date.now()}`;
+      }, 2500);
+      retryTimers.add(timer);
+    };
+
+    img.src = `${baseSrc}?t=${Date.now()}`;
+  }
+
   function attachStreamsIn(container) {
     if (!container) return;
-    const imgs = container.querySelectorAll('img[data-live-stream-src]');
-    imgs.forEach((img) => {
-      const slot = img.closest('.camera-lens-slot');
-      const baseSrc = img.dataset.liveStreamSrc;
-      if (!baseSrc) return;
+    const slots = container.querySelectorAll('.camera-lens-slot[data-live-ws]');
+    const mseOk = isMseSupported();
 
-      img.onload = () => {
-        slot?.classList.add('is-stream-live');
-      };
+    slots.forEach((slot) => {
+      if (activePlayers.has(slot)) return;
 
-      img.onerror = () => {
-        slot?.classList.remove('is-stream-live');
-        if (!isPageActive || document.visibilityState === 'hidden') return;
-        const centerText = slot?.querySelector('.camera-lens-center-text');
-        if (centerText) centerText.textContent = 'Yeniden bağlanıyor...';
-        const timer = setTimeout(() => {
-          retryTimers.delete(timer);
-          if (!isPageActive || document.visibilityState === 'hidden' || !img.isConnected) return;
-          img.src = `${baseSrc}?r=${Date.now()}`;
-        }, 2500);
-        retryTimers.add(timer);
-      };
+      const wsPath = slot.dataset.liveWs;
+      const video = slot.querySelector('.camera-live-video');
+      const img = slot.querySelector('.camera-live-img');
 
-      // Aynı URL zaten aktifse sıfırlama
-      if (!img.getAttribute('src')) {
-        img.src = `${baseSrc}?t=${Date.now()}`;
+      if (!mseOk || !video || !wsPath) {
+        attachMjpegFallback(slot);
+        activePlayers.set(slot, {
+          destroy() {
+            if (img) {
+              img.onload = null;
+              img.onerror = null;
+              img.removeAttribute('src');
+              img.src = '';
+              img.classList.add('hidden');
+            }
+            slot.classList.remove('is-stream-live');
+          },
+        });
+        return;
       }
+
+      img?.classList.add('hidden');
+      video.classList.remove('hidden');
+
+      let fellBack = false;
+      const msePlayer = createMseVideoPlayer(video, wsPath, {
+        onLive() {
+          slot.classList.add('is-stream-live');
+          const engineLabel = slot.querySelector('[data-slot-engine-label]');
+          if (engineLabel) engineLabel.textContent = 'MSE Canlı';
+        },
+        onFallback() {
+          if (fellBack || !slot.isConnected) return;
+          fellBack = true;
+          attachMjpegFallback(slot);
+        },
+      });
+
+      activePlayers.set(slot, {
+        destroy() {
+          msePlayer.destroy();
+          video.classList.add('hidden');
+          if (img) {
+            img.onload = null;
+            img.onerror = null;
+            img.removeAttribute('src');
+            img.src = '';
+            img.classList.add('hidden');
+          }
+          slot.classList.remove('is-stream-live');
+        },
+      });
     });
   }
 
   function detachStreamsIn(container) {
     if (!container) return;
-    container.querySelectorAll('img[data-live-stream-src]').forEach((img) => {
-      img.onload = null;
-      img.onerror = null;
-      img.removeAttribute('src');
-      img.src = '';
-      img.closest('.camera-lens-slot')?.classList.remove('is-stream-live');
+    container.querySelectorAll('.camera-lens-slot[data-live-ws]').forEach((slot) => {
+      const player = activePlayers.get(slot);
+      if (player) {
+        player.destroy();
+        activePlayers.delete(slot);
+      }
     });
   }
 
@@ -216,9 +285,7 @@ export function mountCamerasView(rootEl) {
     try {
       await sendCameraPost(`/api/cameras/${encodeURIComponent(previewState.camId)}/ptz/stop`);
       setModalStatus('PTZ durduruldu');
-    } catch {
-      // Sessiz geç
-    }
+    } catch {}
   }
 
   function renderGrid() {
@@ -242,31 +309,12 @@ export function mountCamerasView(rootEl) {
 
     rootEl.innerHTML = `
       <div class="cameras-grid ${fitClass} ${rowClass}" id="cameras-grid">
-        ${activeCameras.map(buildCameraCardHTML).join('')}
+        ${activeCameras.map((cam) => buildCameraCardHTML(cam, cameraQualities.get(cam.id) || 'hd')).join('')}
       </div>
     `;
 
     if (isPageActive && document.visibilityState !== 'hidden') {
       attachStreamsIn(rootEl);
-    }
-  }
-
-  async function syncPreviewStatus(camId) {
-    try {
-      const res = await fetch(`/api/cameras/${encodeURIComponent(camId)}/status`, {
-        credentials: 'same-origin',
-      });
-      if (!res.ok || !previewState || previewState.camId !== camId) return;
-      const data = await res.json();
-      const q = data?.fixed?.quality || data?.ptz?.quality || 'hd';
-      if (q !== previewState.quality) {
-        previewState.quality = q;
-        modalEl?.querySelectorAll('[data-cam-quality]').forEach((b) => {
-          b.classList.toggle('is-active', b.dataset.camQuality === q);
-        });
-      }
-    } catch {
-      // Sessiz geç
     }
   }
 
@@ -368,7 +416,7 @@ export function mountCamerasView(rootEl) {
       </div>
 
       <div class="camera-preview-stage ${visibleLenses.length <= 1 ? 'is-single' : ''}">
-        ${visibleLenses.map((lens) => buildLensSlotHTML(cam, lens, true)).join('')}
+        ${visibleLenses.map((lens) => buildLensSlotHTML(cam, lens, true, previewState.quality)).join('')}
       </div>
 
       ${ptzBarHTML}
@@ -376,13 +424,13 @@ export function mountCamerasView(rootEl) {
 
     if (live) {
       attachStreamsIn(modalEl);
-      syncPreviewStatus(cam.id);
     }
   }
 
   function openPreview(camId, mode = 'dual') {
     if (!backdropEl || !modalEl) return;
-    previewState = { camId, mode, quality: 'hd', savePresetArmed: false };
+    const savedQ = cameraQualities.get(camId) || 'hd';
+    previewState = { camId, mode, quality: savedQ, savePresetArmed: false };
     renderPreviewModal();
     backdropEl.classList.remove('hidden');
   }
@@ -484,11 +532,10 @@ export function mountCamerasView(rootEl) {
     if (qualityBtn) {
       const q = qualityBtn.dataset.camQuality;
       previewState.quality = q;
-      modalEl.querySelectorAll('[data-cam-quality]').forEach((b) => {
-        b.classList.toggle('is-active', b.dataset.camQuality === q);
-      });
-      setModalStatus(q === 'sd' ? 'SD (640×360) geçiliyor...' : 'HD (1280×720) geçiliyor...');
+      cameraQualities.set(previewState.camId, q);
       await sendCameraPost(`/api/cameras/${encodeURIComponent(previewState.camId)}/quality`, { quality: q });
+      renderPreviewModal();
+      renderGrid();
       return;
     }
 
@@ -543,7 +590,7 @@ export function mountCamerasView(rootEl) {
     }
   });
 
-  // Sekme arka plana alındığında FFmpeg yükünü durdur, geri dönünce devam ettir
+  // Sekme arka plana alındığında tüm MSE/MJPEG akışlarını durdur, geri dönünce devam ettir
   document.addEventListener('visibilitychange', () => {
     if (!isPageActive) return;
     if (document.visibilityState === 'hidden') {

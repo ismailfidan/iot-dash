@@ -8,6 +8,7 @@ import {
 } from '../security/auth.js';
 import { stateManager } from '../state/stateManager.js';
 import { esp32Manager } from '../services/esp32Manager.js';
+import { go2rtcManager } from '../camera/go2rtcManager.js';
 
 const MAX_WS_PAYLOAD = 16 * 1024; // 16 KB güvenlik sınırı
 
@@ -20,6 +21,11 @@ export function setupWebSockets(server) {
   const hubWss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_WS_PAYLOAD,
+  });
+
+  const cameraWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 64 * 1024,
   });
 
   // HTTP Upgrade isteklerini güvenli şekilde yönlendir
@@ -61,6 +67,29 @@ export function setupWebSockets(server) {
 
       hubWss.handleUpgrade(req, socket, head, (ws) => {
         hubWss.emit('connection', ws, req);
+      });
+      return;
+    }
+
+    if (urlPath === '/ws/camera') {
+      if (!isOriginAllowed(req)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+
+      const cookies = parseCookies(req.headers.cookie);
+      const session = verifySessionToken(cookies[COOKIE_NAME]);
+      if (!session) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+
+      socket.setNoDelay?.(true);
+      cameraWss.handleUpgrade(req, socket, head, (ws) => {
+        ws.user = session.sub;
+        cameraWss.emit('connection', ws, req);
       });
       return;
     }
@@ -164,6 +193,80 @@ export function setupWebSockets(server) {
       stateManager.setHubConnected(anyHubAlive);
       console.log('[ESP32-HUB] Ana Merkez bağlantısı kesildi.');
     });
+  });
+
+  // Canlı Kamera MSE WebSocket Proxy (/ws/camera -> yerel go2rtc 127.0.0.1:1984)
+  cameraWss.on('connection', async (clientWs, req) => {
+    const parsedUrl = new URL(req.url || '/ws/camera', 'http://localhost');
+    const camId = parsedUrl.searchParams.get('cam') || '';
+    const lensRole = parsedUrl.searchParams.get('lens') === 'ptz' ? 'ptz' : 'fixed';
+    const quality = parsedUrl.searchParams.get('q') === 'sd' ? 'sd' : 'hd';
+
+    if (!camId || !go2rtcManager.isReady()) {
+      clientWs.close(4503, 'go2rtc unavailable');
+      return;
+    }
+
+    const pendingClientMsgs = [];
+    let upstream = null;
+    let closed = false;
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      if (upstream && (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING)) {
+        try {
+          upstream.close();
+        } catch {}
+      }
+      if (clientWs.readyState === WebSocket.OPEN || clientWs.readyState === WebSocket.CONNECTING) {
+        try {
+          clientWs.close();
+        } catch {}
+      }
+    };
+
+    clientWs.on('message', (data, isBinary) => {
+      if (upstream && upstream.readyState === WebSocket.OPEN) {
+        upstream.send(data, { binary: isBinary });
+      } else if (pendingClientMsgs.length < 8) {
+        pendingClientMsgs.push({ data, isBinary });
+      }
+    });
+
+    clientWs.on('close', cleanup);
+    clientWs.on('error', cleanup);
+
+    const streamName = await go2rtcManager.ensureStreamRegistered(camId, lensRole, quality);
+    if (closed) return;
+    if (!streamName) {
+      clientWs.close(4404, 'stream not found');
+      return;
+    }
+
+    const upstreamUrl = `${go2rtcManager.getWsBaseUrl()}/api/ws?src=${encodeURIComponent(streamName)}`;
+    upstream = new WebSocket(upstreamUrl);
+
+    upstream.on('open', () => {
+      if (closed) {
+        upstream.close();
+        return;
+      }
+      for (const item of pendingClientMsgs) {
+        upstream.send(item.data, { binary: item.isBinary });
+      }
+      pendingClientMsgs.length = 0;
+    });
+
+    upstream.on('message', (data, isBinary) => {
+      if (clientWs.readyState !== WebSocket.OPEN) return;
+      // Aşırı soket birikmesini önle (2 MB üzeri birikmede yalnızca video karelerini bırak)
+      if (isBinary && clientWs.bufferedAmount > 2 * 1024 * 1024) return;
+      clientWs.send(data, { binary: isBinary });
+    });
+
+    upstream.on('close', cleanup);
+    upstream.on('error', cleanup);
   });
 
   // ESP32 Manager'a Ana Merkez (/ws/hub) gönderim kancasını bağla

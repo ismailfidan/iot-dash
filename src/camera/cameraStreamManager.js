@@ -152,8 +152,8 @@ class LensStream {
     // Sabit lens (554) SDP'si eksiksiz geldiği için hızlı analiz yeterli;
     // PTZ lens (8001) bant içi VPS/SPS/PPS gönderdiği için ilk ana kareye kadar analiz payı gerekir.
     const isPtzProxy = this.lensRole === 'ptz';
-    const probeSize = isPtzProxy ? '1500000' : '500000';
-    const analyzeDuration = isPtzProxy ? '3500000' : '500000';
+    const probeSize = isPtzProxy ? '3000000' : '500000';
+    const analyzeDuration = isPtzProxy ? '4500000' : '500000';
     const jpegQ = this.quality === 'sd' ? '9' : '12';
 
     const args = [
@@ -161,11 +161,9 @@ class LensStream {
       '-loglevel',
       'warning',
       '-fflags',
-      '+nobuffer+discardcorrupt+flush_packets',
+      'nobuffer',
       '-flags',
-      '+low_delay',
-      '-avioflags',
-      'direct',
+      'low_delay',
       '-max_delay',
       '0',
       '-threads',

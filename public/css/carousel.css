@@ -505,7 +505,8 @@
   transition: border-color 0.16s ease;
 }
 
-.camera-live-img {
+.camera-live-img,
+.camera-live-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -519,7 +520,8 @@
   pointer-events: none;
 }
 
-.camera-lens-slot.is-stream-live .camera-live-img {
+.camera-lens-slot.is-stream-live .camera-live-img,
+.camera-lens-slot.is-stream-live .camera-live-video {
   opacity: 1;
 }
 
@@ -531,7 +533,8 @@
   opacity: 0.88;
 }
 
-.camera-preview-stage .camera-live-img {
+.camera-preview-stage .camera-live-img,
+.camera-preview-stage .camera-live-video {
   object-fit: contain;
   background: #030712;
 }
@@ -632,7 +635,7 @@
   color: var(--text-secondary);
 }
 
-/* Kamera Tam Ekran Önizleme Modalı */
+/* Kamera Tam Ekran Önizleme Modalı (Scroll'suz Tam Ekran Sığdırma) */
 .camera-preview-backdrop {
   position: fixed;
   inset: 0;
@@ -640,24 +643,26 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  background: rgba(4, 9, 24, 0.82);
+  padding: 10px;
+  background: rgba(4, 9, 24, 0.84);
 }
 
 .camera-preview-modal {
-  width: min(1120px, 100%);
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
+  width: min(1280px, 100%);
+  height: calc(100dvh - 20px);
+  max-height: calc(100dvh - 20px);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 10px;
+  padding: 12px;
   border-radius: var(--radius-card);
   background: rgba(11, 20, 44, 0.96);
   border: 1px solid var(--glass-border-strong);
 }
 
 .camera-preview-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -695,8 +700,11 @@
 }
 
 .camera-preview-stage {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -705,18 +713,22 @@
 }
 
 .camera-preview-stage .camera-lens-slot {
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
   cursor: default;
-  padding: 12px;
+  padding: 10px;
 }
 
 /* Tam Ekran Önizleme PTZ & Akış Kontrol Çubuğu */
 .camera-ptz-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px 14px;
-  padding: 10px 12px;
+  gap: 8px 12px;
+  padding: 8px 10px;
   border-radius: var(--radius-card);
   background: rgba(7, 14, 32, 0.78);
   border: 1px solid var(--glass-border);
@@ -1209,6 +1221,13 @@
 
   .camera-preview-stage {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+
+  .camera-preview-modal {
+    padding: 10px;
+    gap: 8px;
   }
 
   .server-kpi-value {
