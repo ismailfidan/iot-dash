@@ -4,6 +4,220 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-10 18:27] — Yol Haritası Güncellemesi: Faz 5 Güvenlik Kameraları NVR & Gelişmiş ONVIF Kontrol Planı
+- **Özet:** Yakın gelecek yol haritasına (`docs/SYSTEM_PLAN_AND_RULES.md` — Faz 5) yerel sunucu NVR kayıt arşivi, geçmiş kayıt oynatma, ONVIF yetenek taraması, canlı ses/backchannel, PTZ devriye, anlık fotoğraf, saat senkronizasyonu ve hareket-IoT otomasyon planı (`docs/CAMERA_NVR_AND_CONTROLS_PLAN.md`) eklendi.
+- **Etkilenen Dosyalar:**
+  - `docs/CAMERA_NVR_AND_CONTROLS_PLAN.md` (yeni)
+  - `docs/SYSTEM_PLAN_AND_RULES.md`
+- **Geri Alma (Rollback):** `docs/CAMERA_NVR_AND_CONTROLS_PLAN.md` silinip `docs/SYSTEM_PLAN_AND_RULES.md` içindeki Faz 5 satırı kaldırılabilir.
+
+---
+
+## [2026-12-10 18:22] — Tıklama Sonrası Beyaz Tarayıcı Focus Çerçevesi (`outline`) Kaldırıldı
+- **Özet:** Bilgisayarda fareyle butonlara tıklandıktan sonra tarayıcının varsayılan beyaz `:focus` dış çerçevesinin buton üzerinde kalması `base.css` (`button:focus, a:focus { outline: none }`), `carousel.css` (`.deck-key:focus, .deck-key:focus-visible { outline: none }`) ve `deckView.js` (`keyBtn.blur()`) ile giderildi.
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css`
+  - `public/css/carousel.css`
+  - `public/js/deckView.js`
+  - `public/sw.js` (`tekfikir-iot-v115`)
+- **Geri Alma (Rollback):** İlgili kurallar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 18:12] — Stream Deck Tuş Basışında Dikey Hareket Kaldırıldı
+- **Özet:** `.deck-key:active` ve `.deck-key.is-fired` durumlarındaki `translateY(3px)` ve `border-bottom-width` değişimi kaldırılarak basıldığında butonların yukarı-aşağı oynaması tamamen engellendi; basış geri bildirimi sabit pozisyonda iç aydınlanma ve alt LED şerit parlaklığı ile verilir.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v114`)
+- **Geri Alma (Rollback):** İlgili CSS kuralı önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 18:08] — Stream Deck Çerçevesiz Üst Bar & Grid, Geniş Aralık, Dengeli İkon & Yuvarlatılmış Köşeler
+- **Özet:** `.deck-toolbar` ve `.deck-grid` dış kutu çerçeveleri/arka planları kaldırıldı; butonlar arası boşluk (`16px` / kompakt `14px` / ultra `10px`) artırıldı; ikon kutucuğu daha dengeli boyuta (`clamp(44px, min(46cqw, 40cqh), 96px)`) çekilip alt kenarı kopuk gösteren koyu alt border yerine dört kenarı eşit temiz border eklendi; butonlara `16px`, ikon kutularına `14px` köşe yuvarlatma verildi.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v113`)
+- **Geri Alma (Rollback):** İlgili CSS değişiklikleri önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:53] — Mobil / Dokunmatik Yapışkan `:hover` Düzeltmesi (`@media (hover: hover) and (pointer: fine)`)
+- **Özet:** Mobil ve tablet tarayıcılarda herhangi bir butona dokunulduktan sonra `:hover` stilinin başka bir yere tıklanana kadar takılı kalmasını engellemek için tüm CSS dosyalarındaki 86 `:hover` kuralı yalnızca gerçek fare/imleç cihazlarında çalışacak şekilde `@media (hover: hover) and (pointer: fine)` bloğu içine alındı (`.active` gibi durum sınıfları ayrıştırılarak korundu).
+- **Etkilenen Dosyalar:**
+  - `public/css/base.css` (15 kural)
+  - `public/css/components.css` (19 kural)
+  - `public/css/carousel.css` (16 kural)
+  - `public/css/admin.css` (36 kural)
+  - `public/sw.js` (`tekfikir-iot-v112`)
+- **Geri Alma (Rollback):** İlgili CSS değişiklikleri önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:49] — Stream Deck 3D Kiosk Donanım Keycap Tasarımı
+- **Özet:** `.deck-grid` gömülü koyu anodize donanım tepsisine, `.deck-key` tuşları ise üst ışıklı pah (`border-top`), 5px fiziksel alt etek (`border-bottom`), iç akrilik cam çerçevesi (`::before`), alt vurgu LED difüzör çizgisi (`::after`) ve mekanik çökme basış hissine (`:active`/`.is-fired`) sahip 3D kiosk keycap estetiğine geçirildi. İkon madalyonuna da 3D pahlı cam yansıması eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v111`)
+- **Geri Alma (Rollback):** İlgili değişiklikler önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:46] — Stream Deck Konteyner Orantılı Büyük İkon & Tipografi Ölçekleme
+- **Özet:** `.deck-key` kartına `container-type: size` eklendi; ikon kutusu sabit `44px` yerine buton boyutuna dinamik orantılı (`clamp(44px, min(70cqw, 60cqh), 168px)`, iç SVG `%60`) olacak şekilde büyütüldü. Tuş başlık ve alt yazı boyutları da kart boyutuna orantılı (`clamp(0.9rem, min(9.5cqw, 11.5cqh), 1.38rem)`) büyütülerek uzaktan okunabilirlik artırıldı.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v110`)
+- **Geri Alma (Rollback):** İlgili değişiklikler önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:43] — Stream Deck Saydam Sürükleme Hayaleti (`.deck-key.drag-ghost`) & Scroll'suz Tam Ekran Yükseklik
+- **Özet:**
+  1. `carousel.css` içinde `.deck-key` kuralının `components.css`'teki `.drag-ghost { position: fixed }` kuralını ezmesi düzeltildi; `.deck-key.drag-ghost` açıkça `position: fixed; z-index: 300; opacity: 0.74; pointer-events: none` ile tanımlanarak sürüklerken Akıllı Alanlar'daki gibi saydam hayalet kartın parmak/imleç altında görünmesi sağlandı.
+  2. Stream Deck sayfası (`[data-carousel-slide="deck"]`, `#deck-view-root`, `.deck-shell`, `.deck-grid`) scroll tamamen kapatılarak `100%` tam ekran yüksekliğe sabitlendi; `--deck-cols` ve hesaplanan `--deck-rows` ile butonlar dikey ve yatay olarak ekranı boşluksuz dolduracak şekilde otomatik ölçeklenir.
+- **Etkilenen Dosyalar:**
+  - `public/js/deckView.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v109`)
+- **Geri Alma (Rollback):** İlgili değişiklikler önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:38] — Stream Deck Tablet Toolbar Yenileme, PC Seçim Modalı, Sürükle-Bırak Sıralama & Yatay/Dikey Grid Ayarı
+- **Özet:**
+  1. **Toolbar Düzeni:** Kategori filtreleri (`TÜMÜ`, `UYGULAMALAR`, `MEDYA & SES`, `KISAYOL & MAKRO`) en solda büyük harfli olarak konumlandırıldı; sağdaki çakışan tuş sayısı ve işlem durum rozeti tamamen kaldırıldı.
+  2. **PC Seçim Modalı:** Sağ üstte yalnızca aktif PC adını gösteren buton eklendi; tıklandığında kayıtlı tüm Stream Deck bilgisayarlarını canlı `Çevrimiçi` / `Çevrimdışı` durumlarıyla listeleyen seçim modalı açılır.
+  3. **Sürükle-Bırak (Drag & Drop) Sıralama:** Sağ üstteki `SIRALA / BİTTİ` butonu ile Akıllı Alanlar ile aynı dokunmatik + fare sürükle-bırak tuş sıralama eklendi (`POST /api/deck/:pcId/reorder`), sürükleme sırasında carousel kaydırma koruması eklendi.
+  4. **Yatay & Dikey Izgara (Grid) Ayarı:** `/admin → Stream Deck` içine Yatay Ekran (Landscape) ve Dikey Ekran (Portrait) için ayrı ayrı `2..10` buton sütun ayarı (`PUT /api/admin/deck/grid`, `settings.deckGrid`) eklendi; 5–6 ve 7–10 sütunlarda otomatik kompakt ölçekleme uygulanır.
+- **Etkilenen Dosyalar:**
+  - `src/state/stateManager.js`
+  - `server.js`
+  - `public/js/deckView.js`
+  - `public/js/app.js`
+  - `public/js/carousel.js`
+  - `public/js/admin.js`
+  - `public/css/carousel.css`
+  - `public/css/admin.css`
+  - `public/sw.js` (`tekfikir-iot-v108`)
+- **Geri Alma (Rollback):** İlgili değişiklikler önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:22] — Stream Deck Hızlı Kontrol Paleti (Medya & Standart Kontroller) + TekFikir-Fiber PC Medya Tuşları
+- **Özet:**
+  1. `TekFikir-Fiber PC` (`pc-laser`) deck grubuna standart multimedya ve sistem tuşları (`Oynat / Duraklat`, `Önceki Parça`, `Sonraki Parça`, `Ses Aç (+)`, `Ses Kıs (-)`, `Sessize Al`, `Ekranı Kilitle`) `Corel Draw 2019` korunarak eklendi.
+  2. `/admin → Stream Deck` ekranına hem mevcut PC'ler hem de **Yeni PC Oluşturma** formu için **Hızlı Kontrol Paleti** (6 medya/ses + 4 standart Windows sistem kontrolü, tek tıkla ekleme, `+ Medya Paketi`, `+ Tüm Standartlar`, mükerrer kontrol koruması) eklendi.
+  3. Backend'de `createDeckPc` için `initialKeys` ve mevcut PC'ler için toplu ekleme ucu `POST /api/admin/deck/pcs/:pcId/keys-batch` (`createDeckKeysBatch`) eklendi.
+  4. `public/js/icons.js` kütüphanesine monokrom flat `playPause`, `skipBack`, `skipForward` ikonları ve ses kontrol katalog girişleri eklendi.
+- **Etkilenen Dosyalar:**
+  - `data/admin-config.json`
+  - `src/state/stateManager.js`
+  - `server.js`
+  - `public/js/icons.js`
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/sw.js` (`tekfikir-iot-v107`)
+- **Geri Alma (Rollback):** İlgili değişiklikler önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:17] — Stream Deck Ajanı v1.3: Görev Çubuğu Yanıp Sönme Koruması (`ForceForeground`) & Kesin Tam Ekran ↔ Simge Geçişi
+- **Özet:** Windows 10/11 `ForegroundLockTimeout` nedeniyle arka plandaki uygulamaların (CorelDRAW, Photoshop vb.) en öne gelmeyip görev çubuğunda turuncu yanıp sönmesi `AllowSetForegroundWindow(-1)` + `AttachThreadInput` + `SetWindowPos (TOPMOST→NOTOPMOST)` + `GetLastActivePopup` + `BringWindowToTop` + `SetForegroundWindow` + `SwitchToThisWindow` + `FlashWindowEx (FLASHW_STOP)` ve gerektiğinde `VK_MENU` yedeği ile çözüldü. Aktif pencere tespiti PID bazına (`GetForegroundPid`) alındı ve zaten açık olan uygulamalarda tuşa basıldığında yalnızca **Tam Ekran (en önde)** ile **Simge Durumu (görev çubuğu)** arasında kesin geçiş yapılması sağlandı.
+- **Etkilenen Dosyalar:**
+  - `agent/tfr-deck-agent.ps1`
+- **Geri Alma (Rollback):** `agent/tfr-deck-agent.ps1` önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:15] — Stream Deck Ajanı v1.2: Akıllı Öne Getir / Simge Durumuna Küçült (Tam Ekran Koruma)
+- **Özet:** `agent/tfr-deck-agent.ps1` içinde çalışan uygulama penceresi öne getirilirken koşulsuz `SW_RESTORE (9)` çağrısı kaldırıldı (`IsIconic` kontrolü ile yalnızca simge durumundaysa geri yüklenir, böylece tam ekran bozulmaz). Uygulama zaten ekranda en önde aktifken (`GetForegroundWindow`) tuşa tekrar basıldığında veya `windowStyle=minimized` ayarında `WM_SYSCOMMAND / SC_MINIMIZE` + `SW_MINIMIZE (6)` ile güvenilir biçimde simge durumuna küçültülür; `.lnk` kısayolları için de hedef `.exe` çözümlenir.
+- **Etkilenen Dosyalar:**
+  - `agent/tfr-deck-agent.ps1`
+- **Geri Alma (Rollback):** `agent/tfr-deck-agent.ps1` önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:12] — Stream Deck `PC'den Seç` `40px` Simetri & Yerel Windows Gezgini + Ajan Yetenek Kontrolü
+- **Özet:**
+  1. `.deck-browse-btn` yüksekliği `.admin-input` ile birebir aynı **`40px`** yapıldı ve çevrimdışı durumlarda sessiz pasiflik kaldırıldı.
+  2. `agent/tfr-deck-agent.ps1` `hello` mesajına `capabilities: ["browse_path", "window_style"]` eklendi. `deckAgentManager.js` içinde güncel ajan bağlıysa doğrudan hedef PC'de, yerel Windows sunucudaysa doğrudan yerel `-STA` Windows Gezgini ile diyalog açılır; uzak Linux sunucuda eski ajan bağlıysa 90 sn beklemek yerine anında net güncelleme uyarısı döner.
+- **Etkilenen Dosyalar:**
+  - `public/css/admin.css`
+  - `public/js/admin.js`
+  - `src/services/deckAgentManager.js`
+  - `agent/tfr-deck-agent.ps1`
+  - `public/sw.js` (`tekfikir-iot-v106`)
+- **Geri Alma (Rollback):** İlgili değişiklikler önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 17:08] — Stream Deck: Windows Gezgini (PC'den Seç), Pencere Açılış Modu & Özel PNG/JPG Tuş İkonu
+- **Özet:**
+  1. **PC'den Seç (Yerel Windows Gezgini):** `/admin` Stream Deck tuş formuna `PC'den Seç` / `Klasör Seç` butonu eklendi (`POST /api/admin/deck/pcs/:pcId/browse`). Bağlı PC ajanı (`agent/tfr-deck-agent.ps1`) STA iş parçacığı üzerinde en önde yerel `OpenFileDialog` / `FolderBrowserDialog` açarak seçilen tam dosya/klasör yolunu forma otomatik aktarır.
+  2. **Pencere Açılış Modu (`windowStyle`):** `launch_app` ve `open_folder` tuşları için **`Normal`**, **`Tam Ekran` (`Maximized`)** ve **`Simge Durumu` (`Minimized`)** seçeneği eklendi; hem yeni başlatılan hem zaten açık olup öne getirilen uygulamalarda uygulanır.
+  3. **Özel Tuş Görseli (`PNG / JPG / WebP`):** `/admin` tuş formundan özel görsel yükleme (istemcide 256×256 optimize, sunucuda magic-byte doğrulamalı `POST /api/admin/deck/upload-icon` → `data/deck-icons/` → `/deck-icons/` statik sunum) ve Dashboard `Deck` tuşlarında gösterim eklendi.
+- **Etkilenen Dosyalar:**
+  - `src/state/stateManager.js`
+  - `src/services/deckAgentManager.js`
+  - `agent/tfr-deck-agent.ps1`
+  - `server.js`
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/js/deckView.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v105`)
+- **Geri Alma (Rollback):** İlgili alanlar (`windowStyle`, `customIcon`, `/browse`, `/upload-icon`) önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 16:48] — Stream Deck Tam Entegrasyonu (`/ws/agent`, Windows PC Ajanı, `/admin` Yönetimi & Canlı Tetikleme)
+- **Özet:**
+  1. **Veri Modeli & Güvenlik (`stateManager.js`, `wsHandler.js`, `server.js`):** `data/admin-config.json` içine `deckPcs` (her PC için 32-byte `agentToken`, `keys` beyaz listesi) eklendi. Giden WebSocket `/ws/agent` kanalı `crypto.timingSafeEqual` token doğrulaması ve `15 sn` heartbeat ile bağlandı; token ve yerel dosya yolları dashboard istemcilerine yayınlanmaz.
+  2. **Canlı Ajan Yöneticisi & Windows PC Ajanı (`deckAgentManager.js`, `agent/tfr-deck-agent.ps1`):** Sıfır ek kurulumlu PowerShell 5.1+ (.NET `ClientWebSocket`) ajanı oluşturuldu. Bağlandığında Windows Başlat Menüsü kısayollarını otomatik tarayıp sunucuya bildirir; beyaz listedeki `launch_app` (açıksa öne getirir), `open_folder`, `open_url`, `media_key`, `lock_screen` ve `multi_launch` aksiyonlarını kullanıcı masaüstü oturumunda çalıştırır (`-InstallStartup` ile sessiz başlangıç destekli).
+  3. **`/admin` → Stream Deck Sekmesi (`admin.html`, `admin.js`, `admin.css`):** PC ekle/düzenle/sil, tek tık `.ps1` indir, başlatma/başlangıca kur komutu kopyala, `Programları Tara`, `Token Yenile`, tuş `↑ ↓` sıralama, `Test Et` ve bağlı PC'nin kurulu programlarını arayıp tek tıkla dolduran program seçici eklendi.
+  4. **Canlı Dashboard (`deckView.js`, `app.js`):** WebSocket üzerinden canlı PC çevrimiçi durumu ve tuş senkronizasyonu, cihaza özel son seçilen PC tercihi (`localStorage`) ve gerçek `POST /api/deck/:pcId/trigger/:keyId` çalıştırma geri bildirimi eklendi.
+- **Etkilenen Dosyalar:**
+  - `src/services/deckAgentManager.js` *(yeni)*
+  - `agent/tfr-deck-agent.ps1` *(yeni)*
+  - `src/state/stateManager.js`
+  - `src/ws/wsHandler.js`
+  - `server.js`
+  - `public/admin.html`
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/js/deckView.js`
+  - `public/js/app.js`
+  - `public/sw.js` (`tekfikir-iot-v104`)
+- **Geri Alma (Rollback):** `src/services/deckAgentManager.js` ve `agent/tfr-deck-agent.ps1` silinip diğer dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 16:40] — Carousel Dokunmatik & Fare Sürükleme Düzeltmesi
+- **Özet:** Dokunmatik cihazlarda `.carousel-slide` üzerinde `touch-action: pan-y` eksikliği ve PointerEvent iptalleri nedeniyle sağa-sola kaydırmanın çalışmaması giderildi. `carousel.js` dokunmatik için `{ passive: false }` `touchstart/touchmove/touchend`, masaüstü için `window` tabanlı `mousedown/mousemove/mouseup` + `dragstart` koruması ve yatay trackpad `wheel` desteğiyle yenilendi; geçiş eşiği `min(width * 0.16, 140px)` / `32px` hızlı flick olarak optimize edildi.
+- **Etkilenen Dosyalar:**
+  - `public/js/carousel.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v103`)
+- **Geri Alma (Rollback):** `public/js/carousel.js` ve `public/css/carousel.css` önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-10 16:36] — 4. Carousel Sayfası: Stream Deck Tasarım & Yerleşim İskeleti
+- **Özet:**
+  1. **4 Modüllü Kiosk Carousel (`index.html`, `carousel.css`, `app.js`):** Üst çubuk geçiş haplarına ve alt nokta göstergesine 4. modül olarak mor vurgu tonlu (`#a78bfa`) **Deck (`Stream Deck`)** eklendi (`1 ↔ 2 ↔ 3 ↔ 4` sınırlı kaydırma).
+  2. **Stream Deck Sayfası (`public/js/deckView.js`, `public/js/icons.js`):** Full-width yerleşimde üstte **Hedef PC seçici** (`Çalışma PC`, `Atölye Lazer PC`) ve kategori filtreleri (`Tümü`, `Uygulamalar`, `Medya & Ses`, `Kısayol & Makro`), altta gölgesiz frosted-glass donanım tuş (keycap) ızgarası (masaüstünde 6 sütun, tablette 4, mobilde 3/2 sütun) ve gelecekteki `/admin` + Windows PC ajanı (`/ws/agent`) bağlantısına hazır `data-deck-slot` / `update()` kancaları oluşturuldu.
+- **Etkilenen Dosyalar:**
+  - `public/js/deckView.js` *(yeni)*
+  - `public/index.html`
+  - `public/css/carousel.css`
+  - `public/js/app.js`
+  - `public/js/icons.js`
+  - `public/sw.js` (`tekfikir-iot-v102`)
+- **Geri Alma (Rollback):** `public/js/deckView.js` silinip `index.html`, `carousel.css`, `app.js`, `icons.js` ve `sw.js` önceki commit durumuna döndürülebilir.
+
+---
+
 ## [2026-12-10 15:09] — Kamera Tam Ekran Önizleme Modalı Scroll'suz Sığdırma (Sabit PTZ Çubuğu)
 - **Özet:** Tek lens büyütüldüğünde videonun `16:9` yüksekliği yüzünden PTZ/Preset/HD-SD kontrol çubuğunun ekran dışına taşması ve scroll gerektirmesi düzeltildi. `.camera-preview-modal` tam ekran yüksekliğine (`calc(100dvh - 20px)`) sabitlenip `.camera-preview-stage` esnek (`flex: 1; min-height: 0`) yapıldı; başlık ve PTZ çubuğu daima görünür kalır.
 - **Etkilenen Dosyalar:**

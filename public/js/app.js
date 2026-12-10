@@ -35,6 +35,7 @@ import {
 import { createModuleCarousel } from './carousel.js';
 import { mountCamerasView } from './camerasView.js';
 import { mountServerStatusView } from './serverStatusView.js';
+import { mountDeckView } from './deckView.js';
 
 const authOverlay = document.getElementById('auth-overlay');
 const appShell = document.getElementById('app-shell');
@@ -80,6 +81,7 @@ const carouselNavPillsEl = document.getElementById('carousel-nav-pills');
 const carouselDotsEl = document.getElementById('carousel-dots');
 const camerasViewRoot = document.getElementById('cameras-view-root');
 const serverViewRoot = document.getElementById('server-view-root');
+const deckViewRoot = document.getElementById('deck-view-root');
 
 // Statik ikonları yerleştir
 document.getElementById('auth-logo-icon').innerHTML = getIcon('shield');
@@ -95,9 +97,10 @@ carouselNavPillsEl?.querySelectorAll('[data-pill-icon]').forEach((el) => {
   el.innerHTML = getIcon(el.dataset.pillIcon);
 });
 
-// Temsili Kameralar & Sunucu Durumu Modüllerini ve Ana Carousel'i Başlat
+// Temsili Kameralar, Sunucu Durumu & Stream Deck Modüllerini ve Ana Carousel'i Başlat
 const camerasView = mountCamerasView(camerasViewRoot);
 const serverStatusView = mountServerStatusView(serverViewRoot);
+const deckView = mountDeckView(deckViewRoot, { onNotify: showToast });
 
 const moduleCarousel = createModuleCarousel({
   appShellEl: appShell,
@@ -105,7 +108,7 @@ const moduleCarousel = createModuleCarousel({
   trackEl: carouselTrackEl,
   navEl: carouselNavPillsEl,
   dotsEl: carouselDotsEl,
-  slides: ['spaces', 'cameras', 'server'],
+  slides: ['spaces', 'cameras', 'server', 'deck'],
   initialIndex: 0,
   onChange({ id, prevId }) {
     closeDeviceSettings();
@@ -118,9 +121,11 @@ const moduleCarousel = createModuleCarousel({
     }
     if (prevId === 'cameras') camerasView?.onDeactivate?.();
     if (prevId === 'server') serverStatusView?.onDeactivate?.();
+    if (prevId === 'deck') deckView?.onDeactivate?.();
 
     if (id === 'cameras') camerasView?.onActivate?.();
     if (id === 'server') serverStatusView?.onActivate?.();
+    if (id === 'deck') deckView?.onActivate?.();
     if (id === 'spaces') {
       requestAnimationFrame(() => applyDeviceGridVars());
     }
@@ -562,6 +567,7 @@ store.subscribe((event, snapshot) => {
   renderScenes(scenesGridEl, snapshot);
   renderDashboardContent(dashboardContentEl, snapshot, store.activeFilter);
   camerasView?.update?.(snapshot.cameras);
+  deckView?.update?.(snapshot.deckPcs, snapshot.settings?.deckGrid);
   updateMountedClockWidgets();
   applyDeviceGridVars();
   updateHeaderTitles(snapshot, store.activeFilter);
@@ -609,6 +615,7 @@ function syncBrandTextWidth() {
 function handleViewportChange() {
   syncBrandTextWidth();
   applyDeviceGridVars();
+  deckView?.applyGridLayout?.();
   if (isDeviceSettingsOpen) renderDeviceSettingsPopover();
 }
 

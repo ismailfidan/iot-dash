@@ -20,8 +20,10 @@
   transition: background-color 0.14s linear, border-color 0.14s linear;
 }
 
-.scene-card:hover {
-  background: var(--glass-sheen), var(--bg-card-hover);
+@media (hover: hover) and (pointer: fine) {
+  .scene-card:hover {
+    background: var(--glass-sheen), var(--bg-card-hover);
+  }
 }
 
 .scene-card:active {
@@ -234,10 +236,12 @@
   color: #6ee7b7;
 }
 
-.space-bulk-btn.is-on:hover {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.4) 0%, rgba(6, 95, 70, 0.3) 100%);
-  border-color: rgba(52, 211, 153, 0.78);
-  color: #ecfdf5;
+@media (hover: hover) and (pointer: fine) {
+  .space-bulk-btn.is-on:hover {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.4) 0%, rgba(6, 95, 70, 0.3) 100%);
+    border-color: rgba(52, 211, 153, 0.78);
+    color: #ecfdf5;
+  }
 }
 
 .space-bulk-btn.is-off {
@@ -246,10 +250,12 @@
   color: #fca5a5;
 }
 
-.space-bulk-btn.is-off:hover {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.38) 0%, rgba(127, 29, 29, 0.3) 100%);
-  border-color: rgba(248, 113, 113, 0.78);
-  color: #fef2f2;
+@media (hover: hover) and (pointer: fine) {
+  .space-bulk-btn.is-off:hover {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.38) 0%, rgba(127, 29, 29, 0.3) 100%);
+    border-color: rgba(248, 113, 113, 0.78);
+    color: #fef2f2;
+  }
 }
 
 .space-bulk-btn.is-running-cancel {
@@ -259,9 +265,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.space-bulk-btn.is-running-cancel:hover {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-  border-color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .space-bulk-btn.is-running-cancel:hover {
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    border-color: #ffffff;
+  }
 }
 
 .space-bulk-btn:disabled {
@@ -654,9 +662,11 @@
   flex-shrink: 0;
 }
 
-.scene-exec-close:hover {
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.3);
+@media (hover: hover) and (pointer: fine) {
+  .scene-exec-close:hover {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.3);
+  }
 }
 
 .scene-exec-hero-action {
@@ -757,8 +767,10 @@
   }
 }
 
-.scene-exec-start-btn:hover {
-  filter: brightness(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .scene-exec-start-btn:hover {
+    filter: brightness(1.06);
+  }
 }
 
 .scene-exec-start-btn svg {
@@ -1118,9 +1130,11 @@
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
-.edit-pill-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .edit-pill-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+  }
 }
 
 .edit-pill-btn.active {
@@ -1179,9 +1193,11 @@ body.is-edit-mode .device-card .card-edit-toolbar * {
   pointer-events: auto;
 }
 
-.device-card:hover {
-  border-color: #465d8f;
-  border-top-color: rgba(255, 255, 255, 0.32);
+@media (hover: hover) and (pointer: fine) {
+  .device-card:hover {
+    border-color: #465d8f;
+    border-top-color: rgba(255, 255, 255, 0.32);
+  }
 }
 
 .device-card.is-on {
@@ -1349,9 +1365,11 @@ body.is-edit-mode .device-card .card-edit-toolbar * {
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.radar-mode-toggle:hover {
-  border-color: rgba(255, 255, 255, 0.5);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .radar-mode-toggle:hover {
+    border-color: rgba(255, 255, 255, 0.5);
+    color: #ffffff;
+  }
 }
 
 .radar-mode-toggle.is-auto {
@@ -1502,9 +1520,11 @@ body.is-reordering {
   height: 22px;
 }
 
-.device-card:hover .device-icon {
-  border-color: rgba(255, 255, 255, 0.24);
-  color: #dbe7f5;
+@media (hover: hover) and (pointer: fine) {
+  .device-card:hover .device-icon {
+    border-color: rgba(255, 255, 255, 0.24);
+    color: #dbe7f5;
+  }
 }
 
 .device-card.is-on .device-icon {
@@ -1959,9 +1979,11 @@ body.is-reordering {
   flex-shrink: 0;
 }
 
-.fan-step-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
-  color: var(--text-primary);
+@media (hover: hover) and (pointer: fine) {
+  .fan-step-btn:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: var(--text-primary);
+  }
 }
 
 .fan-step-btn.active {
@@ -2009,9 +2031,11 @@ body.is-reordering {
   height: 13px;
 }
 
-.climate-mode-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
-  color: var(--text-primary);
+@media (hover: hover) and (pointer: fine) {
+  .climate-mode-btn:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: var(--text-primary);
+  }
 }
 
 .climate-mode-btn.active {
@@ -2048,9 +2072,11 @@ body.is-reordering {
   transform: translateY(1px) scale(0.95);
 }
 
-.climate-step-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: var(--glass-border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .climate-step-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: var(--glass-border-strong);
+  }
 }
 
 .climate-meter {
@@ -2354,9 +2380,11 @@ html[data-custom-grid="true"][data-collapse-small="true"] .device-card[data-size
   cursor: default;
 }
 
-.device-card.widget-card:hover {
-  border-color: rgba(255, 255, 255, 0.3);
-  border-top-color: rgba(255, 255, 255, 0.46);
+@media (hover: hover) and (pointer: fine) {
+  .device-card.widget-card:hover {
+    border-color: rgba(255, 255, 255, 0.3);
+    border-top-color: rgba(255, 255, 255, 0.46);
+  }
 }
 
 @media (hover: none) and (pointer: coarse), (max-width: 900px) {
@@ -2475,9 +2503,11 @@ html[data-custom-grid="true"][style*="--user-cols: 1"] .device-card.widget-weath
   flex-shrink: 0;
 }
 
-.clock-mode-tab:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.08);
+@media (hover: hover) and (pointer: fine) {
+  .clock-mode-tab:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+  }
 }
 
 .clock-mode-tab.is-active {
@@ -2592,9 +2622,11 @@ html[data-custom-grid="true"][style*="--user-cols: 1"] .device-card.widget-weath
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.clock-preset-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .clock-preset-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+  }
 }
 
 .clock-preset-btn.is-active {
@@ -2655,9 +2687,11 @@ html[data-custom-grid="true"][style*="--user-cols: 1"] .device-card.widget-weath
   color: #dcfce7;
 }
 
-.clock-tool-btn.is-start:hover:not(:disabled) {
-  background: rgba(34, 197, 94, 0.34);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .clock-tool-btn.is-start:hover:not(:disabled) {
+    background: rgba(34, 197, 94, 0.34);
+    color: #ffffff;
+  }
 }
 
 .clock-tool-btn.is-pause {
@@ -2666,15 +2700,19 @@ html[data-custom-grid="true"][style*="--user-cols: 1"] .device-card.widget-weath
   color: #fef3c7;
 }
 
-.clock-tool-btn.is-pause:hover:not(:disabled) {
-  background: rgba(245, 158, 11, 0.36);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .clock-tool-btn.is-pause:hover:not(:disabled) {
+    background: rgba(245, 158, 11, 0.36);
+    color: #ffffff;
+  }
 }
 
-.clock-tool-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.32);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .clock-tool-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.32);
+    color: #ffffff;
+  }
 }
 
 .clock-tool-btn:disabled {

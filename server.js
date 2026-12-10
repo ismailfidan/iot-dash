@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,8 +29,10 @@ import {
 import { esp32Manager } from './src/services/esp32Manager.js';
 import { cameraStreamManager } from './src/camera/cameraStreamManager.js';
 import { go2rtcManager } from './src/camera/go2rtcManager.js';
+import { deckAgentManager } from './src/services/deckAgentManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DECK_ICONS_DIR = path.join(__dirname, 'data', 'deck-icons');
 const PORT = Number(process.env.PORT) || 3004;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
@@ -65,8 +69,67 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '16kb' }));
 app.use(cookieParser());
+
+// Stream Deck özel tuş ikonu (PNG/JPG/WebP) yükleme — sadece bu rota için 1.5 MB gövde izni
+app.post(
+  '/api/admin/deck/upload-icon',
+  requireAdminAuth,
+  express.json({ limit: '1500kb' }),
+  (req, res) => {
+    const rawDataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.trim() : '';
+    const match = rawDataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) {
+      return res.status(400).json({ error: 'Yalnızca PNG, JPG veya WebP görsel yüklenebilir.' });
+    }
+
+    const buf = Buffer.from(match[2], 'base64');
+    if (buf.length < 32 || buf.length > 1024 * 1024) {
+      return res.status(400).json({ error: 'Görsel boyutu 1 MB sınırını aşamaz.' });
+    }
+
+    // Sihirli bayt (magic bytes) doğrulaması: gerçek görsel olmayan dosyaları reddet
+    let ext = null;
+    if (
+      buf.length >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    ) {
+      ext = 'png';
+    } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+      ext = 'jpg';
+    } else if (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      ext = 'webp';
+    }
+
+    if (!ext) {
+      return res.status(400).json({ error: 'Geçersiz görsel dosyası (PNG/JPG/WebP imzası doğrulanamadı).' });
+    }
+
+    try {
+      if (!fs.existsSync(DECK_ICONS_DIR)) {
+        fs.mkdirSync(DECK_ICONS_DIR, { recursive: true });
+      }
+      const filename = `icon_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+      fs.writeFileSync(path.join(DECK_ICONS_DIR, filename), buf);
+      return res.status(201).json({ ok: true, iconUrl: `/deck-icons/${filename}` });
+    } catch {
+      return res.status(500).json({ error: 'Görsel diske kaydedilemedi.' });
+    }
+  }
+);
+
+app.use(express.json({ limit: '16kb' }));
 
 // Brute-force koruması: Giriş denemeleri için sıkı rate limit
 const authLimiter = rateLimit({
@@ -360,6 +423,183 @@ app.delete('/api/admin/cameras/:cameraId', requireAdminAuth, (req, res) => {
   return res.json(result);
 });
 
+// --- Korumalı /admin Stream Deck (PC & Tuş) Yönetimi API'leri ---
+app.post('/api/admin/deck/pcs', requireAdminAuth, (req, res) => {
+  const result = stateManager.createDeckPc(req.body || {}, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(400).json({ error: 'Bilgisayar adı zorunludur.' });
+  }
+  return res.status(201).json(result);
+});
+
+app.put('/api/admin/deck/pcs/:pcId', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateDeckPc(
+    req.params.pcId,
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.delete('/api/admin/deck/pcs/:pcId', requireAdminAuth, (req, res) => {
+  deckAgentManager.disconnectPc(req.params.pcId);
+  const result = stateManager.deleteDeckPc(req.params.pcId, `admin:${req.adminUser?.sub || 'sysadmin'}`);
+  if (!result) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.post('/api/admin/deck/pcs/:pcId/rotate-token', requireAdminAuth, (req, res) => {
+  deckAgentManager.disconnectPc(req.params.pcId);
+  const result = stateManager.regenerateDeckPcToken(
+    req.params.pcId,
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.get('/api/admin/deck/pcs/:pcId/apps', requireAdminAuth, (req, res) => {
+  const pc = stateManager.getDeckPcRaw(req.params.pcId);
+  if (!pc) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  const runtime = deckAgentManager.getRuntimeInfo(pc.id);
+  return res.json({
+    pcId: pc.id,
+    online: runtime.online,
+    hostname: runtime.hostname,
+    apps: deckAgentManager.getDiscoveredApps(pc.id),
+  });
+});
+
+app.post('/api/admin/deck/pcs/:pcId/rescan', requireAdminAuth, (req, res) => {
+  const pc = stateManager.getDeckPcRaw(req.params.pcId);
+  if (!pc) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  const sent = deckAgentManager.requestRescan(pc.id);
+  if (!sent) {
+    return res.status(503).json({ error: 'Bilgisayar ajanı çevrimdışı.' });
+  }
+  return res.json({ ok: true });
+});
+
+app.post('/api/admin/deck/pcs/:pcId/browse', requireAdminAuth, async (req, res) => {
+  const pc = stateManager.getDeckPcRaw(req.params.pcId);
+  if (!pc) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  const mode = req.body?.mode === 'folder' ? 'folder' : 'file';
+  const initialPath = typeof req.body?.initialPath === 'string' ? req.body.initialPath : '';
+  const result = await deckAgentManager.browsePathOnPc(pc.id, mode, initialPath);
+  return res.status(result.status || (result.ok ? 200 : 500)).json(result);
+});
+
+app.get('/api/admin/deck/pcs/:pcId/agent-script', requireAdminAuth, (req, res) => {
+  const pc = stateManager.getDeckPcRaw(req.params.pcId);
+  if (!pc) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  const proto = req.headers['x-forwarded-proto'] === 'https' || req.secure ? 'wss' : 'ws';
+  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+  const wsUrl = `${proto}://${host}/ws/agent`;
+  const script = deckAgentManager.buildAgentScriptForPc(pc, wsUrl);
+  const safeName = pc.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="tfr-deck-agent-${safeName}.ps1"`);
+  return res.send(script);
+});
+
+app.put('/api/admin/deck/grid', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateDeckGridSettings(
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(400).json({ error: 'Geçersiz grid parametreleri.' });
+  }
+  return res.json(result);
+});
+
+app.post('/api/admin/deck/pcs/:pcId/keys', requireAdminAuth, (req, res) => {
+  const result = stateManager.createDeckKey(
+    req.params.pcId,
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(400).json({ error: 'Bilgisayar bulunamadı veya tuş adı geçersiz.' });
+  }
+  return res.status(201).json(result);
+});
+
+app.post('/api/admin/deck/pcs/:pcId/keys-batch', requireAdminAuth, (req, res) => {
+  const items = Array.isArray(req.body?.keys) ? req.body.keys : [];
+  if (items.length === 0) {
+    return res.status(400).json({ error: 'Eklenecek en az bir hazır kontrol seçmelisiniz.' });
+  }
+  const result = stateManager.createDeckKeysBatch(
+    req.params.pcId,
+    items,
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  return res.status(201).json(result);
+});
+
+app.put('/api/admin/deck/pcs/:pcId/keys-order', requireAdminAuth, (req, res) => {
+  const { keyIds } = req.body || {};
+  const result = stateManager.reorderDeckKeys(
+    req.params.pcId,
+    keyIds,
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(400).json({ error: 'Geçersiz tuş sıralama listesi.' });
+  }
+  return res.json(result);
+});
+
+app.put('/api/admin/deck/pcs/:pcId/keys/:keyId', requireAdminAuth, (req, res) => {
+  const result = stateManager.updateDeckKey(
+    req.params.pcId,
+    req.params.keyId,
+    req.body || {},
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Bilgisayar veya tuş bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.delete('/api/admin/deck/pcs/:pcId/keys/:keyId', requireAdminAuth, (req, res) => {
+  const result = stateManager.deleteDeckKey(
+    req.params.pcId,
+    req.params.keyId,
+    `admin:${req.adminUser?.sub || 'sysadmin'}`
+  );
+  if (!result) {
+    return res.status(404).json({ error: 'Bilgisayar veya tuş bulunamadı.' });
+  }
+  return res.json(result);
+});
+
+app.post('/api/admin/deck/pcs/:pcId/keys/:keyId/test', requireAdminAuth, async (req, res) => {
+  const result = await deckAgentManager.triggerKey(req.params.pcId, req.params.keyId);
+  return res.status(result.status || (result.ok ? 200 : 500)).json(result);
+});
+
 // --- Korumalı /admin ESP32 Donanım & Keşif API'leri ---
 app.get('/api/admin/esp32/status', requireAdminAuth, (req, res) => {
   return res.json(esp32Manager.getStatusSnapshot());
@@ -533,6 +773,25 @@ app.post('/api/cameras/:cameraId/ptz/home', requireAuth, async (req, res) => {
   }
 });
 
+// --- Korumalı Stream Deck Aksiyon Tetikleme & Sıralama API'si (Whitelist) ---
+app.post('/api/deck/:pcId/trigger/:keyId', requireAuth, async (req, res) => {
+  const result = await deckAgentManager.triggerKey(req.params.pcId, req.params.keyId);
+  return res.status(result.status || (result.ok ? 200 : 500)).json(result);
+});
+
+app.post('/api/deck/:pcId/reorder', requireAuth, (req, res) => {
+  const { keyIds } = req.body || {};
+  const result = stateManager.reorderDeckKeys(
+    req.params.pcId,
+    keyIds,
+    `client:${req.user?.sub || 'admin'}`
+  );
+  if (!result) {
+    return res.status(400).json({ error: 'Geçersiz tuş sıralama listesi.' });
+  }
+  return res.json({ ok: true, keys: result.keys });
+});
+
 // --- Korumalı State API (WebSocket fallback & ilk yükleme) ---
 app.get('/api/state', requireAuth, (req, res) => {
   return res.json(stateManager.getSnapshot());
@@ -609,6 +868,15 @@ app.get(['/admin', '/admin/'], (req, res) => {
   return res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
+// Stream Deck özel tuş ikonları (data/deck-icons/)
+app.use(
+  '/deck-icons',
+  express.static(DECK_ICONS_DIR, {
+    maxAge: '7d',
+    dotfiles: 'deny',
+  })
+);
+
 // Statik ön yüz dosyaları
 app.use(
   express.static(path.join(__dirname, 'public'), {
@@ -629,6 +897,7 @@ server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
 setupWebSockets(server);
 esp32Manager.attach(stateManager);
+deckAgentManager.attach(stateManager);
 cameraStreamManager.attach(stateManager);
 go2rtcManager.attach(stateManager, cameraStreamManager);
 go2rtcManager.start().catch(() => {});

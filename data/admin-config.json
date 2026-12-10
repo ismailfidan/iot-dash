@@ -30,6 +30,10 @@
         "coolBelow": 18.5,
         "warmAbove": 24
       }
+    },
+    "deckGrid": {
+      "landscapeCols": 5,
+      "portraitCols": 3
     }
   },
   "spaces": [
@@ -73,7 +77,7 @@
           "size": "l",
           "rightControl": "power",
           "icon": "bulb",
-          "on": false,
+          "on": true,
           "safetyDelaySec": null
         },
         {
@@ -126,7 +130,7 @@
           "rightControl": "metric",
           "icon": "blinds",
           "on": true,
-          "value": 80,
+          "value": 43,
           "min": 0,
           "max": 100,
           "unit": "%",
@@ -1001,5 +1005,249 @@
       ]
     }
   ],
-  "updatedAt": 1796904014472
+  "deckPcs": [
+    {
+      "id": "pc-work",
+      "name": "Çalışma PC",
+      "icon": "monitor",
+      "accent": "#a78bfa",
+      "agentToken": "badc791e836fba3bdd660946acdc97250755a1bcdc2da582",
+      "keys": [
+        {
+          "id": "k-playpause",
+          "title": "Oynat / Duraklat",
+          "sub": "Medya Kontrol",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "play_pause",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "play",
+          "accent": "#22c55e"
+        },
+        {
+          "id": "k-vol-down",
+          "title": "Ses Kıs",
+          "sub": "Sistem Sesi -",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "vol_down",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "volumeDown",
+          "accent": "#14b8a6"
+        },
+        {
+          "id": "k-vol-up",
+          "title": "Ses Aç",
+          "sub": "Sistem Sesi +",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "vol_up",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "volumeUp",
+          "accent": "#14b8a6"
+        },
+        {
+          "id": "k-mute",
+          "title": "Sessize Al",
+          "sub": "Sesi Kapat / Aç",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "mute",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "volumeMute",
+          "accent": "#fb7185"
+        },
+        {
+          "id": "k-projects",
+          "title": "Projeler",
+          "sub": "C:\\xampp\\htdocs",
+          "kind": "shortcut",
+          "kindLabel": "Klasör",
+          "actionType": "open_folder",
+          "target": "C:\\xampp\\htdocs",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "folder",
+          "accent": "#f59e0b"
+        },
+        {
+          "id": "k-lock",
+          "title": "Ekranı Kilitle",
+          "sub": "Win + L Güvenlik",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "lock_screen",
+          "target": "",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "lock",
+          "accent": "#f97316"
+        }
+      ]
+    },
+    {
+      "id": "pc-laser",
+      "name": "TekFikir-Fiber PC",
+      "icon": "laptop",
+      "accent": "#fb923c",
+      "agentToken": "b6981e884c893561c3d35fcbf912c746abcb492af27ed5bc",
+      "keys": [
+        {
+          "id": "dk-mxhmfctd-1y5",
+          "title": "Corel Draw 2019",
+          "sub": "Windows Uygulaması",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Program Files\\Corel\\CorelDRAW Graphics Suite 2019\\Programs64\\CorelDRW.exe",
+          "windowStyle": "maximized",
+          "customIcon": "/deck-icons/icon_mxhnrhb4_830de51e.png",
+          "multiTargets": [],
+          "icon": "sun",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "kl-playpause",
+          "title": "Oynat / Duraklat",
+          "sub": "Medya Kontrol",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "play_pause",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "playPause",
+          "accent": "#22c55e"
+        },
+        {
+          "id": "kl-prev",
+          "title": "Önceki Parça",
+          "sub": "Medya Geri",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "prev",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "skipBack",
+          "accent": "#38bdf8"
+        },
+        {
+          "id": "kl-music",
+          "title": "Ses Aç (+)",
+          "sub": "Sistem Sesi +",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "vol_up",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "volumeUp",
+          "accent": "#14b8a6"
+        },
+        {
+          "id": "dk-mxhmoflh-7as",
+          "title": "Ses Kıs (-)",
+          "sub": "Sistem Sesi -",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "vol_down",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "volumeDown",
+          "accent": "#14b8a6"
+        },
+        {
+          "id": "kl-next",
+          "title": "Sonraki Parça",
+          "sub": "Medya İleri",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "next",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "skipForward",
+          "accent": "#38bdf8"
+        },
+        {
+          "id": "kl-mute",
+          "title": "Sessize Al",
+          "sub": "Sesi Kapat / Aç",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "mute",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "volumeMute",
+          "accent": "#fb7185"
+        },
+        {
+          "id": "dk-mxhndtcy-0-20e",
+          "title": "Hesap Makinesi",
+          "sub": "Windows Hesaplayıcı",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Windows\\System32\\calc.exe",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "grid",
+          "accent": "#60a5fa"
+        },
+        {
+          "id": "dk-mxhndu8p-0-twu",
+          "title": "Görev Yöneticisi",
+          "sub": "Sistem Performansı",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Windows\\System32\\taskmgr.exe",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "activity",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "dk-mxhnduo5-0-3v9",
+          "title": "Not Defteri",
+          "sub": "Hızlı Metin Notu",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Windows\\System32\\notepad.exe",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "edit",
+          "accent": "#f59e0b"
+        }
+      ]
+    }
+  ],
+  "updatedAt": 1796916149293
 }

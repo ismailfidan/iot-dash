@@ -101,6 +101,18 @@
           <span class="carousel-pill-icon" data-pill-icon="hub"></span>
           <span class="carousel-pill-label">Sunucu</span>
         </button>
+        <button
+          type="button"
+          class="carousel-nav-pill"
+          role="tab"
+          aria-selected="false"
+          data-carousel-go="3"
+          data-module-id="deck"
+          style="--module-accent: #a78bfa"
+        >
+          <span class="carousel-pill-icon" data-pill-icon="layers"></span>
+          <span class="carousel-pill-label">Deck</span>
+        </button>
       </nav>
 
       <div class="topbar-right">
@@ -248,6 +260,17 @@
         >
           <div id="server-view-root" class="module-page-content"></div>
         </section>
+
+        <!-- Sayfa 4: Stream Deck (Tam Genişlik • PC Bazlı Uygulama & Makro Tuş Paneli) -->
+        <section
+          id="carousel-slide-deck"
+          class="carousel-slide"
+          data-carousel-slide="deck"
+          role="tabpanel"
+          aria-label="Stream Deck"
+        >
+          <div id="deck-view-root" class="module-page-content"></div>
+        </section>
       </div>
 
       <!-- Alt Kiosk Sayfa Göstergesi (Noktalar) -->
@@ -255,6 +278,7 @@
         <button type="button" class="carousel-dot is-active" data-carousel-dot="0" aria-label="Akıllı Alanlar" title="Akıllı Alanlar"></button>
         <button type="button" class="carousel-dot" data-carousel-dot="1" aria-label="Güvenlik Kameraları" title="Güvenlik Kameraları"></button>
         <button type="button" class="carousel-dot" data-carousel-dot="2" aria-label="Sunucu Durumu" title="Sunucu Durumu"></button>
+        <button type="button" class="carousel-dot" data-carousel-dot="3" aria-label="Stream Deck" title="Stream Deck"></button>
       </div>
     </div>
   </div>

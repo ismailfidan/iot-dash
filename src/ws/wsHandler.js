@@ -9,6 +9,7 @@ import {
 import { stateManager } from '../state/stateManager.js';
 import { esp32Manager } from '../services/esp32Manager.js';
 import { go2rtcManager } from '../camera/go2rtcManager.js';
+import { deckAgentManager } from '../services/deckAgentManager.js';
 
 const MAX_WS_PAYLOAD = 16 * 1024; // 16 KB güvenlik sınırı
 
@@ -26,6 +27,11 @@ export function setupWebSockets(server) {
   const cameraWss = new WebSocketServer({
     noServer: true,
     maxPayload: 64 * 1024,
+  });
+
+  const agentWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 256 * 1024,
   });
 
   // HTTP Upgrade isteklerini güvenli şekilde yönlendir
@@ -90,6 +96,32 @@ export function setupWebSockets(server) {
       cameraWss.handleUpgrade(req, socket, head, (ws) => {
         ws.user = session.sub;
         cameraWss.emit('connection', ws, req);
+      });
+      return;
+    }
+
+    if (urlPath === '/ws/agent') {
+      const authHeader = req.headers.authorization || '';
+      let token = '';
+      if (authHeader.startsWith('Bearer ')) {
+        token = authHeader.slice(7).trim();
+      } else {
+        const parsed = new URL(req.url || '/ws/agent', 'http://localhost');
+        token = (parsed.searchParams.get('token') || '').trim();
+      }
+
+      const pc = stateManager.findDeckPcByToken(token);
+      if (!pc) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+
+      socket.setNoDelay?.(true);
+      agentWss.handleUpgrade(req, socket, head, (ws) => {
+        ws.pcId = pc.id;
+        ws.remoteIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
+        agentWss.emit('connection', ws, req);
       });
       return;
     }
@@ -269,6 +301,29 @@ export function setupWebSockets(server) {
     upstream.on('error', cleanup);
   });
 
+  // Windows PC Stream Deck Ajanı (/ws/agent)
+  agentWss.on('connection', (ws) => {
+    ws.isAlive = true;
+    ws.on('pong', () => {
+      ws.isAlive = true;
+    });
+
+    deckAgentManager.registerConnection(ws.pcId, ws, ws.remoteIp);
+
+    ws.on('message', (raw) => {
+      ws.isAlive = true;
+      deckAgentManager.handleMessage(ws.pcId, raw);
+    });
+
+    ws.on('close', () => {
+      deckAgentManager.unregisterConnection(ws.pcId, ws);
+    });
+
+    ws.on('error', () => {
+      deckAgentManager.unregisterConnection(ws.pcId, ws);
+    });
+  });
+
   // ESP32 Manager'a Ana Merkez (/ws/hub) gönderim kancasını bağla
   esp32Manager.setHubSender((payload) => {
     const serialized = JSON.stringify(payload);
@@ -301,7 +356,7 @@ export function setupWebSockets(server) {
 
   // Ölü bağlantıları temizlemek için 15 saniyede bir heartbeat (mobil/tablet Wi-Fi kopmalarını hızlı yakalar)
   const heartbeat = setInterval(() => {
-    for (const wss of [clientWss, hubWss]) {
+    for (const wss of [clientWss, hubWss, agentWss]) {
       for (const ws of wss.clients) {
         if (!ws.isAlive) {
           ws.terminate();

@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +27,216 @@ const ALLOWED_CLOCK_SOURCES = ['server', 'browser'];
 const ALLOWED_HOUR_FORMATS = ['24', '12'];
 const ALLOWED_CAMERA_LENS_MODES = ['dual', 'single'];
 const ALLOWED_CAMERA_STREAM_MODES = ['tas-tech-dual', 'custom-rtsp', 'placeholder'];
+const ALLOWED_DECK_KINDS = ['app', 'media', 'shortcut'];
+const ALLOWED_DECK_ACTION_TYPES = [
+  'launch_app',
+  'open_folder',
+  'open_url',
+  'media_key',
+  'lock_screen',
+  'multi_launch',
+];
+const ALLOWED_MEDIA_KEYS = ['play_pause', 'next', 'prev', 'vol_up', 'vol_down', 'mute'];
+const ALLOWED_WINDOW_STYLES = ['normal', 'maximized', 'minimized'];
+
+function sanitizeCustomIconPath(raw) {
+  if (typeof raw !== 'string') return '';
+  const s = raw.trim();
+  if (/^\/deck-icons\/[a-zA-Z0-9_-]{4,64}\.(png|jpg|jpeg|webp)$/i.test(s)) {
+    return s;
+  }
+  return '';
+}
+
+const DECK_ACTION_KIND_LABELS = {
+  launch_app: 'Uyg',
+  open_folder: 'Klasör',
+  open_url: 'Web',
+  media_key: 'Medya',
+  lock_screen: 'Sistem',
+  multi_launch: 'Makro',
+};
+
+function generateAgentToken() {
+  return crypto.randomBytes(24).toString('hex');
+}
+
+const DEFAULT_DECK_PCS_CONFIG = [
+  {
+    id: 'pc-work',
+    name: 'Çalışma PC',
+    icon: 'monitor',
+    accent: '#a78bfa',
+    keys: [
+      { id: 'k-playpause', title: 'Oynat / Duraklat', sub: 'Medya Kontrol', kind: 'media', actionType: 'media_key', target: 'play_pause', icon: 'play', accent: '#22c55e' },
+      { id: 'k-vol-down', title: 'Ses Kıs', sub: 'Sistem Sesi -', kind: 'media', actionType: 'media_key', target: 'vol_down', icon: 'volumeDown', accent: '#14b8a6' },
+      { id: 'k-vol-up', title: 'Ses Aç', sub: 'Sistem Sesi +', kind: 'media', actionType: 'media_key', target: 'vol_up', icon: 'volumeUp', accent: '#14b8a6' },
+      { id: 'k-mute', title: 'Sessize Al', sub: 'Sesi Kapat / Aç', kind: 'media', actionType: 'media_key', target: 'mute', icon: 'volumeMute', accent: '#fb7185' },
+      { id: 'k-projects', title: 'Projeler', sub: 'C:\\xampp\\htdocs', kind: 'shortcut', actionType: 'open_folder', target: 'C:\\xampp\\htdocs', icon: 'folder', accent: '#f59e0b' },
+      { id: 'k-lock', title: 'Ekranı Kilitle', sub: 'Win + L Güvenlik', kind: 'shortcut', actionType: 'lock_screen', target: '', icon: 'lock', accent: '#f97316' },
+    ],
+  },
+  {
+    id: 'pc-laser',
+    name: 'Atölye Lazer PC',
+    icon: 'laptop',
+    accent: '#fb923c',
+    keys: [
+      { id: 'kl-music', title: 'Oynat / Duraklat', sub: 'Atölye Medya', kind: 'media', actionType: 'media_key', target: 'play_pause', icon: 'speaker', accent: '#22c55e' },
+      { id: 'kl-lock', title: 'Ekranı Kilitle', sub: 'Oturum Kilidi', kind: 'shortcut', actionType: 'lock_screen', target: '', icon: 'lock', accent: '#fb7185' },
+    ],
+  },
+];
+
+function sanitizeDeckTarget(actionType, rawTarget) {
+  const s = String(rawTarget ?? '').trim().slice(0, 420);
+  if (actionType === 'lock_screen' || actionType === 'multi_launch') return '';
+  if (actionType === 'media_key') {
+    return ALLOWED_MEDIA_KEYS.includes(s) ? s : 'play_pause';
+  }
+  if (actionType === 'open_url') {
+    if (!s) return '';
+    if (/^https?:\/\//i.test(s)) return s;
+    return `https://${s}`;
+  }
+  // launch_app / open_folder: kontrol karakterlerini temizle
+  return s.replace(/[\r\n\0]/g, '');
+}
+
+function normalizeDeckKey(raw, idx = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = String(raw.title || '').trim().slice(0, 48);
+  if (!title) return null;
+
+  const id =
+    typeof raw.id === 'string' && raw.id.trim()
+      ? raw.id.trim().slice(0, 48)
+      : `dk-${Date.now().toString(36)}-${idx}`;
+
+  const actionType = ALLOWED_DECK_ACTION_TYPES.includes(raw.actionType)
+    ? raw.actionType
+    : 'launch_app';
+
+  const defaultKind =
+    actionType === 'media_key'
+      ? 'media'
+      : actionType === 'launch_app'
+        ? 'app'
+        : 'shortcut';
+  const kind = ALLOWED_DECK_KINDS.includes(raw.kind) ? raw.kind : defaultKind;
+
+  const accent =
+    typeof raw.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.accent.trim())
+      ? raw.accent.trim()
+      : '#a78bfa';
+
+  const icon =
+    typeof raw.icon === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(raw.icon.trim())
+      ? raw.icon.trim()
+      : 'zap';
+
+  const target = sanitizeDeckTarget(actionType, raw.target);
+  const windowStyle = ALLOWED_WINDOW_STYLES.includes(raw.windowStyle) ? raw.windowStyle : 'normal';
+  const customIcon = sanitizeCustomIconPath(raw.customIcon);
+  const multiTargets =
+    actionType === 'multi_launch' && Array.isArray(raw.multiTargets)
+      ? [...new Set(raw.multiTargets.map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 10)
+      : [];
+
+  return {
+    id,
+    title,
+    sub: String(raw.sub || '').trim().slice(0, 64),
+    kind,
+    kindLabel: DECK_ACTION_KIND_LABELS[actionType] || 'Tuş',
+    actionType,
+    target,
+    windowStyle,
+    customIcon,
+    multiTargets,
+    icon,
+    accent,
+  };
+}
+
+function normalizeDeckPc(raw, idx = 0, existing = null) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name || '').trim().slice(0, 48);
+  if (!name) return null;
+
+  const id =
+    typeof raw.id === 'string' && raw.id.trim()
+      ? raw.id.trim().slice(0, 48)
+      : `pc-${Date.now().toString(36)}-${idx}`;
+
+  const accent =
+    typeof raw.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.accent.trim())
+      ? raw.accent.trim()
+      : '#a78bfa';
+
+  const icon =
+    typeof raw.icon === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(raw.icon.trim())
+      ? raw.icon.trim()
+      : 'monitor';
+
+  let agentToken = existing?.agentToken || '';
+  if (typeof raw.agentToken === 'string' && raw.agentToken.trim().length >= 16) {
+    agentToken = raw.agentToken.trim().slice(0, 128);
+  }
+  if (!agentToken) {
+    agentToken = generateAgentToken();
+  }
+
+  const rawKeys = Array.isArray(raw.keys) ? raw.keys : existing?.keys || [];
+  const keys = rawKeys.map((k, kIdx) => normalizeDeckKey(k, kIdx)).filter(Boolean);
+
+  return {
+    id,
+    name,
+    icon,
+    accent,
+    agentToken,
+    keys,
+  };
+}
+
+function serializeDeckPcForClient(pc, runtimeInfo = null) {
+  return {
+    id: pc.id,
+    name: pc.name,
+    icon: pc.icon,
+    accent: pc.accent,
+    online: Boolean(runtimeInfo?.online),
+    hostname: runtimeInfo?.hostname || '',
+    keys: pc.keys.map((k) => ({
+      id: k.id,
+      title: k.title,
+      sub: k.sub,
+      kind: k.kind,
+      kindLabel: k.kindLabel,
+      actionType: k.actionType,
+      windowStyle: k.windowStyle || 'normal',
+      customIcon: k.customIcon || '',
+      icon: k.icon,
+      accent: k.accent,
+    })),
+  };
+}
+
+function serializeDeckPcForAdmin(pc, runtimeInfo = null) {
+  return {
+    id: pc.id,
+    name: pc.name,
+    icon: pc.icon,
+    accent: pc.accent,
+    agentToken: pc.agentToken,
+    online: Boolean(runtimeInfo?.online),
+    hostname: runtimeInfo?.hostname || '',
+    connectedAt: runtimeInfo?.connectedAt || null,
+    discoveredAppsCount: Array.isArray(runtimeInfo?.discoveredApps) ? runtimeInfo.discoveredApps.length : 0,
+    keys: pc.keys.map((k) => ({ ...k })),
+  };
+}
 
 const DEFAULT_CAMERAS_CONFIG = [
   {
@@ -234,6 +445,27 @@ function serializeCameraForAdmin(cam) {
       streamUrl: l.streamUrl || '',
     })),
   };
+}
+
+function getDefaultDeckGridSettings() {
+  return {
+    landscapeCols: 6,
+    portraitCols: 4,
+  };
+}
+
+function sanitizeDeckGridSettings(raw, current = null) {
+  const base = current ? { ...getDefaultDeckGridSettings(), ...current } : getDefaultDeckGridSettings();
+  if (!raw || typeof raw !== 'object') return base;
+  const lc = Number(raw.landscapeCols);
+  if (Number.isFinite(lc)) {
+    base.landscapeCols = Math.max(1, Math.min(10, Math.round(lc)));
+  }
+  const pc = Number(raw.portraitCols);
+  if (Number.isFinite(pc)) {
+    base.portraitCols = Math.max(1, Math.min(10, Math.round(pc)));
+  }
+  return base;
 }
 
 function getDefaultWidgetSettings() {
@@ -725,9 +957,14 @@ class StateManager extends EventEmitter {
     this.cameras = structuredClone(DEFAULT_CAMERAS_CONFIG)
       .map((cam, idx) => normalizeCamera(cam, idx))
       .filter(Boolean);
+    this.deckPcs = structuredClone(DEFAULT_DECK_PCS_CONFIG)
+      .map((pc, idx) => normalizeDeckPc(pc, idx))
+      .filter(Boolean);
+    this.deckRuntimeProvider = null;
     this.settings = {
       safetyDelaySec: 3, // Genel güvenlik geri sayım süresi (sn, 0 = kapalı)
       widgets: getDefaultWidgetSettings(),
+      deckGrid: getDefaultDeckGridSettings(),
     };
     this.activeScene = null;
     this.hubConnected = false; // Gerçek ESP32 Ana Merkez bağlı mı?
@@ -748,6 +985,7 @@ class StateManager extends EventEmitter {
       if (saved.settings && typeof saved.settings === 'object') {
         this.settings.safetyDelaySec = sanitizeDelay(saved.settings.safetyDelaySec, false);
         this.settings.widgets = sanitizeWidgetSettings(saved.settings.widgets, this.settings.widgets);
+        this.settings.deckGrid = sanitizeDeckGridSettings(saved.settings.deckGrid, this.settings.deckGrid);
       }
 
       if (Array.isArray(saved.spaces) && saved.spaces.length > 0) {
@@ -782,6 +1020,11 @@ class StateManager extends EventEmitter {
           .map((cam, idx) => normalizeCamera(cam, idx))
           .filter(Boolean);
       }
+      if (Array.isArray(saved.deckPcs)) {
+        this.deckPcs = saved.deckPcs
+          .map((pc, idx) => normalizeDeckPc(pc, idx))
+          .filter(Boolean);
+      }
       return true;
     } catch {
       return false;
@@ -799,6 +1042,7 @@ class StateManager extends EventEmitter {
         spaces: this.spaces,
         scenes: this.scenes,
         cameras: this.cameras,
+        deckPcs: this.deckPcs,
         updatedAt: Date.now(),
       };
       fs.writeFileSync(ADMIN_CONFIG_PATH, JSON.stringify(payload, null, 2), 'utf8');
@@ -874,11 +1118,20 @@ class StateManager extends EventEmitter {
     space.devices = reordered;
   }
 
+  setDeckRuntimeProvider(fn) {
+    this.deckRuntimeProvider = typeof fn === 'function' ? fn : null;
+  }
+
+  getDeckRuntimeInfo(pcId) {
+    return this.deckRuntimeProvider ? this.deckRuntimeProvider(pcId) : null;
+  }
+
   getSnapshot() {
     return {
       spaces: this.spaces,
       scenes: this.scenes,
       cameras: this.cameras.map(serializeCameraForClient),
+      deckPcs: this.deckPcs.map((pc) => serializeDeckPcForClient(pc, this.getDeckRuntimeInfo(pc.id))),
       settings: this.settings,
       activeScene: this.activeScene,
       hubConnected: this.hubConnected,
@@ -892,11 +1145,29 @@ class StateManager extends EventEmitter {
     return {
       ...this.getSnapshot(),
       cameras: this.cameras.map(serializeCameraForAdmin),
+      deckPcs: this.deckPcs.map((pc) => serializeDeckPcForAdmin(pc, this.getDeckRuntimeInfo(pc.id))),
     };
   }
 
   getCameraRaw(cameraId) {
     return this.cameras.find((c) => c.id === cameraId) || null;
+  }
+
+  getDeckPcRaw(pcId) {
+    return this.deckPcs.find((p) => p.id === pcId) || null;
+  }
+
+  findDeckPcByToken(token) {
+    if (typeof token !== 'string' || token.length < 16) return null;
+    const providedBuf = Buffer.from(token, 'utf8');
+    for (const pc of this.deckPcs) {
+      if (!pc.agentToken) continue;
+      const expectedBuf = Buffer.from(pc.agentToken, 'utf8');
+      if (providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+        return pc;
+      }
+    }
+    return null;
   }
 
   broadcastFullSnapshot(source = 'admin') {
@@ -1387,6 +1658,193 @@ class StateManager extends EventEmitter {
     };
   }
 
+  // --- Admin: Stream Deck PC & Tuş Yönetimi ---
+  createDeckPc(data, source = 'admin') {
+    if (!data || typeof data !== 'object') return null;
+    const id = `pc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const rawInitialKeys = Array.isArray(data.initialKeys) ? data.initialKeys.slice(0, 24) : [];
+    const initialKeys = rawInitialKeys.map((item, idx) => ({
+      ...item,
+      id: `dk-${Date.now().toString(36)}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+    }));
+    const pc = normalizeDeckPc({ ...data, id, keys: initialKeys }, this.deckPcs.length);
+    if (!pc) return null;
+
+    this.deckPcs.push(pc);
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      pc: serializeDeckPcForAdmin(pc, this.getDeckRuntimeInfo(pc.id)),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  updateDeckPc(pcId, patch, source = 'admin') {
+    const idx = this.deckPcs.findIndex((p) => p.id === pcId);
+    if (idx === -1 || !patch || typeof patch !== 'object') return null;
+
+    const current = this.deckPcs[idx];
+    const merged = normalizeDeckPc(
+      {
+        ...current,
+        ...patch,
+        id: current.id,
+        agentToken: current.agentToken,
+        keys: current.keys,
+      },
+      idx,
+      current
+    );
+    if (!merged) return null;
+
+    this.deckPcs[idx] = merged;
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      pc: serializeDeckPcForAdmin(merged, this.getDeckRuntimeInfo(merged.id)),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  deleteDeckPc(pcId, source = 'admin') {
+    const idx = this.deckPcs.findIndex((p) => p.id === pcId);
+    if (idx === -1) return null;
+
+    this.deckPcs.splice(idx, 1);
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      deletedId: pcId,
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  regenerateDeckPcToken(pcId, source = 'admin') {
+    const pc = this.deckPcs.find((p) => p.id === pcId);
+    if (!pc) return null;
+
+    pc.agentToken = generateAgentToken();
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      pc: serializeDeckPcForAdmin(pc, this.getDeckRuntimeInfo(pc.id)),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  createDeckKey(pcId, data, source = 'admin') {
+    const pc = this.deckPcs.find((p) => p.id === pcId);
+    if (!pc || !data || typeof data !== 'object') return null;
+
+    const id = `dk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const key = normalizeDeckKey({ ...data, id }, pc.keys.length);
+    if (!key) return null;
+
+    pc.keys.push(key);
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      key: { ...key },
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  createDeckKeysBatch(pcId, items, source = 'admin') {
+    const pc = this.deckPcs.find((p) => p.id === pcId);
+    if (!pc || !Array.isArray(items) || items.length === 0) return null;
+
+    const existingSigs = new Set(
+      pc.keys.map((k) => `${k.actionType}::${String(k.target || '').trim().toLowerCase()}`)
+    );
+    const added = [];
+    const baseTs = Date.now().toString(36);
+
+    for (let i = 0; i < Math.min(items.length, 24); i++) {
+      const raw = items[i];
+      if (!raw || typeof raw !== 'object') continue;
+      const id = `dk-${baseTs}-${i}-${Math.random().toString(36).slice(2, 5)}`;
+      const normalized = normalizeDeckKey({ ...raw, id }, pc.keys.length + added.length);
+      if (!normalized) continue;
+
+      const sig = `${normalized.actionType}::${String(normalized.target || '').trim().toLowerCase()}`;
+      if (existingSigs.has(sig)) continue;
+
+      existingSigs.add(sig);
+      pc.keys.push(normalized);
+      added.push({ ...normalized });
+    }
+
+    if (added.length > 0) {
+      this.saveAdminConfigToDisk();
+      this.broadcastFullSnapshot(source);
+    }
+
+    return {
+      added,
+      addedCount: added.length,
+      skippedCount: Math.max(0, Math.min(items.length, 24) - added.length),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  updateDeckKey(pcId, keyId, patch, source = 'admin') {
+    const pc = this.deckPcs.find((p) => p.id === pcId);
+    if (!pc || !patch || typeof patch !== 'object') return null;
+
+    const idx = pc.keys.findIndex((k) => k.id === keyId);
+    if (idx === -1) return null;
+
+    const current = pc.keys[idx];
+    const merged = normalizeDeckKey({ ...current, ...patch, id: current.id }, idx);
+    if (!merged) return null;
+
+    pc.keys[idx] = merged;
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      key: { ...merged },
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  deleteDeckKey(pcId, keyId, source = 'admin') {
+    const pc = this.deckPcs.find((p) => p.id === pcId);
+    if (!pc) return null;
+
+    const idx = pc.keys.findIndex((k) => k.id === keyId);
+    if (idx === -1) return null;
+
+    pc.keys.splice(idx, 1);
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      deletedId: keyId,
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  reorderDeckKeys(pcId, keyIds, source = 'admin') {
+    const pc = this.deckPcs.find((p) => p.id === pcId);
+    if (!pc || !Array.isArray(keyIds)) return null;
+
+    const map = new Map(pc.keys.map((k) => [k.id, k]));
+    const next = [];
+    for (const id of keyIds) {
+      if (typeof id === 'string' && map.has(id)) {
+        next.push(map.get(id));
+        map.delete(id);
+      }
+    }
+    for (const leftover of map.values()) next.push(leftover);
+    pc.keys = next;
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      keys: pc.keys.map((k) => ({ ...k })),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
   /**
    * Admin: Genel sistem güvenlik ve widget ayarlarını günceller
    */
@@ -1398,8 +1856,22 @@ class StateManager extends EventEmitter {
     if (patch.widgets && typeof patch.widgets === 'object') {
       this.settings.widgets = sanitizeWidgetSettings(patch.widgets, this.settings.widgets);
     }
+    if (patch.deckGrid && typeof patch.deckGrid === 'object') {
+      this.settings.deckGrid = sanitizeDeckGridSettings(patch.deckGrid, this.settings.deckGrid);
+    }
     this.saveAdminConfigToDisk();
     return this.broadcastFullSnapshot(source);
+  }
+
+  updateDeckGridSettings(patch, source = 'admin') {
+    if (!patch || typeof patch !== 'object') return null;
+    this.settings.deckGrid = sanitizeDeckGridSettings(patch, this.settings.deckGrid);
+    this.saveAdminConfigToDisk();
+    this.broadcastFullSnapshot(source);
+    return {
+      deckGrid: { ...this.settings.deckGrid },
+      snapshot: this.getAdminSnapshot(),
+    };
   }
 
   /**

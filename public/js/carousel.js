@@ -1,6 +1,7 @@
 /**
- * Ana Modül Carousel Yöneticisi (Sınırlı 1 ↔ 2 ↔ 3 Geçiş)
- * - Üst çubuk hap butonları, alt nokta göstergeleri, dokunmatik/fare yatay kaydırma ve klavye okları
+ * Ana Modül Carousel Yöneticisi (Sınırlı 1 ↔ 2 ↔ 3 ↔ 4 Geçiş)
+ * - Üst çubuk hap butonları, alt nokta göstergeleri, dokunmatik (touch) + fare (mouse) sürükleme,
+ *   yatay trackpad kaydırma ve klavye okları
  * - Slider/dimmer (.has-surface-slider) ve düzenleme modu (is-edit-mode) sırasında kaydırma koruması
  */
 
@@ -24,7 +25,7 @@ export function createModuleCarousel({
   trackEl,
   navEl,
   dotsEl,
-  slides = ['spaces', 'cameras', 'server'],
+  slides = ['spaces', 'cameras', 'server', 'deck'],
   initialIndex = 0,
   isBlocked = () => false,
   onChange = () => {},
@@ -32,9 +33,10 @@ export function createModuleCarousel({
   const total = slides.length;
   let activeIndex = Math.max(0, Math.min(total - 1, initialIndex));
   let suppressClickUntil = 0;
+  let lastWheelAt = 0;
 
-  // Sürükleme durumu
-  let dragState = null;
+  let touchDrag = null;
+  let mouseDrag = null;
 
   function applyPosition(offsetPx = 0, animate = true) {
     if (!trackEl) return;
@@ -104,21 +106,54 @@ export function createModuleCarousel({
     const authOverlay = document.getElementById('auth-overlay');
     const sceneBackdrop = document.getElementById('scene-exec-backdrop');
     const camBackdrop = document.getElementById('camera-preview-backdrop');
+    const deckPcBackdrop = document.getElementById('deck-pc-modal-backdrop');
     const settingsPopover = document.getElementById('device-settings-popover');
 
     if (authOverlay && !authOverlay.classList.contains('hidden')) return true;
     if (sceneBackdrop && !sceneBackdrop.classList.contains('hidden')) return true;
     if (camBackdrop && !camBackdrop.classList.contains('hidden')) return true;
+    if (deckPcBackdrop && !deckPcBackdrop.classList.contains('hidden')) return true;
     if (settingsPopover && !settingsPopover.classList.contains('hidden')) return true;
     return false;
   }
 
   function canStartSwipe(target) {
     if (document.body.classList.contains('is-edit-mode')) return false;
+    if (document.body.classList.contains('is-deck-edit-mode')) return false;
+    if (document.body.classList.contains('is-reordering')) return false;
     if (hasBlockingOverlay()) return false;
     if (isBlocked()) return false;
     if (target && target.closest(INTERACTIVE_SWIPE_BLOCK_SELECTOR)) return false;
     return true;
+  }
+
+  function computeVisualDx(dx) {
+    if ((activeIndex === 0 && dx > 0) || (activeIndex === total - 1 && dx < 0)) {
+      return dx * 0.25;
+    }
+    return dx;
+  }
+
+  function commitDrag(dx, startTime) {
+    const width = viewportEl?.clientWidth || window.innerWidth || 1;
+    const elapsed = Math.max(16, performance.now() - startTime);
+    const velocity = Math.abs(dx) / elapsed; // px/ms
+
+    const distThreshold = Math.min(width * 0.16, 140);
+    const passedDistance = Math.abs(dx) >= distThreshold;
+    const passedFlick = Math.abs(dx) >= 32 && velocity >= 0.26;
+
+    if (Math.abs(dx) > 10) {
+      suppressClickUntil = performance.now() + 260;
+    }
+
+    if ((passedDistance || passedFlick) && dx < 0 && activeIndex < total - 1) {
+      goTo(activeIndex + 1);
+    } else if ((passedDistance || passedFlick) && dx > 0 && activeIndex > 0) {
+      goTo(activeIndex - 1);
+    } else {
+      applyPosition(0, true);
+    }
   }
 
   // Üst çubuk hap tıklamaları
@@ -135,90 +170,152 @@ export function createModuleCarousel({
     goTo(Number(dot.dataset.carouselDot));
   });
 
-  // Dokunmatik & Fare Yatay Kaydırma (Pointer Events)
-  viewportEl?.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+  // --- 1. DOKUNMATİK (TOUCH) KAYDIRMA (Android / iOS Tablet & Telefonlarda %100 Güvenilir) ---
+  viewportEl?.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length !== 1) return;
+      if (!canStartSwipe(e.target)) return;
+      const t = e.touches[0];
+      touchDrag = {
+        id: t.identifier,
+        startX: t.clientX,
+        startY: t.clientY,
+        startTime: performance.now(),
+        axis: null,
+        dx: 0,
+      };
+    },
+    { passive: true }
+  );
+
+  viewportEl?.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!touchDrag) return;
+      const t = [...e.touches].find((item) => item.identifier === touchDrag.id);
+      if (!t) return;
+
+      const dx = t.clientX - touchDrag.startX;
+      const dy = t.clientY - touchDrag.startY;
+
+      if (!touchDrag.axis) {
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (absX < 8 && absY < 8) return;
+
+        if (absX > absY * 1.1) {
+          touchDrag.axis = 'x';
+        } else {
+          touchDrag.axis = 'y';
+          touchDrag = null;
+          return;
+        }
+      }
+
+      if (touchDrag.axis === 'x') {
+        if (e.cancelable) e.preventDefault();
+        touchDrag.dx = dx;
+        applyPosition(computeVisualDx(dx), false);
+      }
+    },
+    { passive: false }
+  );
+
+  function finishTouch() {
+    if (!touchDrag) return;
+    const { axis, dx, startTime } = touchDrag;
+    touchDrag = null;
+    if (axis !== 'x') return;
+    commitDrag(dx, startTime);
+  }
+
+  viewportEl?.addEventListener('touchend', finishTouch, { passive: true });
+  viewportEl?.addEventListener('touchcancel', finishTouch, { passive: true });
+
+  // --- 2. FARE (MOUSE) SÜRÜKLEME (Masaüstü / Kiosk Tarayıcı) ---
+  viewportEl?.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
     if (!canStartSwipe(e.target)) return;
 
-    dragState = {
-      pointerId: e.pointerId,
-      pointerType: e.pointerType,
+    mouseDrag = {
       startX: e.clientX,
       startY: e.clientY,
-      lastX: e.clientX,
       startTime: performance.now(),
-      axis: null, // 'x' | 'y' | null
+      axis: null,
       dx: 0,
     };
   });
 
-  viewportEl?.addEventListener('pointermove', (e) => {
-    if (!dragState || e.pointerId !== dragState.pointerId) return;
+  window.addEventListener('mousemove', (e) => {
+    if (!mouseDrag) return;
+    if ((e.buttons & 1) === 0) {
+      const { axis, dx, startTime } = mouseDrag;
+      mouseDrag = null;
+      if (axis === 'x') commitDrag(dx, startTime);
+      return;
+    }
 
-    const dx = e.clientX - dragState.startX;
-    const dy = e.clientY - dragState.startY;
-    dragState.lastX = e.clientX;
+    const dx = e.clientX - mouseDrag.startX;
+    const dy = e.clientY - mouseDrag.startY;
 
-    if (!dragState.axis) {
+    if (!mouseDrag.axis) {
       const absX = Math.abs(dx);
       const absY = Math.abs(dy);
-      if (absX < 12 && absY < 12) return;
+      if (absX < 8 && absY < 8) return;
 
-      if (absX > absY * 1.25) {
-        dragState.axis = 'x';
-        try {
-          viewportEl.setPointerCapture(e.pointerId);
-        } catch {
-          // Capture desteklenmiyorsa sessizce devam et
-        }
+      if (absX > absY * 1.1) {
+        mouseDrag.axis = 'x';
       } else {
-        dragState.axis = 'y';
-        dragState = null;
+        mouseDrag.axis = 'y';
+        mouseDrag = null;
         return;
       }
     }
 
-    if (dragState.axis === 'x') {
-      // Sınırlı geçiş: uç noktalarda hafif direnç (0.26x)
-      let visualDx = dx;
-      if ((activeIndex === 0 && dx > 0) || (activeIndex === total - 1 && dx < 0)) {
-        visualDx = dx * 0.26;
-      }
-      dragState.dx = dx;
-      applyPosition(visualDx, false);
+    if (mouseDrag.axis === 'x') {
+      e.preventDefault();
+      mouseDrag.dx = dx;
+      applyPosition(computeVisualDx(dx), false);
     }
   });
 
-  function finishDrag(e) {
-    if (!dragState || (e && e.pointerId !== dragState.pointerId)) return;
-
-    const { axis, dx, startTime } = dragState;
-    dragState = null;
-
+  window.addEventListener('mouseup', () => {
+    if (!mouseDrag) return;
+    const { axis, dx, startTime } = mouseDrag;
+    mouseDrag = null;
     if (axis !== 'x') return;
+    commitDrag(dx, startTime);
+  });
 
-    const width = viewportEl?.clientWidth || window.innerWidth || 1;
-    const elapsed = Math.max(16, performance.now() - startTime);
-    const velocity = Math.abs(dx) / elapsed; // px/ms
-
-    const passedDistance = Math.abs(dx) > width * 0.2;
-    const passedFlick = Math.abs(dx) > 42 && velocity > 0.36;
-
-    if (Math.abs(dx) > 14) {
-      suppressClickUntil = performance.now() + 220;
+  // Düzenleme modu dışındayken native görsel/buton sürüklemeyi engelle ki fare kaydırma kesilmesin
+  viewportEl?.addEventListener('dragstart', (e) => {
+    if (!document.body.classList.contains('is-edit-mode')) {
+      e.preventDefault();
     }
+  });
 
-    if ((passedDistance || passedFlick) && dx < 0 && activeIndex < total - 1) {
-      goTo(activeIndex + 1);
-    } else if ((passedDistance || passedFlick) && dx > 0 && activeIndex > 0) {
-      goTo(activeIndex - 1);
-    } else {
-      applyPosition(0, true);
-    }
-  }
+  // --- 3. YATAY TRACKPAD / FARE TEKERLEĞİ KAYDIRMA ---
+  viewportEl?.addEventListener(
+    'wheel',
+    (e) => {
+      if (!canStartSwipe(e.target)) return;
+      const absX = Math.abs(e.deltaX);
+      const absY = Math.abs(e.deltaY);
+      if (absX < 28 || absX < absY * 1.8) return;
 
-  viewportEl?.addEventListener('pointerup', finishDrag);
-  viewportEl?.addEventListener('pointercancel', finishDrag);
+      const now = performance.now();
+      if (now - lastWheelAt < 450) return;
+      lastWheelAt = now;
+
+      if (e.deltaX > 0 && activeIndex < total - 1) {
+        goTo(activeIndex + 1);
+      } else if (e.deltaX < 0 && activeIndex > 0) {
+        goTo(activeIndex - 1);
+      }
+    },
+    { passive: true }
+  );
 
   // Yatay sürükleme sonrası istem dışı kart/buton tıklamasını engelle
   viewportEl?.addEventListener(
