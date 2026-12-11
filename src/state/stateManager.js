@@ -969,18 +969,35 @@ class StateManager extends EventEmitter {
     this.activeScene = null;
     this.hubConnected = false; // Gerçek ESP32 Ana Merkez bağlı mı?
     this.lastSyncAt = Date.now();
+    this.configUpdatedAt = null;
     const loadedAdminConfig = this.loadAdminConfigFromDisk();
     if (!loadedAdminConfig) {
       this.loadLayoutFromDisk();
     }
   }
 
+  getRecordCounts() {
+    const spaces = this.spaces.length;
+    const devices = this.spaces.reduce((acc, s) => acc + (Array.isArray(s.devices) ? s.devices.length : 0), 0);
+    const scenes = this.scenes.length;
+    const cameras = this.cameras.length;
+    const deckPcs = this.deckPcs.length;
+    const deckKeys = this.deckPcs.reduce((acc, p) => acc + (Array.isArray(p.keys) ? p.keys.length : 0), 0);
+    return { spaces, devices, scenes, cameras, deckPcs, deckKeys };
+  }
+
   loadAdminConfigFromDisk() {
     try {
-      if (!fs.existsSync(ADMIN_CONFIG_PATH)) return false;
+      if (!fs.existsSync(ADMIN_CONFIG_PATH)) {
+        console.warn('[StateManager] data/admin-config.json bulunamadı; varsayılan yapılandırma kullanılıyor.');
+        return false;
+      }
       const raw = fs.readFileSync(ADMIN_CONFIG_PATH, 'utf8');
       const saved = JSON.parse(raw);
-      if (!saved || typeof saved !== 'object') return false;
+      if (!saved || typeof saved !== 'object') {
+        console.error('[StateManager] data/admin-config.json geçersiz JSON nesnesi içeriyor.');
+        return false;
+      }
 
       if (saved.settings && typeof saved.settings === 'object') {
         this.settings.safetyDelaySec = sanitizeDelay(saved.settings.safetyDelaySec, false);
@@ -1025,8 +1042,14 @@ class StateManager extends EventEmitter {
           .map((pc, idx) => normalizeDeckPc(pc, idx))
           .filter(Boolean);
       }
+      this.configUpdatedAt = typeof saved.updatedAt === 'number' ? saved.updatedAt : Date.now();
+      const k = this.getRecordCounts();
+      console.log(
+        `[StateManager] admin-config.json yüklendi → ${k.spaces} oda, ${k.devices} cihaz, ${k.scenes} senaryo, ${k.cameras} kamera, ${k.deckPcs} Deck PC (${k.deckKeys} tuş)`
+      );
       return true;
-    } catch {
+    } catch (err) {
+      console.error('[StateManager] data/admin-config.json yüklenirken hata oluştu:', err?.message || err);
       return false;
     }
   }
@@ -1037,18 +1060,32 @@ class StateManager extends EventEmitter {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
+      const now = Date.now();
+      this.configUpdatedAt = now;
       const payload = {
         settings: this.settings,
         spaces: this.spaces,
         scenes: this.scenes,
         cameras: this.cameras,
         deckPcs: this.deckPcs,
-        updatedAt: Date.now(),
+        updatedAt: now,
       };
       fs.writeFileSync(ADMIN_CONFIG_PATH, JSON.stringify(payload, null, 2), 'utf8');
-    } catch {
-      // Disk yazma hatası çalışma zamanını kesmez
+    } catch (err) {
+      console.error('[StateManager] data/admin-config.json yazılamadı:', err?.message || err);
     }
+  }
+
+  buildLayoutObject() {
+    const data = {};
+    for (const space of this.spaces) {
+      data[space.id] = space.devices.map((d) => ({
+        id: d.id,
+        size: d.size || 'm',
+        rightControl: d.rightControl || 'metric',
+      }));
+    }
+    return data;
   }
 
   loadLayoutFromDisk() {
@@ -1063,8 +1100,8 @@ class StateManager extends EventEmitter {
         if (!Array.isArray(items)) continue;
         this.applySpaceLayoutItems(space, items);
       }
-    } catch {
-      // Bozuk veya okunamayan layout dosyasında varsayılan config ile devam et
+    } catch (err) {
+      console.error('[StateManager] data/layout.json okunamadı:', err?.message || err);
     }
   }
 
@@ -1074,18 +1111,183 @@ class StateManager extends EventEmitter {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
-      const data = {};
-      for (const space of this.spaces) {
-        data[space.id] = space.devices.map((d) => ({
-          id: d.id,
-          size: d.size || 'm',
-          rightControl: d.rightControl || 'metric',
-        }));
-      }
+      const data = this.buildLayoutObject();
       fs.writeFileSync(LAYOUT_FILE_PATH, JSON.stringify(data, null, 2), 'utf8');
-    } catch {
-      // Disk yazma hatası olursa çalışma zamanını kesme
+    } catch (err) {
+      console.error('[StateManager] data/layout.json yazılamadı:', err?.message || err);
     }
+  }
+
+  exportBackupBundle() {
+    return {
+      format: 'tfr-iot-backup',
+      version: 1,
+      exportedAt: Date.now(),
+      counts: this.getRecordCounts(),
+      config: {
+        settings: structuredClone(this.settings),
+        spaces: structuredClone(this.spaces),
+        scenes: structuredClone(this.scenes),
+        cameras: structuredClone(this.cameras),
+        deckPcs: structuredClone(this.deckPcs),
+        updatedAt: this.configUpdatedAt || Date.now(),
+      },
+      layout: this.buildLayoutObject(),
+    };
+  }
+
+  importBackupBundle(rawInput, source = 'admin:backup-import') {
+    if (!rawInput || typeof rawInput !== 'object') {
+      return { ok: false, error: 'Geçersiz yedek dosyası (JSON nesnesi bekleniyor).' };
+    }
+
+    const cfg =
+      rawInput.format === 'tfr-iot-backup' && rawInput.config && typeof rawInput.config === 'object'
+        ? rawInput.config
+        : rawInput;
+
+    const hasAnyKnownSection =
+      Array.isArray(cfg.spaces) ||
+      Array.isArray(cfg.scenes) ||
+      Array.isArray(cfg.cameras) ||
+      Array.isArray(cfg.deckPcs) ||
+      (cfg.settings && typeof cfg.settings === 'object');
+
+    if (!hasAnyKnownSection) {
+      return {
+        ok: false,
+        error: 'Yedek dosyasında geçerli bir yapılandırma (spaces, cameras, deckPcs veya settings) bulunamadı.',
+      };
+    }
+
+    const nextSettings = structuredClone(this.settings);
+    if (cfg.settings && typeof cfg.settings === 'object') {
+      if (cfg.settings.safetyDelaySec !== undefined) {
+        nextSettings.safetyDelaySec = sanitizeDelay(cfg.settings.safetyDelaySec, false);
+      }
+      if (cfg.settings.widgets && typeof cfg.settings.widgets === 'object') {
+        nextSettings.widgets = sanitizeWidgetSettings(cfg.settings.widgets, nextSettings.widgets);
+      }
+      if (cfg.settings.deckGrid && typeof cfg.settings.deckGrid === 'object') {
+        nextSettings.deckGrid = sanitizeDeckGridSettings(cfg.settings.deckGrid, nextSettings.deckGrid);
+      }
+    }
+
+    let nextSpaces = this.spaces;
+    if (Array.isArray(cfg.spaces)) {
+      if (cfg.spaces.length === 0) {
+        return { ok: false, error: 'Yedekte en az 1 oda (space) bulunmalıdır.' };
+      }
+      const seenSpaceIds = new Set();
+      const parsedSpaces = [];
+      for (let idx = 0; idx < cfg.spaces.length; idx++) {
+        const s = cfg.spaces[idx];
+        if (!s || typeof s !== 'object') continue;
+        const id =
+          typeof s.id === 'string' && s.id.trim()
+            ? s.id.trim().slice(0, 48)
+            : `space-${Date.now().toString(36)}-${idx}`;
+        if (seenSpaceIds.has(id)) continue;
+        seenSpaceIds.add(id);
+
+        const node = normalizeNode(s.node, idx);
+        const accent =
+          typeof s.theme?.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.theme.accent.trim())
+            ? s.theme.accent.trim()
+            : '#38bdf8';
+        const glow =
+          typeof s.theme?.glow === 'string' && s.theme.glow.trim()
+            ? s.theme.glow.trim().slice(0, 64)
+            : 'rgba(56, 189, 248, 0.22)';
+
+        const seenDevIds = new Set();
+        const devices = [];
+        if (Array.isArray(s.devices)) {
+          for (const d of s.devices) {
+            if (!d || typeof d !== 'object') continue;
+            const devId =
+              typeof d.id === 'string' && d.id.trim()
+                ? d.id.trim().slice(0, 64)
+                : `dev-${Date.now().toString(36)}-${devices.length}`;
+            if (seenDevIds.has(devId)) continue;
+            seenDevIds.add(devId);
+            const dev = normalizeDeviceForType({ ...d, id: devId }, d.type);
+            if (dev.type !== 'wol' && d.hardware) {
+              const cleanHw = sanitizeHardwareConfig(d.hardware, node.model);
+              if (cleanHw) dev.hardware = cleanHw;
+              else delete dev.hardware;
+            }
+            devices.push(dev);
+          }
+        }
+
+        parsedSpaces.push({
+          ...s,
+          id,
+          name: sanitizeText(s.name, 40) || `Oda ${idx + 1}`,
+          subtitle: sanitizeText(s.subtitle, 80) || '',
+          icon: sanitizeIcon(s.icon, 'home'),
+          theme: { accent, glow },
+          node,
+          sensors:
+            s.sensors && typeof s.sensors === 'object'
+              ? {
+                  temperature: Number.isFinite(Number(s.sensors.temperature)) ? Number(s.sensors.temperature) : 22,
+                  humidity: Number.isFinite(Number(s.sensors.humidity)) ? Number(s.sensors.humidity) : 45,
+                  airQuality: sanitizeText(s.sensors.airQuality, 24) || 'İyi',
+                }
+              : { temperature: 22, humidity: 45, airQuality: 'İyi' },
+          sensorCalibration: sanitizeSensorCalibration(s.sensorCalibration),
+          widgets: resolveDefaultSpaceWidgets(s),
+          devices,
+        });
+      }
+      if (parsedSpaces.length === 0) {
+        return { ok: false, error: 'Yedekte geçerli oda verisi okunamadı.' };
+      }
+      nextSpaces = parsedSpaces;
+    }
+
+    const nextScenes = Array.isArray(cfg.scenes)
+      ? cfg.scenes.map((sc, idx) => normalizeScene(sc, idx)).filter(Boolean)
+      : this.scenes;
+
+    const nextCameras = Array.isArray(cfg.cameras)
+      ? cfg.cameras.map((cam, idx) => normalizeCamera(cam, idx)).filter(Boolean)
+      : this.cameras;
+
+    const nextDeckPcs = Array.isArray(cfg.deckPcs)
+      ? cfg.deckPcs.map((pc, idx) => normalizeDeckPc(pc, idx)).filter(Boolean)
+      : this.deckPcs;
+
+    this.settings = nextSettings;
+    this.spaces = nextSpaces;
+    this.scenes = nextScenes;
+    this.cameras = nextCameras;
+    this.deckPcs = nextDeckPcs;
+
+    if (rawInput.layout && typeof rawInput.layout === 'object') {
+      for (const space of this.spaces) {
+        const items = rawInput.layout[space.id];
+        if (Array.isArray(items)) {
+          this.applySpaceLayoutItems(space, items);
+        }
+      }
+    }
+
+    this.saveAdminConfigToDisk();
+    this.saveLayoutToDisk();
+    this.broadcastFullSnapshot(source);
+
+    const counts = this.getRecordCounts();
+    console.log(
+      `[StateManager] Yedek içeri aktarıldı (${source}) → ${counts.spaces} oda, ${counts.devices} cihaz, ${counts.scenes} senaryo, ${counts.cameras} kamera, ${counts.deckPcs} Deck PC (${counts.deckKeys} tuş)`
+    );
+    return {
+      ok: true,
+      counts,
+      adminSnapshot: this.getAdminSnapshot(),
+    };
   }
 
   applySpaceLayoutItems(space, items) {

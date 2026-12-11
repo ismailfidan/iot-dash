@@ -4,6 +4,24 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-11 13:38] — Sunucu Güncelleme Senkronizasyonu (`update.sh`), `/admin` JSON Yedekle/İçe Aktar & Canlı Doğrulama
+- **Özet:**
+  1. **`update.sh` Kayıt Senkronizasyonu & Otomatik Servis Algılama:** Güncelleme sırasında eski Node sürecinin RAM'deki eski veriyi diske yazmasını engellemek için servis `git reset --hard origin/main` öncesinde durdurulur; `data/admin-config.json`, `data/layout.json` ve `data/deck-icons/` varsayılan olarak Git/local kayıtlarıyla senkronize edilir (sunucu kayıtlarını korumak için `--keep-server-data` bayrağı eklendi). `/tmp/tfr-iot-backup-*` güvenlik yedeği alınır, `data/` dosya sahipliği ve yazma izinleri korunur, **aaPanel Node Manager**, **PM2** ve **systemd** otomatik algılanıp yeniden başlatılır ve işlem sonunda disk + canlı `GET /api/health` kayıt sayıları karşılaştırılarak raporlanır.
+  2. **Tanı Logları & `/api/health` (`stateManager.js`, `server.js`):** `loadAdminConfigFromDisk()` ve `saveAdminConfigToDisk()` artık sessiz hata yutmaz; başlangıçta yüklenen oda/cihaz/senaryo/kamera/Stream Deck PC & tuş sayıları konsola loglanır. Yalnızca yerel `127.0.0.1` loopback erişimine kayıt özetini dönen `GET /api/health` ucu eklendi.
+  3. **`/admin` → Yedek & Aktarım (JSON Export / Import):** `GET /api/admin/backup/export` ve `POST /api/admin/backup/import` (magic-byte doğrulamalı özel ikon paketleme + tam şema sanitizasyonu) uçları ile `/admin` sol menüsüne **Yedek & Aktarım** sayfası eklendi; tüm kayıtlar (veya doğrudan `data/admin-config.json`) önizleme + onay ile tek tıkla aktarılabilir.
+  4. **`scripts/git-push.mjs` Özeti:** Push sırasında yerel `data/admin-config.json` kayıt sayıları ve değişen `data/` dosyaları özet olarak yazdırılır.
+- **Etkilenen Dosyalar:**
+  - `update.sh`
+  - `scripts/git-push.mjs`
+  - `src/state/stateManager.js`
+  - `server.js`
+  - `public/admin.html`
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+- **Geri Alma (Rollback):** İlgili dosyalar `git checkout 1864df7 -- update.sh scripts/git-push.mjs src/state/stateManager.js server.js public/admin.html public/js/admin.js public/css/admin.css` komutuyla önceki sürüme döndürülebilir.
+
+---
+
 ## [2026-12-10 18:27] — Yol Haritası Güncellemesi: Faz 5 Güvenlik Kameraları NVR & Gelişmiş ONVIF Kontrol Planı
 - **Özet:** Yakın gelecek yol haritasına (`docs/SYSTEM_PLAN_AND_RULES.md` — Faz 5) yerel sunucu NVR kayıt arşivi, geçmiş kayıt oynatma, ONVIF yetenek taraması, canlı ses/backchannel, PTZ devriye, anlık fotoğraf, saat senkronizasyonu ve hareket-IoT otomasyon planı (`docs/CAMERA_NVR_AND_CONTROLS_PLAN.md`) eklendi.
 - **Etkilenen Dosyalar:**

@@ -265,6 +265,8 @@ const navCamerasBtn = document.getElementById('nav-cameras-btn');
 const navCamerasBadge = document.getElementById('nav-cameras-badge');
 const navDeckBtn = document.getElementById('nav-deck-btn');
 const navDeckBadge = document.getElementById('nav-deck-badge');
+const navBackupBtn = document.getElementById('nav-backup-btn');
+const navBackupBadge = document.getElementById('nav-backup-badge');
 const dockEsp32Btn = document.getElementById('dock-esp32-btn');
 const dockWidgetsBtn = document.getElementById('dock-widgets-btn');
 
@@ -279,6 +281,8 @@ document.getElementById('nav-esp32-icon').innerHTML = getIcon('cpu');
 document.getElementById('nav-widgets-icon').innerHTML = getIcon('sliders');
 document.getElementById('nav-cameras-icon').innerHTML = getIcon('camera');
 document.getElementById('nav-deck-icon').innerHTML = getIcon('layers');
+const navBackupIconEl = document.getElementById('nav-backup-icon');
+if (navBackupIconEl) navBackupIconEl.innerHTML = getIcon('hardDrive');
 
 let configState = null;
 let esp32Status = null;
@@ -343,6 +347,7 @@ async function loadConfig() {
     activeView !== 'widgets' &&
     activeView !== 'cameras' &&
     activeView !== 'deck' &&
+    activeView !== 'backup' &&
     !configState.spaces.some((s) => s.id === activeView)
   ) {
     activeView = 'safety';
@@ -421,6 +426,8 @@ function renderAll() {
     renderCamerasView();
   } else if (activeView === 'deck') {
     renderDeckView();
+  } else if (activeView === 'backup') {
+    renderBackupView();
   } else {
     renderSpaceView(activeView);
   }
@@ -483,6 +490,7 @@ function renderSidebar() {
     navDeckBadge.textContent = onlineCount > 0 ? `${onlineCount}/${deckPcs.length}` : String(deckPcs.length);
   }
   navDeckBtn?.classList.toggle('active', activeView === 'deck');
+  navBackupBtn?.classList.toggle('active', activeView === 'backup');
 
   spaceNavEl.innerHTML = configState.spaces
     .map((space) => {
@@ -5361,6 +5369,253 @@ function renderDeckKeyFormPage(pcId, keyId) {
   });
 }
 
+function renderBackupView() {
+  const spaces = Array.isArray(configState?.spaces) ? configState.spaces : [];
+  const totalDevices = spaces.reduce((acc, s) => acc + (Array.isArray(s.devices) ? s.devices.length : 0), 0);
+  const scenes = Array.isArray(configState?.scenes) ? configState.scenes : [];
+  const cameras = Array.isArray(configState?.cameras) ? configState.cameras : [];
+  const deckPcs = Array.isArray(configState?.deckPcs) ? configState.deckPcs : [];
+  const totalDeckKeys = deckPcs.reduce((acc, p) => acc + (Array.isArray(p.keys) ? p.keys.length : 0), 0);
+
+  let parsedBackup = null;
+  let selectedFileName = '';
+
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:#38bdf8">${getIcon('hardDrive')}</div>
+        <div>
+          <h2>Yedekleme &amp; Veri Aktarımı</h2>
+          <p>Local ve canlı sunucu arasında tüm odaları, cihazları, kameraları, senaryoları ve Stream Deck kayıtlarını tek dosyada taşıyın</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="admin-guide-bar">
+      <span><strong>Nasıl Çalışır?</strong> Local bilgisayarınızdaki <code>/admin</code> panelinden <strong>Tam Yedeği İndir</strong> deyip oluşan <code>.json</code> dosyasını sunucudaki bu ekrandan yükleyebilirsiniz. Ayrıca <code>data/admin-config.json</code> dosyası da doğrudan yüklenebilir.</span>
+    </div>
+
+    <div class="backup-stats-grid">
+      <div class="backup-stat-card">
+        <span class="backup-stat-val">${spaces.length}</span>
+        <span class="backup-stat-lbl">Oda</span>
+      </div>
+      <div class="backup-stat-card">
+        <span class="backup-stat-val">${totalDevices}</span>
+        <span class="backup-stat-lbl">Cihaz</span>
+      </div>
+      <div class="backup-stat-card">
+        <span class="backup-stat-val">${scenes.length}</span>
+        <span class="backup-stat-lbl">Senaryo</span>
+      </div>
+      <div class="backup-stat-card">
+        <span class="backup-stat-val">${cameras.length}</span>
+        <span class="backup-stat-lbl">Kamera</span>
+      </div>
+      <div class="backup-stat-card">
+        <span class="backup-stat-val">${deckPcs.length}</span>
+        <span class="backup-stat-lbl">Stream Deck PC</span>
+      </div>
+      <div class="backup-stat-card">
+        <span class="backup-stat-val">${totalDeckKeys}</span>
+        <span class="backup-stat-lbl">Deck Tuşu</span>
+      </div>
+    </div>
+
+    <div class="backup-split-grid">
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <div class="admin-card-title">1. Tam Yedeği Dışa Aktar (.json)</div>
+            <div class="admin-card-sub">Tüm odalar, cihazlar, kameralar (akış bilgileri dahil), senaryolar, widget ayarları, Stream Deck tuşları ve yüklenen özel tuş ikonları tek JSON paketinde indirilir.</div>
+          </div>
+        </div>
+        <div class="backup-card-body">
+          <div class="backup-note-box">
+            İndirilen dosya kamera şifreleri ve Stream Deck ajan anahtarlarını içerir; güvenilir ortamda saklayın.
+          </div>
+          <div class="admin-actions-row" style="justify-content:flex-start">
+            <button type="button" id="btn-backup-export" class="admin-btn admin-btn-primary">
+              ${getIcon('hardDrive')}
+              <span>Tam Yedeği İndir (.json)</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <div class="admin-card-title">2. Yedekten İçe Aktar (Geri Yükle)</div>
+            <div class="admin-card-sub">İndirdiğiniz <code>tfr-iot-yedek-*.json</code> dosyasını veya doğrudan local <code>data/admin-config.json</code> dosyasını seçin.</div>
+          </div>
+        </div>
+        <div class="backup-card-body">
+          <label class="backup-file-picker" for="backup-file-input">
+            <input type="file" id="backup-file-input" accept="application/json,.json" hidden />
+            <span class="backup-file-icon">${getIcon('upload')}</span>
+            <span class="backup-file-text" id="backup-file-label">JSON yedek dosyası seçmek için tıklayın</span>
+          </label>
+
+          <div id="backup-preview-box" class="backup-preview-box hidden"></div>
+
+          <div class="admin-actions-row" style="justify-content:flex-start">
+            <button type="button" id="btn-backup-import" class="admin-btn admin-btn-accent" disabled>
+              ${getIcon('check')}
+              <span>Seçili Yedeği Sunucuya Uygula</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="admin-card" style="margin-top:14px">
+      <div class="admin-card-head">
+        <div>
+          <div class="admin-card-title">Git ile Otomatik Senkronizasyon Komutları</div>
+          <div class="admin-card-sub">Local'de yaptığınız kod ve kayıt değişikliklerini sunucuya tek adımda aktarmak için:</div>
+        </div>
+      </div>
+      <div class="backup-cmd-grid">
+        <div class="backup-cmd-item">
+          <span class="backup-cmd-label">1. Local PC (Windows) — Kayıtları &amp; Kodu GitHub'a Gönder:</span>
+          <code class="backup-code-box">node scripts/git-push.mjs "guncelleme"</code>
+        </div>
+        <div class="backup-cmd-item">
+          <span class="backup-cmd-label">2. Canlı Sunucu (Linux) — Kod + Local Kayıtları Çek &amp; Yeniden Başlat:</span>
+          <code class="backup-code-box">./update.sh</code>
+        </div>
+        <div class="backup-cmd-item">
+          <span class="backup-cmd-label">İsteğe Bağlı — Sadece Kodu Güncelle (Sunucu Kayıtlarını Koru):</span>
+          <code class="backup-code-box">./update.sh --keep-server-data</code>
+        </div>
+      </div>
+    </section>
+  `;
+
+  const exportBtn = document.getElementById('btn-backup-export');
+  const fileInput = document.getElementById('backup-file-input');
+  const fileLabel = document.getElementById('backup-file-label');
+  const previewBox = document.getElementById('backup-preview-box');
+  const importBtn = document.getElementById('btn-backup-import');
+
+  exportBtn?.addEventListener('click', async () => {
+    exportBtn.disabled = true;
+    try {
+      const res = await fetch('/api/admin/backup/export', { credentials: 'same-origin' });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Yedek oluşturulamadı.');
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get('Content-Disposition') || '';
+      const fnMatch = cd.match(/filename="([^"]+)"/);
+      const filename = fnMatch ? fnMatch[1] : `tfr-iot-yedek-${Date.now()}.json`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Tam yedek indirildi: ${filename}`);
+    } catch (err) {
+      showToast(err.message || 'Yedek indirilemedi.');
+    } finally {
+      exportBtn.disabled = false;
+    }
+  });
+
+  fileInput?.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    parsedBackup = null;
+    selectedFileName = '';
+    importBtn.disabled = true;
+    previewBox.classList.add('hidden');
+    if (!file) {
+      fileLabel.textContent = 'JSON yedek dosyası seçmek için tıklayın';
+      return;
+    }
+    try {
+      const text = await file.text();
+      const json = JSON.parse(text);
+      const cfg =
+        json && json.format === 'tfr-iot-backup' && json.config && typeof json.config === 'object'
+          ? json.config
+          : json;
+      const pSpaces = Array.isArray(cfg?.spaces) ? cfg.spaces.length : 0;
+      const pDevices = Array.isArray(cfg?.spaces)
+        ? cfg.spaces.reduce((acc, s) => acc + (Array.isArray(s.devices) ? s.devices.length : 0), 0)
+        : 0;
+      const pScenes = Array.isArray(cfg?.scenes) ? cfg.scenes.length : 0;
+      const pCameras = Array.isArray(cfg?.cameras) ? cfg.cameras.length : 0;
+      const pDeckPcs = Array.isArray(cfg?.deckPcs) ? cfg.deckPcs.length : 0;
+      const pDeckKeys = Array.isArray(cfg?.deckPcs)
+        ? cfg.deckPcs.reduce((acc, p) => acc + (Array.isArray(p.keys) ? p.keys.length : 0), 0)
+        : 0;
+      const pIcons =
+        json?.deckIcons && typeof json.deckIcons === 'object' && !Array.isArray(json.deckIcons)
+          ? Object.keys(json.deckIcons).length
+          : 0;
+
+      if (pSpaces === 0 && pCameras === 0 && pDeckPcs === 0 && pScenes === 0) {
+        throw new Error('Bu JSON dosyasında geçerli bir TFR-IoT yedeği bulunamadı.');
+      }
+
+      parsedBackup = json;
+      selectedFileName = file.name;
+      fileLabel.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
+      previewBox.innerHTML = `
+        <div class="backup-preview-title">Yedek Önizlemesi — Hazır</div>
+        <div class="backup-preview-meta">
+          <span><strong>${pSpaces}</strong> Oda</span>
+          <span><strong>${pDevices}</strong> Cihaz</span>
+          <span><strong>${pScenes}</strong> Senaryo</span>
+          <span><strong>${pCameras}</strong> Kamera</span>
+          <span><strong>${pDeckPcs}</strong> Deck PC (${pDeckKeys} tuş)</span>
+          ${pIcons > 0 ? `<span><strong>${pIcons}</strong> Özel İkon</span>` : ''}
+        </div>
+      `;
+      previewBox.classList.remove('hidden');
+      importBtn.disabled = false;
+    } catch (err) {
+      fileLabel.textContent = 'JSON dosyası okunamadı — tekrar seçin';
+      showToast(err.message || 'Geçersiz JSON dosyası.');
+    }
+  });
+
+  importBtn?.addEventListener('click', async () => {
+    if (!parsedBackup) return;
+    const confirmed = window.confirm(
+      `"${selectedFileName}" yedeğini uygulamak istediğinize emin misiniz?\n\nMevcut sunucu kayıtları bu yedekteki kayıtlarla güncellenecektir.`
+    );
+    if (!confirmed) return;
+
+    importBtn.disabled = true;
+    try {
+      const result = await apiRequest('/api/admin/backup/import', {
+        method: 'POST',
+        body: JSON.stringify(parsedBackup),
+      });
+      if (result.adminSnapshot) {
+        configState = result.adminSnapshot;
+      } else {
+        configState = await apiRequest('/api/admin/config');
+      }
+      const c = result.counts || {};
+      const iconText = result.importedIcons > 0 ? `, ${result.importedIcons} özel ikon` : '';
+      showToast(
+        `Yedek uygulandı: ${c.spaces ?? 0} oda, ${c.devices ?? 0} cihaz, ${c.cameras ?? 0} kamera, ${c.deckPcs ?? 0} Deck PC (${c.deckKeys ?? 0} tuş)${iconText}.`
+      );
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'Yedek içe aktarılamadı.');
+      importBtn.disabled = false;
+    }
+  });
+}
+
 // Navigasyon & Eylemler
 navSafetyBtn.addEventListener('click', () => {
   subView = null;
@@ -5420,6 +5675,16 @@ navDeckBtn?.addEventListener('click', async () => {
   try {
     configState = await apiRequest('/api/admin/config');
     if (activeView === 'deck' && !subView) renderAll();
+  } catch {}
+});
+
+navBackupBtn?.addEventListener('click', async () => {
+  subView = null;
+  activeView = 'backup';
+  renderAll();
+  try {
+    configState = await apiRequest('/api/admin/config');
+    if (activeView === 'backup' && !subView) renderAll();
   } catch {}
 });
 

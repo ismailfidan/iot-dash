@@ -71,6 +71,33 @@ app.use(
 
 app.use(cookieParser());
 
+// Görsel sihirli bayt (magic bytes) doğrulaması: gerçek PNG/JPG/WebP olmayan dosyaları reddet
+function detectImageExtFromBuffer(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 32 || buf.length > 1024 * 1024) return null;
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'png';
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'jpg';
+  }
+  if (
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'webp';
+  }
+  return null;
+}
+
 // Stream Deck özel tuş ikonu (PNG/JPG/WebP) yükleme — sadece bu rota için 1.5 MB gövde izni
 app.post(
   '/api/admin/deck/upload-icon',
@@ -88,30 +115,7 @@ app.post(
       return res.status(400).json({ error: 'Görsel boyutu 1 MB sınırını aşamaz.' });
     }
 
-    // Sihirli bayt (magic bytes) doğrulaması: gerçek görsel olmayan dosyaları reddet
-    let ext = null;
-    if (
-      buf.length >= 8 &&
-      buf[0] === 0x89 &&
-      buf[1] === 0x50 &&
-      buf[2] === 0x4e &&
-      buf[3] === 0x47 &&
-      buf[4] === 0x0d &&
-      buf[5] === 0x0a &&
-      buf[6] === 0x1a &&
-      buf[7] === 0x0a
-    ) {
-      ext = 'png';
-    } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-      ext = 'jpg';
-    } else if (
-      buf.length >= 12 &&
-      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      buf.subarray(8, 12).toString('ascii') === 'WEBP'
-    ) {
-      ext = 'webp';
-    }
-
+    const ext = detectImageExtFromBuffer(buf);
     if (!ext) {
       return res.status(400).json({ error: 'Geçersiz görsel dosyası (PNG/JPG/WebP imzası doğrulanamadı).' });
     }
@@ -126,6 +130,60 @@ app.post(
     } catch {
       return res.status(500).json({ error: 'Görsel diske kaydedilemedi.' });
     }
+  }
+);
+
+// Tam sistem yedeğini içe aktar (admin-config + layout + özel deck ikonları) — 12 MB gövde izni
+app.post(
+  '/api/admin/backup/import',
+  requireAdminAuth,
+  express.json({ limit: '12mb' }),
+  (req, res) => {
+    const payload = req.body;
+    if (!payload || typeof payload !== 'object') {
+      return res.status(400).json({ error: 'Geçersiz JSON yedek gövdesi.' });
+    }
+
+    let importedIcons = 0;
+    if (payload.deckIcons && typeof payload.deckIcons === 'object' && !Array.isArray(payload.deckIcons)) {
+      try {
+        if (!fs.existsSync(DECK_ICONS_DIR)) {
+          fs.mkdirSync(DECK_ICONS_DIR, { recursive: true });
+        }
+        const entries = Object.entries(payload.deckIcons).slice(0, 80);
+        for (const [rawName, rawDataUrl] of entries) {
+          if (typeof rawName !== 'string' || typeof rawDataUrl !== 'string') continue;
+          const safeName = path.basename(rawName.trim());
+          if (!/^[a-zA-Z0-9_-]{4,64}\.(png|jpg|jpeg|webp)$/i.test(safeName)) continue;
+          const match = rawDataUrl.trim().match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
+          if (!match) continue;
+          const buf = Buffer.from(match[2], 'base64');
+          const ext = detectImageExtFromBuffer(buf);
+          if (!ext) continue;
+          fs.writeFileSync(path.join(DECK_ICONS_DIR, safeName), buf);
+          importedIcons += 1;
+        }
+      } catch (err) {
+        console.error('[BackupImport] Özel ikonlar yazılırken hata:', err?.message || err);
+      }
+    }
+
+    const result = stateManager.importBackupBundle(
+      payload,
+      `admin:${req.adminUser?.sub || 'sysadmin'}:import`
+    );
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error || 'Yedek içe aktarılamadı.' });
+    }
+
+    invalidateWeatherCache();
+    go2rtcManager.syncAllCameras().catch(() => {});
+    return res.json({
+      ok: true,
+      counts: result.counts,
+      importedIcons,
+      adminSnapshot: result.adminSnapshot,
+    });
   }
 );
 
@@ -220,8 +278,61 @@ app.get('/api/admin/me', (req, res) => {
 });
 
 // --- Korumalı /admin Yönetim API'leri ---
+app.get('/api/health', (req, res) => {
+  const remoteIp = req.socket?.remoteAddress || '';
+  const isLoopback = remoteIp === '127.0.0.1' || remoteIp === '::1' || remoteIp === '::ffff:127.0.0.1';
+  if (!isLoopback) {
+    return res.json({ ok: true });
+  }
+  return res.json({
+    ok: true,
+    pid: process.pid,
+    uptimeSec: Math.floor(process.uptime()),
+    configUpdatedAt: stateManager.configUpdatedAt,
+    counts: stateManager.getRecordCounts(),
+  });
+});
+
 app.get('/api/admin/config', requireAdminAuth, (req, res) => {
   return res.json(stateManager.getAdminSnapshot());
+});
+
+app.get('/api/admin/backup/export', requireAdminAuth, (req, res) => {
+  const bundle = stateManager.exportBackupBundle();
+  const deckIcons = {};
+  try {
+    if (fs.existsSync(DECK_ICONS_DIR)) {
+      const files = fs
+        .readdirSync(DECK_ICONS_DIR)
+        .filter((f) => /^[a-zA-Z0-9_-]{4,64}\.(png|jpg|jpeg|webp)$/i.test(f))
+        .slice(0, 80);
+      for (const file of files) {
+        const fullPath = path.join(DECK_ICONS_DIR, file);
+        const stat = fs.statSync(fullPath);
+        if (!stat.isFile() || stat.size < 32 || stat.size > 1024 * 1024) continue;
+        const buf = fs.readFileSync(fullPath);
+        const ext = detectImageExtFromBuffer(buf);
+        if (!ext) continue;
+        const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+        deckIcons[file] = `data:${mime};base64,${buf.toString('base64')}`;
+      }
+    }
+  } catch (err) {
+    console.error('[BackupExport] Özel ikonlar okunurken hata:', err?.message || err);
+  }
+
+  bundle.deckIcons = deckIcons;
+  bundle.counts = {
+    ...bundle.counts,
+    deckIcons: Object.keys(deckIcons).length,
+  };
+
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="tfr-iot-yedek-${stamp}.json"`);
+  return res.send(JSON.stringify(bundle, null, 2));
 });
 
 app.put('/api/admin/settings', requireAdminAuth, (req, res) => {
