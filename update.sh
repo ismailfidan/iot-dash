@@ -39,45 +39,83 @@ if [ -f ".env" ]; then
   fi
 fi
 
-# Mevcut dizin/data sahibini kaydet (izin kaybını önlemek için)
-DATA_OWNER=""
-if [ -d "data" ]; then
-  DATA_OWNER="$(stat -c '%U:%G' data 2>/dev/null || true)"
-fi
-if [ -z "$DATA_OWNER" ]; then
-  DATA_OWNER="$(stat -c '%U:%G' "$PROJECT_DIR" 2>/dev/null || true)"
-fi
+# sudo yardımcısı: root ise doğrudan, değilse önce şifresiz (sudo -n), gerekirse interaktif sudo
+run_priv() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif sudo -n true 2>/dev/null; then
+    sudo -n "$@"
+  else
+    sudo "$@"
+  fi
+}
 
-# Çalışan servis yöneticisini algıla (aaPanel / PM2 / systemd)
+# Çalışan servis yöneticisini algıla (aaPanel → systemd → PM2)
 AAPANEL_PY="/www/server/panel/pyenv/bin/python"
 AAPANEL_NODE_SCRIPT="/www/server/panel/script/nodejs-service.py"
+AAPANEL_PROJECT="iot_tekfikir"
 SERVICE_MANAGER="none"
 
-if [ -x "$AAPANEL_PY" ] && [ -f "$AAPANEL_NODE_SCRIPT" ]; then
-  if [ -f "/www/server/panel/data/nodejs.json" ] && grep -q '"name"[[:space:]]*:[[:space:]]*"iot_tekfikir"' /www/server/panel/data/nodejs.json 2>/dev/null; then
-    SERVICE_MANAGER="aapanel"
+# tfr_server kullanıcısı /www/server/panel içine doğrudan erişemeyebilir;
+# bu nedenle /www/server/panel veya /www/server/nodejs dizini varsa aaPanel ortamı olarak algıla
+if [ -d "/www/server/panel" ] || [ -d "/www/server/nodejs" ]; then
+  SERVICE_MANAGER="aapanel"
+fi
+
+if [ "$SERVICE_MANAGER" = "aapanel" ]; then
+  # aaPanel ortamında tek seferlik sudo yetkisi al (şifresiz sudo yoksa 1 kez sorar)
+  if [ "$(id -u)" -ne 0 ] && ! sudo -n true 2>/dev/null && [ -t 0 ]; then
+    echo -e "${YELLOW}🔐 aaPanel Node servisini yönetmek için sudo şifresi gerekebilir...${NC}"
+    sudo -v || true
   fi
+
+  # aaPanel nodejs.json içinden bu dizine (PROJECT_DIR) karşılık gelen gerçek proje adını otomatik bul
+  DETECTED_NAME="$(run_priv "$AAPANEL_PY" -c "
+import json, os
+p = '/www/server/panel/data/nodejs.json'
+target = os.path.realpath('$PROJECT_DIR')
+if os.path.isfile(p):
+    data = json.load(open(p, 'r', encoding='utf-8'))
+    items = data if isinstance(data, list) else (data.values() if isinstance(data, dict) else [])
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_path = os.path.realpath(str(item.get('path') or ''))
+        if item_path == target:
+            print(item.get('name') or '')
+            break
+" 2>/dev/null || true)"
+
+  if [ -n "$DETECTED_NAME" ]; then
+    AAPANEL_PROJECT="$DETECTED_NAME"
+  elif ! run_priv test -f "$AAPANEL_NODE_SCRIPT" 2>/dev/null; then
+    SERVICE_MANAGER="none"
+  fi
+fi
+
+if [ "$SERVICE_MANAGER" = "none" ] && command -v systemctl &> /dev/null && systemctl list-unit-files 2>/dev/null | grep -q '^iot_tekfikir\.service'; then
+  SERVICE_MANAGER="systemd"
 fi
 if [ "$SERVICE_MANAGER" = "none" ] && command -v pm2 &> /dev/null; then
   SERVICE_MANAGER="pm2"
 fi
-if [ "$SERVICE_MANAGER" = "none" ] && command -v systemctl &> /dev/null && systemctl list-unit-files 2>/dev/null | grep -q '^iot_tekfikir\.service'; then
-  SERVICE_MANAGER="systemd"
-fi
 
 echo -e "\n${CYAN}====================================================${NC}"
 echo -e "${CYAN}🌐 TEKFİKİR - IOT GÜNCELLEME SÜRECİ BAŞLATILIYOR...${NC}"
-echo -e "${CYAN}📍 Dizin          : ${PROJECT_DIR}${NC}"
-echo -e "${CYAN}🔧 Servis Yöneticisi: ${SERVICE_MANAGER} (Port: ${APP_PORT})${NC}"
-if [ "$KEEP_SERVER_DATA" = "1" ]; then
-  echo -e "${YELLOW}📦 Veri Modu      : Sunucu kayıtları korunacak (--keep-server-data)${NC}"
+echo -e "${CYAN}📍 Dizin            : ${PROJECT_DIR}${NC}"
+if [ "$SERVICE_MANAGER" = "aapanel" ]; then
+  echo -e "${CYAN}🔧 Servis Yöneticisi: aaPanel Node (${AAPANEL_PROJECT} • Port: ${APP_PORT})${NC}"
 else
-  echo -e "${GREEN}📦 Veri Modu      : Git/Local kayıtları senkronize edilecek (admin-config, layout, deck-icons)${NC}"
+  echo -e "${CYAN}🔧 Servis Yöneticisi: ${SERVICE_MANAGER} (Port: ${APP_PORT})${NC}"
+fi
+if [ "$KEEP_SERVER_DATA" = "1" ]; then
+  echo -e "${YELLOW}📦 Veri Modu        : Sunucu kayıtları korunacak (--keep-server-data)${NC}"
+else
+  echo -e "${GREEN}📦 Veri Modu        : Git/Local kayıtları senkronize edilecek (admin-config, layout, deck-icons)${NC}"
 fi
 echo -e "${CYAN}====================================================${NC}\n"
 
 # 0. Güvenlik Yedeği (/tmp) & Çalışan Servisi Geçici Durdurma
-# (Eski Node sürecinin RAM'deki eski veriyi yeni admin-config.json üstüne yazmasını engeller)
 BACKUP_DIR="/tmp/tfr-iot-backup-$(date +%Y%m%d-%H%M%S)"
 if [ -d "data" ]; then
   mkdir -p "$BACKUP_DIR"
@@ -88,7 +126,13 @@ fi
 echo -e "${YELLOW}⏸️  [1/5] Veri çakışmasını önlemek için aktif servis durduruluyor...${NC}"
 case "$SERVICE_MANAGER" in
   aapanel)
-    "$AAPANEL_PY" "$AAPANEL_NODE_SCRIPT" iot_tekfikir stop > /dev/null 2>&1 || sudo -n "$AAPANEL_PY" "$AAPANEL_NODE_SCRIPT" iot_tekfikir stop > /dev/null 2>&1 || true
+    run_priv "$AAPANEL_PY" "$AAPANEL_NODE_SCRIPT" "$AAPANEL_PROJECT" stop > /dev/null 2>&1 || true
+    # Çakışan (port 3004 EADDRINUSE döngüsüne giren) eski PM2 kaydı varsa temizle
+    if command -v pm2 &> /dev/null && pm2 describe iot_tekfikir > /dev/null 2>&1; then
+      pm2 delete iot_tekfikir > /dev/null 2>&1 || true
+      pm2 save > /dev/null 2>&1 || true
+      echo -e "${YELLOW}🧹 Çakışan eski PM2 kaydı (iot_tekfikir) temizlendi — servis artık yalnızca aaPanel üzerinden çalışacak.${NC}"
+    fi
     ;;
   pm2)
     if pm2 describe iot_tekfikir > /dev/null 2>&1; then
@@ -96,7 +140,7 @@ case "$SERVICE_MANAGER" in
     fi
     ;;
   systemd)
-    systemctl stop iot_tekfikir 2>/dev/null || sudo -n systemctl stop iot_tekfikir 2>/dev/null || true
+    run_priv systemctl stop iot_tekfikir 2>/dev/null || true
     ;;
 esac
 echo -e "${GREEN}✔ Servis durdurma adımı tamamlandı.${NC}\n"
@@ -118,11 +162,14 @@ if [ "$KEEP_SERVER_DATA" = "1" ] && [ -d "$BACKUP_DIR" ]; then
 fi
 
 mkdir -p data data/deck-icons bin
-# İzinleri koru (Node www veya tfr_server kullanıcısı ile çalışıyorsa EACCES engellenir)
-if [ -n "$DATA_OWNER" ] && [ "$DATA_OWNER" != "root:root" ] && [ "$(id -u)" -eq 0 ]; then
-  chown -R "$DATA_OWNER" data 2>/dev/null || true
+# aaPanel Node 'www' kullanıcısı ile çalışır; data/ klasöründe okuma+yazma izni garanti edilir
+if id www &>/dev/null; then
+  CURRENT_USER="$(id -un)"
+  run_priv chown -R "${CURRENT_USER}:www" "$PROJECT_DIR/data" 2>/dev/null || true
+  run_priv chmod -R 775 "$PROJECT_DIR/data" 2>/dev/null || true
+else
+  chmod -R ug+rwX "$PROJECT_DIR/data" 2>/dev/null || true
 fi
-chmod -R ug+rwX data 2>/dev/null || true
 echo -e "${GREEN}✔ Git deposu ve data/ izinleri güncellendi.${NC}\n"
 
 # 2. .env Dosyası Kontrolü
@@ -173,13 +220,16 @@ fi
 echo -e "${GREEN}✔ Bağımlılıklar başarıyla yüklendi.${NC}\n"
 
 # 4. Uygulama Servisini Başlatma / Yeniden Başlatma (aaPanel / PM2 / systemd)
-echo -e "${YELLOW}🔄 [5/5] Uygulama servisi (iot_tekfikir) başlatılıyor...${NC}"
+echo -e "${YELLOW}🔄 [5/5] Uygulama servisi başlatılıyor...${NC}"
 RESTARTED=0
 case "$SERVICE_MANAGER" in
   aapanel)
-    if "$AAPANEL_PY" "$AAPANEL_NODE_SCRIPT" iot_tekfikir restart > /dev/null 2>&1 || sudo -n "$AAPANEL_PY" "$AAPANEL_NODE_SCRIPT" iot_tekfikir restart > /dev/null 2>&1; then
+    if run_priv "$AAPANEL_PY" "$AAPANEL_NODE_SCRIPT" "$AAPANEL_PROJECT" restart > /dev/null 2>&1; then
       RESTARTED=1
-      echo -e "${GREEN}✔ aaPanel Node servisi (iot_tekfikir - Port ${APP_PORT}) yeniden başlatıldı.${NC}"
+      echo -e "${GREEN}✔ aaPanel Node servisi (${AAPANEL_PROJECT} - Port ${APP_PORT}) yeniden başlatıldı.${NC}"
+    elif run_priv "$AAPANEL_PY" "$AAPANEL_NODE_SCRIPT" "$AAPANEL_PROJECT" start > /dev/null 2>&1; then
+      RESTARTED=1
+      echo -e "${GREEN}✔ aaPanel Node servisi (${AAPANEL_PROJECT} - Port ${APP_PORT}) başlatıldı.${NC}"
     fi
     ;;
   pm2)
@@ -195,7 +245,7 @@ case "$SERVICE_MANAGER" in
     fi
     ;;
   systemd)
-    if systemctl restart iot_tekfikir 2>/dev/null || sudo -n systemctl restart iot_tekfikir 2>/dev/null; then
+    if run_priv systemctl restart iot_tekfikir 2>/dev/null; then
       RESTARTED=1
       echo -e "${GREEN}✔ systemd servisi (iot_tekfikir - Port ${APP_PORT}) yeniden başlatıldı.${NC}"
     fi
@@ -203,9 +253,8 @@ case "$SERVICE_MANAGER" in
 esac
 
 if [ "$RESTARTED" -eq 0 ]; then
-  echo -e "${RED}⚠️ UYARI: PM2, aaPanel veya systemd üzerinden servis otomatik yeniden başlatılamadı!${NC}"
-  echo -e "${YELLOW}   Lütfen aaPanel → Website → Node Project üzerinden 'iot_tekfikir' servisini Restart yapın${NC}"
-  echo -e "${YELLOW}   veya 'pm2 restart iot_tekfikir' komutunu doğru kullanıcı ile çalıştırın.${NC}"
+  echo -e "${RED}⚠️ UYARI: Servis otomatik yeniden başlatılamadı!${NC}"
+  echo -e "${YELLOW}   Lütfen aaPanel → Website → Node Project üzerinden '${AAPANEL_PROJECT}' servisini Restart yapın.${NC}"
 fi
 
 # 5. Yüklenen Kayıt Doğrulaması (Disk + Canlı HTTP /api/health)
@@ -227,9 +276,14 @@ if command -v node &> /dev/null && [ -f "data/admin-config.json" ]; then
   " 2>/dev/null || true
 fi
 
-sleep 2
+# Servisin açılması için kısa bekleme (en fazla 6 sn)
+HEALTH_JSON=""
 if command -v curl &> /dev/null; then
-  HEALTH_JSON="$(curl -fsS --max-time 4 "http://127.0.0.1:${APP_PORT}/api/health" 2>/dev/null || true)"
+  for i in 1 2 3 4; do
+    sleep 1.5
+    HEALTH_JSON="$(curl -fsS --max-time 3 "http://127.0.0.1:${APP_PORT}/api/health" 2>/dev/null || true)"
+    [ -n "$HEALTH_JSON" ] && break
+  done
   if [ -n "$HEALTH_JSON" ]; then
     if command -v node &> /dev/null; then
       HEALTH_JSON="$HEALTH_JSON" node -e "
@@ -245,7 +299,7 @@ if command -v curl &> /dev/null; then
       echo -e "   ${GREEN}🟢 Canlı sunucu yanıt verdi (Port ${APP_PORT}).${NC}"
     fi
   else
-    echo -e "   ${RED}🔴 Port ${APP_PORT} üzerinde /api/health yanıt vermedi — servis loglarını kontrol edin!${NC}"
+    echo -e "   ${RED}🔴 Port ${APP_PORT} üzerinde /api/health yanıt vermedi — aaPanel Node loglarını kontrol edin!${NC}"
   fi
 fi
 

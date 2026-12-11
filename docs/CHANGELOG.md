@@ -4,6 +4,16 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-11 13:50] — `update.sh` aaPanel `www` Servis Tespiti & Çakışan PM2 Temizliği
+- **Özet:** Canlı sunucuda port `3004`'ü `www` kullanıcısındaki aaPanel Node Manager sürecinin tuttuğu, `tfr_server` kullanıcısının ise `/www/server/panel/data/nodejs.json` dosyasını doğrudan okuyamadığı için `update.sh`'nin yanlışlıkla PM2'ye düşüp port çakışmasına (`↺ 110` restart) girdiği tespit edildi. `update.sh` güncellenerek:
+  1. `/www/server/panel` veya `/www/server/nodejs` varlığında `aaPanel` ortamını otomatik algılar ve `sudo` üzerinden `/www/server/panel/data/nodejs.json` içinden `PROJECT_DIR` ile eşleşen gerçek aaPanel proje adını bulur.
+  2. Güncelleme öncesi aaPanel Node servisini durdurur, çakışan eski PM2 `iot_tekfikir` kaydını temizler, `data/` klasörüne `tfr_server:www` (`775`) izni verir ve sonunda aaPanel servisini yeniden başlatıp `/api/health` ile canlı RAM kayıtlarını doğrular.
+- **Etkilenen Dosyalar:**
+  - `update.sh`
+- **Geri Alma (Rollback):** `git checkout e210440 -- update.sh` ile önceki sürüme dönülebilir.
+
+---
+
 ## [2026-12-11 13:38] — Sunucu Güncelleme Senkronizasyonu (`update.sh`), `/admin` JSON Yedekle/İçe Aktar & Canlı Doğrulama
 - **Özet:**
   1. **`update.sh` Kayıt Senkronizasyonu & Otomatik Servis Algılama:** Güncelleme sırasında eski Node sürecinin RAM'deki eski veriyi diske yazmasını engellemek için servis `git reset --hard origin/main` öncesinde durdurulur; `data/admin-config.json`, `data/layout.json` ve `data/deck-icons/` varsayılan olarak Git/local kayıtlarıyla senkronize edilir (sunucu kayıtlarını korumak için `--keep-server-data` bayrağı eklendi). `/tmp/tfr-iot-backup-*` güvenlik yedeği alınır, `data/` dosya sahipliği ve yazma izinleri korunur, **aaPanel Node Manager**, **PM2** ve **systemd** otomatik algılanıp yeniden başlatılır ve işlem sonunda disk + canlı `GET /api/health` kayıt sayıları karşılaştırılarak raporlanır.
