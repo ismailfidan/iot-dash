@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tekfikir-iot-v115';
+const CACHE_NAME = 'tekfikir-iot-v134';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -33,6 +33,7 @@ self.addEventListener('install', (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(STATIC_ASSETS))
+      .catch(() => {})
       .then(() => self.skipWaiting())
   );
 });
@@ -53,17 +54,43 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
 
-  // API, WebSocket ve /admin (admin.html, admin.js, admin.css) isteklerini her zaman doğrudan ağdan geçir
+  // API, WebSocket, /admin ve sw.js isteklerini her zaman doğrudan ağdan geçir
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/ws/') ||
-    url.pathname.includes('/admin')
+    url.pathname.includes('/admin') ||
+    url.pathname === '/sw.js'
   ) {
     return;
   }
 
-  // Stale-While-Revalidate: Statik dosyaları telefondaki önbellekten 0ms'de anında aç, arka planda sessizce güncelle
+  // HTML, JS ve CSS dosyaları için Network-First: tablette her yenilemede güncel sürüm gelir,
+  // yalnızca ağ ulaşılamazsa önbellekten açılır (eski sürüm / gizli sekme sıkışmasını önler).
+  const isCodeOrDoc =
+    request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css');
+
+  if (isCodeOrDoc) {
+    event.respondWith(
+      fetch(new Request(request, { cache: 'no-cache' }))
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Font ve görseller için Stale-While-Revalidate
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(request).then((cachedResponse) => {

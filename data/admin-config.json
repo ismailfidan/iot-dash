@@ -32,8 +32,16 @@
       }
     },
     "deckGrid": {
-      "landscapeCols": 5,
-      "portraitCols": 3
+      "landscapeCols": 10,
+      "portraitCols": 4,
+      "layoutMode": "grid",
+      "scrollEnabled": true,
+      "showIcon": true,
+      "showTitle": false,
+      "showSub": false,
+      "showBadge": false,
+      "showAddSlot": false,
+      "defaultPcId": "pc-laser"
     }
   },
   "spaces": [
@@ -74,10 +82,10 @@
           "id": "master-switch-s",
           "name": "Tavan Işık",
           "type": "switch",
-          "size": "l",
+          "size": "m",
           "rightControl": "power",
           "icon": "bulb",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -87,7 +95,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "plug",
-          "on": false,
+          "on": true,
           "safetyDelaySec": null
         },
         {
@@ -99,7 +107,7 @@
           "rightControl": "power",
           "icon": "sparkle",
           "on": true,
-          "value": 80,
+          "value": 93,
           "min": 0,
           "max": 100,
           "unit": "%",
@@ -116,7 +124,7 @@
           "icon": "fan",
           "on": true,
           "speed": 2,
-          "pwm": 55,
+          "pwm": 59,
           "autoMode": false,
           "lastPwm": 55,
           "safetyDelaySec": null
@@ -129,12 +137,12 @@
           "sliderStyle": "surface",
           "rightControl": "metric",
           "icon": "blinds",
-          "on": true,
-          "value": 43,
+          "on": false,
+          "value": 0,
           "min": 0,
           "max": 100,
           "unit": "%",
-          "lastValue": 80,
+          "lastValue": 43,
           "safetyDelaySec": null
         },
         {
@@ -161,9 +169,9 @@
           "sliderStyle": "surface",
           "rightControl": "power",
           "icon": "fan",
-          "on": false,
-          "speed": 0,
-          "pwm": 0,
+          "on": true,
+          "speed": 2,
+          "pwm": 42,
           "autoMode": false,
           "lastPwm": 50,
           "safetyDelaySec": null
@@ -175,30 +183,8 @@
           "size": "m",
           "rightControl": "power",
           "icon": "wol",
-          "on": true,
-          "macAddress": "00:11:22:33:44:55",
-          "safetyDelaySec": null
-        },
-        {
-          "id": "master-pc-wol",
-          "name": "Çalışma PC",
-          "type": "wol",
-          "size": "m",
-          "rightControl": "power",
-          "icon": "monitor",
           "on": false,
-          "macAddress": "A4:BB:6D:1F:82:0C",
-          "safetyDelaySec": null
-        },
-        {
-          "id": "master-pc-wol",
-          "name": "Çalışma PC",
-          "type": "wol",
-          "size": "m",
-          "rightControl": "power",
-          "icon": "monitor",
-          "on": true,
-          "macAddress": "A4:BB:6D:1F:82:0C",
+          "macAddress": "00:11:22:33:44:55",
           "safetyDelaySec": null
         },
         {
@@ -208,7 +194,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "power",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -254,6 +240,17 @@
           "min": 16,
           "max": 30,
           "mode": "cool",
+          "safetyDelaySec": null
+        },
+        {
+          "id": "master-pc-wol",
+          "name": "Çalışma PC",
+          "type": "wol",
+          "size": "m",
+          "rightControl": "power",
+          "icon": "monitor",
+          "on": false,
+          "macAddress": "A4:BB:6D:1F:82:0C",
           "safetyDelaySec": null
         },
         {
@@ -358,7 +355,7 @@
           "id": "ofis-duvar-spot-tablo",
           "name": "Duvar Spot + Tablo",
           "type": "switch",
-          "size": "s",
+          "size": "m",
           "rightControl": "power",
           "icon": "lamp",
           "on": false,
@@ -1096,6 +1093,20 @@
           "multiTargets": [],
           "icon": "lock",
           "accent": "#f97316"
+        },
+        {
+          "id": "dk-mxlrv0j5-44s",
+          "title": "YT Music",
+          "sub": "",
+          "kind": "media",
+          "kindLabel": "Web",
+          "actionType": "open_url",
+          "target": "https://music.youtube.com/",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxlruryx_138fc1ac.png",
+          "multiTargets": [],
+          "icon": "zap",
+          "accent": "#a78bfa"
         }
       ]
     },
@@ -1106,6 +1117,20 @@
       "accent": "#fb923c",
       "agentToken": "b6981e884c893561c3d35fcbf912c746abcb492af27ed5bc",
       "keys": [
+        {
+          "id": "dk-mxlt9cff-bm1",
+          "title": "Adobe Photoshop CS6",
+          "sub": "Windows Uygulaması",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Program Files (x86)\\Adobe\\Adobe Photoshop CS6\\Photoshop.exe",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxlt8zbx_69e301d0.png",
+          "multiTargets": [],
+          "icon": "zap",
+          "accent": "#a78bfa"
+        },
         {
           "id": "dk-mxhmfctd-1y5",
           "title": "Corel Draw 2019",
@@ -1121,6 +1146,118 @@
           "accent": "#a78bfa"
         },
         {
+          "id": "dk-mxlu5iz9-eqs",
+          "title": "EzCad2",
+          "sub": "",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Program Files\\Ezcad_30x30\\EzCad2.exe",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxluci59_c6631588.png",
+          "multiTargets": [],
+          "icon": "zap",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "dk-mxlu41h2-82j",
+          "title": "Antigravity",
+          "sub": "Windows Uygulaması",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Users\\TekFikir_Fiber\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxluhcaw_7d862f27.png",
+          "multiTargets": [],
+          "icon": "zap",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "dk-mxlu48zy-nfi",
+          "title": "Antigravity IDE",
+          "sub": "Windows Uygulaması",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Users\\TekFikir_Fiber\\AppData\\Local\\Programs\\Antigravity IDE\\Antigravity IDE.exe",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxluhlge_c96b8fda.png",
+          "multiTargets": [],
+          "icon": "zap",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "dk-mxlu37mt-1e5",
+          "title": "Proteus 8 Professional",
+          "sub": "Windows Uygulaması",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Program Files (x86)\\Labcenter Electronics\\Proteus 8 Professional\\BIN\\PDS.EXE",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxlulbar_f6e35d2f.png",
+          "multiTargets": [],
+          "icon": "zap",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "dk-mxhnduo5-0-3v9",
+          "title": "Not Defteri",
+          "sub": "Hızlı Metin Notu",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Windows\\System32\\notepad.exe",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxltza45_11e6c383.png",
+          "multiTargets": [],
+          "icon": "edit",
+          "accent": "#f59e0b"
+        },
+        {
+          "id": "dk-mxhndtcy-0-20e",
+          "title": "Hesap Makinesi",
+          "sub": "Windows Hesaplayıcı",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Windows\\System32\\calc.exe",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxltz4ah_a531fa1f.png",
+          "multiTargets": [],
+          "icon": "grid",
+          "accent": "#60a5fa"
+        },
+        {
+          "id": "dk-mxlrw74t-dry",
+          "title": "YT Music",
+          "sub": "",
+          "kind": "media",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Users\\TekFikir_Fiber\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Chrome Uygulamaları\\YouTube Music.lnk",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxlrw68k_25cf55a4.png",
+          "multiTargets": [],
+          "icon": "zap",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "dk-mxhndu8p-0-twu",
+          "title": "Görev Yöneticisi",
+          "sub": "Sistem Performansı",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "C:\\Windows\\System32\\taskmgr.exe",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxlu1kzm_ac9df6fa.png",
+          "multiTargets": [],
+          "icon": "activity",
+          "accent": "#a78bfa"
+        },
+        {
           "id": "kl-playpause",
           "title": "Oynat / Duraklat",
           "sub": "Medya Kontrol",
@@ -1129,7 +1266,7 @@
           "actionType": "media_key",
           "target": "play_pause",
           "windowStyle": "normal",
-          "customIcon": "",
+          "customIcon": "/deck-icons/icon_mxlxm7kw_16b44949.png",
           "multiTargets": [],
           "icon": "playPause",
           "accent": "#22c55e"
@@ -1143,10 +1280,38 @@
           "actionType": "media_key",
           "target": "prev",
           "windowStyle": "normal",
-          "customIcon": "",
+          "customIcon": "/deck-icons/icon_mxlxrivi_0e9da8ea.png",
           "multiTargets": [],
           "icon": "skipBack",
           "accent": "#38bdf8"
+        },
+        {
+          "id": "kl-next",
+          "title": "Sonraki Parça",
+          "sub": "Medya İleri",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "next",
+          "windowStyle": "normal",
+          "customIcon": "/deck-icons/icon_mxlxr9gr_5f49b5cd.png",
+          "multiTargets": [],
+          "icon": "skipForward",
+          "accent": "#38bdf8"
+        },
+        {
+          "id": "kl-mute",
+          "title": "Sessize Al",
+          "sub": "Sesi Kapat / Aç",
+          "kind": "media",
+          "kindLabel": "Medya",
+          "actionType": "media_key",
+          "target": "mute",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "icon": "volumeMute",
+          "accent": "#fb7185"
         },
         {
           "id": "kl-music",
@@ -1177,77 +1342,49 @@
           "accent": "#14b8a6"
         },
         {
-          "id": "kl-next",
-          "title": "Sonraki Parça",
-          "sub": "Medya İleri",
-          "kind": "media",
-          "kindLabel": "Medya",
-          "actionType": "media_key",
-          "target": "next",
+          "id": "dk-mxm1cfhx-6-lhl",
+          "title": "Ekranı Kilitle",
+          "sub": "Win + L Güvenlik",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "lock_screen",
+          "target": "",
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
-          "icon": "skipForward",
-          "accent": "#38bdf8"
-        },
-        {
-          "id": "kl-mute",
-          "title": "Sessize Al",
-          "sub": "Sesi Kapat / Aç",
-          "kind": "media",
-          "kindLabel": "Medya",
-          "actionType": "media_key",
-          "target": "mute",
-          "windowStyle": "normal",
-          "customIcon": "",
-          "multiTargets": [],
-          "icon": "volumeMute",
-          "accent": "#fb7185"
-        },
-        {
-          "id": "dk-mxhndtcy-0-20e",
-          "title": "Hesap Makinesi",
-          "sub": "Windows Hesaplayıcı",
-          "kind": "app",
-          "kindLabel": "Uyg",
-          "actionType": "launch_app",
-          "target": "C:\\Windows\\System32\\calc.exe",
-          "windowStyle": "normal",
-          "customIcon": "",
-          "multiTargets": [],
-          "icon": "grid",
+          "icon": "wol",
           "accent": "#60a5fa"
         },
         {
-          "id": "dk-mxhndu8p-0-twu",
-          "title": "Görev Yöneticisi",
-          "sub": "Sistem Performansı",
-          "kind": "app",
-          "kindLabel": "Uyg",
-          "actionType": "launch_app",
-          "target": "C:\\Windows\\System32\\taskmgr.exe",
+          "id": "dk-mxn164tf-0-n9g",
+          "title": "Monitörü Kapat",
+          "sub": "Ekranı Karart",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "system_control",
+          "target": "display_off",
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
-          "icon": "activity",
-          "accent": "#a78bfa"
+          "icon": "monitor",
+          "accent": "#6366f1"
         },
         {
-          "id": "dk-mxhnduo5-0-3v9",
-          "title": "Not Defteri",
-          "sub": "Hızlı Metin Notu",
-          "kind": "app",
-          "kindLabel": "Uyg",
-          "actionType": "launch_app",
-          "target": "C:\\Windows\\System32\\notepad.exe",
+          "id": "dk-mxn166eg-0-5g7",
+          "title": "Masaüstü",
+          "sub": "Win + D",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "system_control",
+          "target": "show_desktop",
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
-          "icon": "edit",
+          "icon": "home",
           "accent": "#f59e0b"
         }
       ]
     }
   ],
-  "updatedAt": 1796916149293
+  "updatedAt": 1797255566172
 }

@@ -43,6 +43,14 @@ class DeckAgentManager {
   attach(stateManager) {
     this.stateManager = stateManager;
     this.stateManager.setDeckRuntimeProvider((pcId) => this.getRuntimeInfo(pcId));
+    this.stateManager.on('state:changed', (payload) => {
+      const src = String(payload?.source || '');
+      if (src === 'deck-status' || src === 'deck-agent') return;
+      if (payload?.type !== 'state:snapshot') return;
+      for (const pcId of this.connections.keys()) {
+        this.sendWatchKeys(pcId, false);
+      }
+    });
   }
 
   getRuntimeInfo(pcId) {
@@ -53,6 +61,8 @@ class DeckAgentManager {
         hostname: conn?.hostname || '',
         connectedAt: null,
         discoveredApps: conn?.discoveredApps || [],
+        openKeys: [],
+        focusedKeyId: '',
       };
     }
     return {
@@ -60,7 +70,28 @@ class DeckAgentManager {
       hostname: conn.hostname || '',
       connectedAt: conn.connectedAt,
       discoveredApps: conn.discoveredApps || [],
+      openKeys: Array.isArray(conn.openKeys) ? conn.openKeys : [],
+      focusedKeyId: conn.focusedKeyId || '',
     };
+  }
+
+  sendWatchKeys(pcId, force = false) {
+    const conn = this.connections.get(pcId);
+    if (!conn?.ws || conn.ws.readyState !== WebSocket.OPEN) return false;
+    const pc = this.stateManager?.getDeckPcRaw(pcId);
+    if (!pc) return false;
+    const keys = (Array.isArray(pc.keys) ? pc.keys : [])
+      .filter((k) => k && (k.actionType === 'launch_app' || k.actionType === 'open_url') && k.target)
+      .map((k) => ({ id: k.id, actionType: k.actionType, target: k.target, title: k.title || '' }));
+    const sig = JSON.stringify(keys);
+    if (!force && conn.lastWatchSig === sig) return false;
+    conn.lastWatchSig = sig;
+    try {
+      conn.ws.send(JSON.stringify({ type: 'watch_keys', keys }));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   getDiscoveredApps(pcId) {
@@ -82,6 +113,9 @@ class DeckAgentManager {
       remoteIp,
       capabilities: [],
       discoveredApps: prev?.discoveredApps || [],
+      openKeys: [],
+      focusedKeyId: '',
+      lastWatchSig: '',
     });
 
     console.log(`[DECK-AGENT] Bağlandı: ${pcId} (${remoteIp})`);
@@ -93,6 +127,9 @@ class DeckAgentManager {
     if (!conn || conn.ws !== ws) return;
     conn.ws = null;
     conn.connectedAt = null;
+    conn.openKeys = [];
+    conn.focusedKeyId = '';
+    conn.lastWatchSig = '';
     console.log(`[DECK-AGENT] Ayrıldı: ${pcId}`);
     this.stateManager?.broadcastFullSnapshot('deck-agent');
   }
@@ -130,7 +167,23 @@ class DeckAgentManager {
       if (Array.isArray(msg.apps)) {
         conn.discoveredApps = sanitizeDiscoveredApps(msg.apps);
       }
+      this.sendWatchKeys(pcId, true);
       this.stateManager?.broadcastFullSnapshot('deck-agent');
+      return;
+    }
+
+    if (msg.type === 'keys_status') {
+      const nextOpen = Array.isArray(msg.openKeys)
+        ? [...new Set(msg.openKeys.map((id) => String(id || '').trim()).filter(Boolean))].slice(0, 100)
+        : [];
+      const nextFocused = typeof msg.focusedKeyId === 'string' ? msg.focusedKeyId.trim().slice(0, 64) : '';
+      const prevSig = `${(conn.openKeys || []).join(',')}|${conn.focusedKeyId || ''}`;
+      const nextSig = `${nextOpen.join(',')}|${nextFocused}`;
+      if (prevSig !== nextSig) {
+        conn.openKeys = nextOpen;
+        conn.focusedKeyId = nextFocused;
+        this.stateManager?.broadcastFullSnapshot('deck-status');
+      }
       return;
     }
 

@@ -33,12 +33,39 @@ const CAMERA_STREAM_MODES = [
 ];
 
 const DECK_ACTION_TYPES = [
-  { id: 'launch_app', label: 'Uygulama Aç / Öne Getir (.exe / .lnk)' },
+  { id: 'launch_app', label: 'Uygulama / PWA Aç & Öne Getir (.exe / .lnk)' },
   { id: 'open_folder', label: 'Klasör Aç (Windows Gezgini)' },
-  { id: 'open_url', label: 'Web Sitesi Aç (URL)' },
+  { id: 'open_url', label: 'Web Sitesi Aç (Chrome --app)' },
   { id: 'media_key', label: 'Medya / Sistem Sesi Kontrolü' },
-  { id: 'lock_screen', label: 'Ekranı Kilitle (Win + L)' },
+  { id: 'hotkey', label: 'Klavye Kısayolu / Metin Yazdır' },
+  { id: 'system_control', label: 'PC Cihaz Kontrolü (Ekran / Güç / Sistem)' },
+  { id: 'lock_screen', label: 'Ekranı Kilitle (Win + L — Eski)' },
   { id: 'multi_launch', label: 'Çoklu Aksiyon (Makro — Birden Fazla Tuş)' },
+];
+
+const DECK_SYSTEM_CONTROLS = [
+  { id: 'lock_screen', label: 'Ekranı Kilitle (Win + L)' },
+  { id: 'display_off', label: 'Monitörü Kapat / Karart' },
+  { id: 'sleep', label: 'Uyku Modu (Sleep)' },
+  { id: 'screenshot', label: 'Ekran Görüntüsü Al (Win + Shift + S)' },
+  { id: 'show_desktop', label: 'Masaüstünü Göster (Win + D)' },
+  { id: 'sign_out', label: 'Oturumu Kapat (Onaylı)' },
+  { id: 'restart', label: 'Bilgisayarı Yeniden Başlat (Onaylı)' },
+  { id: 'shutdown', label: 'Bilgisayarı Kapat (Onaylı)' },
+];
+
+const DECK_HOTKEY_PRESETS = [
+  { combo: 'Ctrl+C', label: 'Kopyala' },
+  { combo: 'Ctrl+V', label: 'Yapıştır' },
+  { combo: 'Ctrl+Z', label: 'Geri Al' },
+  { combo: 'Alt+Tab', label: 'Pencere Değiştir' },
+  { combo: 'Alt+F4', label: 'Pencere Kapat' },
+  { combo: 'Win+D', label: 'Masaüstü' },
+  { combo: 'Win+Shift+S', label: 'Ekran Alıntısı' },
+  { combo: 'F5', label: 'Yenile (F5)' },
+  { combo: 'Ctrl+Shift+M', label: 'Mikrofon Sustur' },
+  { combo: 'Ctrl+W', label: 'Sekme Kapat' },
+  { combo: 'Ctrl+T', label: 'Yeni Sekme' },
 ];
 
 const DECK_CATEGORIES = [
@@ -141,11 +168,83 @@ const DECK_QUICK_PRESETS = [
     title: 'Ekranı Kilitle',
     sub: 'Win + L Güvenlik',
     kind: 'shortcut',
-    actionType: 'lock_screen',
-    target: '',
+    actionType: 'system_control',
+    target: 'lock_screen',
     windowStyle: 'normal',
     icon: 'lock',
     accent: '#f97316',
+  },
+  {
+    id: 'preset-display-off',
+    group: 'system',
+    title: 'Monitörü Kapat',
+    sub: 'Ekranı Karart',
+    kind: 'shortcut',
+    actionType: 'system_control',
+    target: 'display_off',
+    windowStyle: 'normal',
+    icon: 'monitor',
+    accent: '#6366f1',
+  },
+  {
+    id: 'preset-sleep',
+    group: 'system',
+    title: 'Uyku Modu',
+    sub: 'PC Uyut',
+    kind: 'shortcut',
+    actionType: 'system_control',
+    target: 'sleep',
+    windowStyle: 'normal',
+    icon: 'moon',
+    accent: '#8b5cf6',
+  },
+  {
+    id: 'preset-screenshot',
+    group: 'system',
+    title: 'Ekran Görüntüsü',
+    sub: 'Win + Shift + S',
+    kind: 'shortcut',
+    actionType: 'system_control',
+    target: 'screenshot',
+    windowStyle: 'normal',
+    icon: 'camera',
+    accent: '#38bdf8',
+  },
+  {
+    id: 'preset-desktop',
+    group: 'system',
+    title: 'Masaüstü',
+    sub: 'Win + D',
+    kind: 'shortcut',
+    actionType: 'system_control',
+    target: 'show_desktop',
+    windowStyle: 'normal',
+    icon: 'layers',
+    accent: '#22c55e',
+  },
+  {
+    id: 'preset-restart',
+    group: 'system',
+    title: 'Yeniden Başlat',
+    sub: 'Onaylı PC Yeniden Başlat',
+    kind: 'shortcut',
+    actionType: 'system_control',
+    target: 'restart',
+    windowStyle: 'normal',
+    icon: 'refresh',
+    accent: '#f59e0b',
+  },
+  {
+    id: 'preset-shutdown',
+    group: 'system',
+    title: 'PC Kapat',
+    sub: 'Onaylı Bilgisayarı Kapat',
+    kind: 'shortcut',
+    actionType: 'system_control',
+    target: 'shutdown',
+    windowStyle: 'normal',
+    icon: 'power',
+    accent: '#ef4444',
   },
   {
     id: 'preset-taskmgr',
@@ -289,6 +388,9 @@ let esp32Status = null;
 let esp32PollTimer = null;
 let activeView = 'safety'; // 'safety' | 'scenes' | 'esp32' | 'widgets' | 'cameras' | 'deck' | spaceId
 let activeSpaceTab = 'devices'; // 'devices' | 'hardware' | 'settings'
+let activeDeckTab = 'keys'; // 'keys' | 'layout' | 'agent'
+let deckPaletteExpanded = false;
+let deckKeySearchQuery = '';
 let selectedDeckPcId = null;
 let deckAppsCache = new Map(); // pcId -> apps[]
 let highlightedDeviceId = null;
@@ -4169,6 +4271,16 @@ function getDeckActionLabel(actionType) {
 
 function getDeckTargetSummary(key, allKeys = []) {
   if (key.actionType === 'lock_screen') return 'Win + L Ekran Kilidi';
+  if (key.actionType === 'system_control') {
+    return DECK_SYSTEM_CONTROLS.find((c) => c.id === key.target)?.label || key.target;
+  }
+  if (key.actionType === 'hotkey') {
+    const raw = String(key.target || '');
+    if (raw.toLowerCase().startsWith('text:')) {
+      return `Metin: "${raw.slice(5, 42)}"`;
+    }
+    return `Kısayol: ${raw || '—'}`;
+  }
   if (key.actionType === 'media_key') {
     return DECK_MEDIA_KEYS.find((m) => m.id === key.target)?.label || key.target;
   }
@@ -4183,96 +4295,205 @@ function getDeckTargetSummary(key, allKeys = []) {
 
 function renderDeckView() {
   const deckPcs = Array.isArray(configState.deckPcs) ? configState.deckPcs : [];
+  const rawDeckGrid = configState.settings?.deckGrid || {};
+  const defaultDeckPcId =
+    rawDeckGrid.defaultPcId && deckPcs.some((p) => p.id === rawDeckGrid.defaultPcId)
+      ? rawDeckGrid.defaultPcId
+      : deckPcs[0]?.id || '';
   if (!selectedDeckPcId || !deckPcs.some((p) => p.id === selectedDeckPcId)) {
-    selectedDeckPcId = deckPcs[0]?.id || null;
+    selectedDeckPcId = defaultDeckPcId || deckPcs[0]?.id || null;
   }
   const activePc = deckPcs.find((p) => p.id === selectedDeckPcId) || null;
   const keys = Array.isArray(activePc?.keys) ? activePc.keys : [];
   const deckGrid = {
-    landscapeCols: Number(configState.settings?.deckGrid?.landscapeCols) || 6,
-    portraitCols: Number(configState.settings?.deckGrid?.portraitCols) || 4,
+    landscapeCols: Number(rawDeckGrid.landscapeCols) || 6,
+    portraitCols: Number(rawDeckGrid.portraitCols) || 4,
+    layoutMode:
+      rawDeckGrid.layoutMode === 'row' || rawDeckGrid.layoutMode === 'column'
+        ? rawDeckGrid.layoutMode
+        : 'grid',
+    scrollEnabled: Boolean(rawDeckGrid.scrollEnabled),
+    showIcon: rawDeckGrid.showIcon !== false,
+    showTitle: rawDeckGrid.showTitle !== false,
+    showSub: rawDeckGrid.showSub !== false,
+    showBadge: rawDeckGrid.showBadge !== false,
+    showAddSlot: rawDeckGrid.showAddSlot !== false,
+    defaultPcId: defaultDeckPcId,
   };
-  const deckGridOptions = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const deckGridOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const isPresetIconOnly = deckGrid.showIcon && !deckGrid.showTitle && !deckGrid.showSub && !deckGrid.showBadge;
+  const isPresetIconTitle = deckGrid.showIcon && deckGrid.showTitle && !deckGrid.showSub && !deckGrid.showBadge;
+  const isPresetFull = deckGrid.showIcon && deckGrid.showTitle && deckGrid.showSub && deckGrid.showBadge;
+  const isPresetTextOnly = !deckGrid.showIcon && deckGrid.showTitle;
   const safePcFileId = activePc ? activePc.id.replace(/[^a-zA-Z0-9_-]/g, '_') : 'pc';
   const runCmd = `powershell -ExecutionPolicy Bypass -File .\\tfr-deck-agent-${safePcFileId}.ps1`;
   const startupCmd = `powershell -ExecutionPolicy Bypass -File .\\tfr-deck-agent-${safePcFileId}.ps1 -InstallStartup`;
 
-  mainEl.innerHTML = `
-    <div class="admin-page-head">
-      <div class="admin-page-title-group">
-        <div class="admin-page-icon" style="--space-accent:#a78bfa">${getIcon('layers')}</div>
-        <div>
-          <h2>Stream Deck Yönetimi</h2>
-          <p>Windows bilgisayarları ekleyin, hafif ajanı tek tıkla kurun ve PC'deki programlardan Stream Deck tuşları oluşturun</p>
+  const q = deckKeySearchQuery.trim().toLowerCase();
+  const filteredKeys = q
+    ? keys.filter(
+        (k) =>
+          (k.title || '').toLowerCase().includes(q) ||
+          (k.sub || '').toLowerCase().includes(q) ||
+          (k.target || '').toLowerCase().includes(q)
+      )
+    : keys;
+
+  const pcStripHTML =
+    deckPcs.length === 0
+      ? `<div class="admin-empty-state">Henüz hedef bilgisayar eklenmemiş. Sağ üstteki "+ Yeni PC" butonundan ilk bilgisayarınızı ekleyin.</div>`
+      : `<div class="deck-admin-pc-strip is-compact">
+          ${deckPcs
+            .map((pc) => {
+              const isSel = pc.id === activePc?.id;
+              const accent = pc.accent || '#a78bfa';
+              return `
+                <div class="deck-admin-pc-card ${isSel ? 'is-selected' : ''}" data-select-deck-pc="${escapeHtml(pc.id)}" style="--space-accent:${escapeHtml(accent)}">
+                  <div class="deck-admin-pc-left">
+                    <div class="admin-device-icon-box is-sm" style="--space-accent:${escapeHtml(accent)}">
+                      ${getIcon(pc.icon || 'monitor')}
+                    </div>
+                    <div class="deck-admin-pc-meta">
+                      <span class="deck-admin-pc-name">${escapeHtml(pc.name)}</span>
+                      <span class="deck-admin-pc-sub">
+                        <span class="deck-online-dot ${pc.online ? 'is-online' : ''}"></span>
+                        <span>${pc.online ? 'Çevrimiçi' : 'Çevrimdışı'}</span>
+                        <span>• ${pc.keys.length} Tuş</span>
+                      </span>
+                    </div>
+                  </div>
+                  <div class="admin-row-actions">
+                    <button
+                      type="button"
+                      class="admin-icon-action deck-default-star-btn ${pc.id === deckGrid.defaultPcId ? 'is-default' : ''}"
+                      data-set-default-deck-pc="${escapeHtml(pc.id)}"
+                      title="${pc.id === deckGrid.defaultPcId ? 'Varsayılan başlangıç bilgisayarı' : 'İlk açılışta varsayılan PC yap'}"
+                      aria-label="${pc.id === deckGrid.defaultPcId ? 'Varsayılan başlangıç bilgisayarı' : 'Varsayılan yap'}"
+                      aria-pressed="${pc.id === deckGrid.defaultPcId ? 'true' : 'false'}"
+                    >${getIcon(pc.id === deckGrid.defaultPcId ? 'starFilled' : 'star')}</button>
+                    <button type="button" class="admin-icon-action" data-edit-deck-pc="${escapeHtml(pc.id)}">Düzenle</button>
+                    <button type="button" class="admin-icon-action is-delete" data-delete-deck-pc="${escapeHtml(pc.id)}">Sil</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>`;
+
+  const keysTabHTML = !activePc
+    ? `<section class="admin-card"><div class="admin-empty-state">Önce yukarıdan bir hedef bilgisayar ekleyin.</div></section>`
+    : `
+      <section class="admin-card">
+        <div class="admin-card-head deck-keys-head">
+          <div>
+            <div class="admin-card-title">${escapeHtml(activePc.name)} — Tuşlar (${keys.length})</div>
+            <div class="admin-card-sub">Değişiklikler tüm açık dashboard ekranlarına anında yansır.</div>
+          </div>
+          <div class="deck-keys-head-controls">
+            <input
+              type="text"
+              id="deck-admin-key-search"
+              class="admin-input deck-key-search-input"
+              placeholder="Tuş ara..."
+              value="${escapeHtml(deckKeySearchQuery)}"
+            />
+            <button type="button" class="admin-icon-action ${deckPaletteExpanded ? 'is-active' : ''}" id="btn-toggle-deck-palette">
+              ${deckPaletteExpanded ? 'Paleti Gizle' : '+ Hızlı Kontrol'}
+            </button>
+          </div>
         </div>
-      </div>
-      <div class="admin-actions-row">
-        <button type="button" id="btn-add-deck-pc" class="admin-btn admin-btn-secondary">
-          <span>+ Yeni PC</span>
-        </button>
+
         ${
-          activePc
-            ? `<button type="button" id="btn-add-deck-key" class="admin-btn admin-btn-accent">
-                <span>+ Yeni Tuş Ekle</span>
-              </button>`
+          deckPaletteExpanded
+            ? `
+          <div class="deck-palette-drawer">
+            <div class="deck-palette-drawer-head">
+              <span class="deck-palette-drawer-title">Hızlı Kontrol Paleti (Medya &amp; Sistem Kısayolları)</span>
+              <div class="admin-row-actions">
+                <button type="button" class="admin-icon-action" id="btn-deck-add-media-pack">+ Medya Paketi</button>
+                <button type="button" class="admin-icon-action" id="btn-deck-add-all-pack">+ Tüm Standartlar</button>
+              </div>
+            </div>
+            <div class="deck-preset-palette" id="deck-live-preset-palette">
+              ${(() => {
+                const existingSigs = new Set(keys.map(getDeckPresetSignature));
+                return DECK_QUICK_PRESETS.map((preset) => {
+                  const exists = existingSigs.has(getDeckPresetSignature(preset));
+                  return `
+                    <button
+                      type="button"
+                      class="deck-preset-chip ${exists ? 'is-added' : ''}"
+                      style="--preset-accent:${escapeHtml(preset.accent)}"
+                      data-quick-add-preset="${escapeHtml(preset.id)}"
+                      ${exists ? 'disabled' : ''}
+                      title="${exists ? 'Bu tuş zaten ekli' : `Tek tıkla "${escapeHtml(preset.title)}" tuşunu ekle`}"
+                    >
+                      <span class="deck-preset-chip-icon">${getIcon(preset.icon)}</span>
+                      <span class="deck-preset-chip-meta">
+                        <span class="deck-preset-chip-title">${escapeHtml(preset.title)}</span>
+                        <span class="deck-preset-chip-sub">${escapeHtml(preset.group === 'media' ? 'Medya & Ses' : 'Sistem')}</span>
+                      </span>
+                      <span class="deck-preset-chip-state">${exists ? 'Ekli' : '+ Ekle'}</span>
+                    </button>
+                  `;
+                }).join('');
+              })()}
+            </div>
+          </div>
+        `
             : ''
         }
-      </div>
-    </div>
 
-    <div class="admin-guide-bar">
-      <span><strong>Nasıl Çalışır?</strong> Hedef PC için aşağıdan <strong>.ps1 Ajanı İndir</strong> butonuna basıp bilgisayarda çalıştırın (ek kurulum gerekmez). Ajan bağlandığında PC <strong>Çevrimiçi</strong> olur ve Başlat Menüsü programları tuş formunda otomatik listelenir.</span>
-    </div>
+        ${
+          keys.length === 0
+            ? `<div class="admin-empty-state">Bu bilgisayar için henüz tuş eklenmemiş. Sağ üstteki "+ Yeni Tuş Ekle" veya "+ Hızlı Kontrol" ile hemen ekleyin.</div>`
+            : filteredKeys.length === 0
+              ? `<div class="admin-empty-state">"${escapeHtml(deckKeySearchQuery)}" ile eşleşen tuş bulunamadı.</div>`
+              : `<div class="deck-keys-compact-grid">
+                  ${filteredKeys
+                    .map((key) => {
+                      const realIdx = keys.findIndex((k) => k.id === key.id);
+                      const accent = key.accent || '#a78bfa';
+                      const targetSummary = getDeckTargetSummary(key, keys);
+                      const catLabel = DECK_CATEGORIES.find((c) => c.id === key.kind)?.label || key.kind;
+                      return `
+                        <div class="deck-key-admin-card">
+                          <div class="deck-key-admin-main">
+                            <div class="admin-device-icon-box is-sm ${key.customIcon ? 'has-custom-img' : ''}" style="--space-accent:${escapeHtml(accent)}">
+                              ${key.customIcon ? `<img src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" />` : getIcon(key.icon || 'zap')}
+                            </div>
+                            <div class="deck-key-admin-info">
+                              <div class="deck-key-admin-title-row">
+                                <span class="deck-key-admin-name">${escapeHtml(key.title)}</span>
+                                <span class="deck-key-admin-pill">${escapeHtml(catLabel)}</span>
+                              </div>
+                              <span class="deck-key-admin-sub" title="${escapeHtml(targetSummary)}">${escapeHtml(targetSummary)}</span>
+                            </div>
+                          </div>
+                          <div class="deck-key-admin-actions">
+                            <div class="scene-reorder-group">
+                              <button type="button" class="scene-reorder-btn" data-move-deck-key="${escapeHtml(key.id)}" data-dir="-1" title="Yukarı Taşı" ${realIdx <= 0 ? 'disabled' : ''}>↑</button>
+                              <button type="button" class="scene-reorder-btn" data-move-deck-key="${escapeHtml(key.id)}" data-dir="1" title="Aşağı Taşı" ${realIdx >= keys.length - 1 ? 'disabled' : ''}>↓</button>
+                            </div>
+                            <button type="button" class="admin-icon-action" data-test-deck-key="${escapeHtml(key.id)}" ${activePc.online ? '' : 'disabled'}>Test</button>
+                            <button type="button" class="admin-icon-action" data-edit-deck-key="${escapeHtml(key.id)}">Düzenle</button>
+                            <button type="button" class="admin-icon-action is-delete" data-delete-deck-key="${escapeHtml(key.id)}">Sil</button>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>`
+        }
+      </section>
+    `;
 
+  const layoutTabHTML = `
     <section class="admin-card">
       <div class="admin-card-head">
         <div>
-          <div class="admin-card-title">Kayıtlı Bilgisayarlar (${deckPcs.length})</div>
-          <div class="admin-card-sub">Tuşlarını yönetmek istediğiniz hedef bilgisayarı seçin.</div>
-        </div>
-        <button type="button" id="btn-refresh-deck-status" class="admin-icon-action">Durumu Yenile</button>
-      </div>
-
-      ${
-        deckPcs.length === 0
-          ? `<div class="admin-empty-state">Henüz hedef bilgisayar eklenmemiş. Sağ üstteki "+ Yeni PC" butonundan ilk bilgisayarınızı ekleyin.</div>`
-          : `<div class="deck-admin-pc-strip">
-              ${deckPcs
-                .map((pc) => {
-                  const isSel = pc.id === activePc?.id;
-                  const accent = pc.accent || '#a78bfa';
-                  return `
-                    <div class="deck-admin-pc-card ${isSel ? 'is-selected' : ''}" data-select-deck-pc="${escapeHtml(pc.id)}" style="--space-accent:${escapeHtml(accent)}">
-                      <div class="deck-admin-pc-left">
-                        <div class="admin-device-icon-box" style="--space-accent:${escapeHtml(accent)}">
-                          ${getIcon(pc.icon || 'monitor')}
-                        </div>
-                        <div class="deck-admin-pc-meta">
-                          <span class="deck-admin-pc-name">${escapeHtml(pc.name)}</span>
-                          <span class="deck-admin-pc-sub">
-                            <span class="deck-online-dot ${pc.online ? 'is-online' : ''}"></span>
-                            <span>${pc.online ? `Çevrimiçi${pc.hostname ? ` • ${escapeHtml(pc.hostname)}` : ''}` : 'Çevrimdışı'}</span>
-                            <span>• ${pc.keys.length} Tuş</span>
-                          </span>
-                        </div>
-                      </div>
-                      <div class="admin-row-actions">
-                        <button type="button" class="admin-icon-action" data-edit-deck-pc="${escapeHtml(pc.id)}">Düzenle</button>
-                        <button type="button" class="admin-icon-action is-delete" data-delete-deck-pc="${escapeHtml(pc.id)}">Sil</button>
-                      </div>
-                    </div>
-                  `;
-                })
-                .join('')}
-            </div>`
-      }
-    </section>
-
-    <section class="admin-card">
-      <div class="admin-card-head">
-        <div>
-          <div class="admin-card-title">Stream Deck Izgara Düzeni (Yatay &amp; Dikey)</div>
-          <div class="admin-card-sub">Tablet ve ekran yönüne göre her satırda yan yana kaç buton görüneceğini ayrı ayrı belirleyin. Değişiklik tüm cihazlara anında yansır.</div>
+          <div class="admin-card-title">Görünüm, Izgara &amp; Kaydırma Ayarları</div>
+          <div class="admin-card-sub">Yatay/dikey sütun sayısı, kaydırma (scroll) ve tuş içeriği görünümü tüm dashboard ekranlarına anında uygulanır.</div>
         </div>
       </div>
 
@@ -4283,7 +4504,7 @@ function renderDeckView() {
             <span>Yatay Ekran (Landscape)</span>
             <strong>${deckGrid.landscapeCols} Buton</strong>
           </div>
-          <div class="deck-grid-num-strip">
+          <div class="deck-grid-num-strip is-ten">
             ${deckGridOptions
               .map(
                 (n) => `
@@ -4305,7 +4526,7 @@ function renderDeckView() {
             <span>Dikey Ekran (Portrait)</span>
             <strong>${deckGrid.portraitCols} Buton</strong>
           </div>
-          <div class="deck-grid-num-strip">
+          <div class="deck-grid-num-strip is-ten">
             ${deckGridOptions
               .map(
                 (n) => `
@@ -4321,17 +4542,123 @@ function renderDeckView() {
           </div>
         </div>
       </div>
-    </section>
 
-    ${
-      activePc
-        ? `
+      <div class="deck-layout-options-row">
+        <div class="deck-grid-setting-block">
+          <div class="deck-grid-setting-label">
+            ${getIcon('grid')}
+            <span>Dizilim Tipi</span>
+            <strong>${
+              deckGrid.layoutMode === 'row'
+                ? 'Tek Satır (Yan Yana)'
+                : deckGrid.layoutMode === 'column'
+                  ? 'Alt Alta (Aşağı Kaydır)'
+                  : 'Izgara (Çok Satır)'
+            }</strong>
+          </div>
+          <div class="deck-mode-seg">
+            <button
+              type="button"
+              class="deck-mode-seg-btn ${deckGrid.layoutMode === 'grid' ? 'is-active' : ''}"
+              data-deck-layout-mode="grid"
+            >Izgara (Grid)</button>
+            <button
+              type="button"
+              class="deck-mode-seg-btn ${deckGrid.layoutMode === 'row' ? 'is-active' : ''}"
+              data-deck-layout-mode="row"
+            >Tek Satır (Yan Yana)</button>
+            <button
+              type="button"
+              class="deck-mode-seg-btn ${deckGrid.layoutMode === 'column' ? 'is-active' : ''}"
+              data-deck-layout-mode="column"
+            >Alt Alta (Aşağı)</button>
+          </div>
+        </div>
+
+        <div class="deck-grid-setting-block">
+          <div class="deck-grid-setting-label">
+            ${getIcon('sliders')}
+            <span>Kaydırma (Scroll) Davranışı</span>
+            <strong>${deckGrid.scrollEnabled ? 'Aktif' : 'Pasif (Ekrana Sığdır)'}</strong>
+          </div>
+          <label class="deck-check-tile ${deckGrid.scrollEnabled ? 'is-checked' : ''}">
+            <input type="checkbox" data-deck-grid-bool="scrollEnabled" ${deckGrid.scrollEnabled ? 'checked' : ''} />
+            <span class="deck-check-meta">
+              <span class="deck-check-title">Kaydırmayı (Scroll) Aktif Et</span>
+              <span class="deck-check-sub">${deckGrid.layoutMode === 'row' ? 'Açıkken tek satırda yatay kaydırılır; kapalıyken ekrana sığar' : 'Açıkken tuşlar sabit boyutta kalır ve dikey kaydırılır; kapalıyken ekrana sığar'}</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="deck-display-block">
+        <div class="deck-display-head">
+          <div class="deck-grid-setting-label" style="margin:0">
+            ${getIcon('layers')}
+            <span>Tuş İçeriği Görünümü</span>
+          </div>
+          <div class="deck-display-presets">
+            <button type="button" class="deck-view-preset-btn ${isPresetIconOnly ? 'is-active' : ''}" data-deck-display-preset="icon-only">Sadece İkon</button>
+            <button type="button" class="deck-view-preset-btn ${isPresetIconTitle ? 'is-active' : ''}" data-deck-display-preset="icon-title">İkon + Başlık</button>
+            <button type="button" class="deck-view-preset-btn ${isPresetFull ? 'is-active' : ''}" data-deck-display-preset="full">Tam Görünüm</button>
+            <button type="button" class="deck-view-preset-btn ${isPresetTextOnly ? 'is-active' : ''}" data-deck-display-preset="text-only">Sadece Başlık</button>
+          </div>
+        </div>
+
+        <div class="deck-check-grid">
+          <label class="deck-check-tile ${deckGrid.showIcon ? 'is-checked' : ''}">
+            <input type="checkbox" data-deck-grid-bool="showIcon" ${deckGrid.showIcon ? 'checked' : ''} />
+            <span class="deck-check-meta">
+              <span class="deck-check-title">İkon Göster</span>
+              <span class="deck-check-sub">SVG veya özel PNG ikon</span>
+            </span>
+          </label>
+
+          <label class="deck-check-tile ${deckGrid.showTitle ? 'is-checked' : ''}">
+            <input type="checkbox" data-deck-grid-bool="showTitle" ${deckGrid.showTitle ? 'checked' : ''} />
+            <span class="deck-check-meta">
+              <span class="deck-check-title">Başlık Göster</span>
+              <span class="deck-check-sub">Tuş ana adı</span>
+            </span>
+          </label>
+
+          <label class="deck-check-tile ${deckGrid.showSub ? 'is-checked' : ''}">
+            <input type="checkbox" data-deck-grid-bool="showSub" ${deckGrid.showSub ? 'checked' : ''} />
+            <span class="deck-check-meta">
+              <span class="deck-check-title">Alt Yazı Göster</span>
+              <span class="deck-check-sub">Kısa alt açıklama</span>
+            </span>
+          </label>
+
+          <label class="deck-check-tile ${deckGrid.showBadge ? 'is-checked' : ''}">
+            <input type="checkbox" data-deck-grid-bool="showBadge" ${deckGrid.showBadge ? 'checked' : ''} />
+            <span class="deck-check-meta">
+              <span class="deck-check-title">Kategori Rozeti</span>
+              <span class="deck-check-sub">Sağ üst UYG / MEDYA</span>
+            </span>
+          </label>
+
+          <label class="deck-check-tile ${deckGrid.showAddSlot ? 'is-checked' : ''}">
+            <input type="checkbox" data-deck-grid-bool="showAddSlot" ${deckGrid.showAddSlot ? 'checked' : ''} />
+            <span class="deck-check-meta">
+              <span class="deck-check-title">+ Tuş Yönetimi</span>
+              <span class="deck-check-sub">Sondaki /admin kartı</span>
+            </span>
+          </label>
+        </div>
+      </div>
+    </section>
+  `;
+
+  const agentTabHTML = !activePc
+    ? `<section class="admin-card"><div class="admin-empty-state">Ajan kurulumu için önce bir bilgisayar ekleyin.</div></section>`
+    : `
       <section class="admin-card">
         <div class="admin-card-head">
           <div>
             <div class="admin-card-title">${escapeHtml(activePc.name)} — Windows PC Ajanı &amp; Bağlantı</div>
             <div class="admin-card-sub">
-              Durum: <strong>${activePc.online ? 'Çevrimiçi' : 'Çevrimdışı'}</strong>
+              Durum: <strong>${activePc.online ? `Çevrimiçi${activePc.hostname ? ` (${escapeHtml(activePc.hostname)})` : ''}` : 'Çevrimdışı'}</strong>
               ${activePc.online ? ` • Keşfedilen Program: <strong>${activePc.discoveredAppsCount || 0}</strong>` : ' • Kablo veya port açma gerekmez; ajan giden WebSocket ile bağlanır'}
             </div>
           </div>
@@ -4345,110 +4672,91 @@ function renderDeckView() {
         </div>
 
         <div class="deck-agent-box">
-          <div class="admin-card-sub" style="margin-top:0">İndirdiğiniz <strong>tfr-deck-agent-${escapeHtml(safePcFileId)}.ps1</strong> dosyasını hedef PC'de PowerShell ile çalıştırın (veya <code>-InstallStartup</code> ile her açılışta sessiz başlatın):</div>
+          <div class="admin-card-sub" style="margin-top:0">İndirdiğiniz <strong>tfr-deck-agent-${escapeHtml(safePcFileId)}.ps1</strong> dosyasını hedef PC'de PowerShell ile çalıştırın (ek kurulum gerekmez; <code>-InstallStartup</code> ile her açılışta sessiz başlar):</div>
           <code class="deck-agent-cmd">${escapeHtml(startupCmd)}</code>
         </div>
       </section>
+    `;
 
-      <section class="admin-card">
-        <div class="admin-card-head">
-          <div>
-            <div class="admin-card-title">Hızlı Kontrol Paleti (Medya &amp; Standart Kontroller)</div>
-            <div class="admin-card-sub">Tek tıkla bu bilgisayarın Stream Deck tuş grubuna standart medya veya sistem kısayolları ekleyin.</div>
-          </div>
-          <div class="admin-row-actions">
-            <button type="button" class="admin-icon-action" id="btn-deck-add-media-pack">+ Medya Paketi</button>
-            <button type="button" class="admin-icon-action" id="btn-deck-add-all-pack">+ Tüm Standartlar</button>
-          </div>
+  mainEl.innerHTML = `
+    <div class="admin-page-head">
+      <div class="admin-page-title-group">
+        <div class="admin-page-icon" style="--space-accent:#a78bfa">${getIcon('layers')}</div>
+        <div>
+          <h2>Stream Deck Yönetimi</h2>
+          <p>Hedef PC'leri, tuşları, görünüm düzenini ve Windows ajanını tek yerden yönetin</p>
         </div>
-
-        <div class="deck-preset-palette" id="deck-live-preset-palette">
-          ${(() => {
-            const existingSigs = new Set(keys.map(getDeckPresetSignature));
-            return DECK_QUICK_PRESETS.map((preset) => {
-              const exists = existingSigs.has(getDeckPresetSignature(preset));
-              return `
-                <button
-                  type="button"
-                  class="deck-preset-chip ${exists ? 'is-added' : ''}"
-                  style="--preset-accent:${escapeHtml(preset.accent)}"
-                  data-quick-add-preset="${escapeHtml(preset.id)}"
-                  ${exists ? 'disabled' : ''}
-                  title="${exists ? 'Bu tuş zaten ekli' : `Tek tıkla "${escapeHtml(preset.title)}" tuşunu ekle`}"
-                >
-                  <span class="deck-preset-chip-icon">${getIcon(preset.icon)}</span>
-                  <span class="deck-preset-chip-meta">
-                    <span class="deck-preset-chip-title">${escapeHtml(preset.title)}</span>
-                    <span class="deck-preset-chip-sub">${escapeHtml(preset.group === 'media' ? 'Medya & Ses' : 'Sistem')}</span>
-                  </span>
-                  <span class="deck-preset-chip-state">${exists ? 'Ekli' : '+ Ekle'}</span>
-                </button>
-              `;
-            }).join('');
-          })()}
-        </div>
-      </section>
-
-      <section class="admin-card">
-        <div class="admin-card-head">
-          <div>
-            <div class="admin-card-title">${escapeHtml(activePc.name)} — Stream Deck Tuşları (${keys.length})</div>
-            <div class="admin-card-sub">Sıralama ve tuş değişiklikleri tüm açık tablet/tarayıcılara anında yansır.</div>
-          </div>
-        </div>
-
+      </div>
+      <div class="admin-actions-row">
+        <button type="button" id="btn-refresh-deck-status" class="admin-btn admin-btn-secondary">
+          <span>Durumu Yenile</span>
+        </button>
+        <button type="button" id="btn-add-deck-pc" class="admin-btn admin-btn-secondary">
+          <span>+ Yeni PC</span>
+        </button>
         ${
-          keys.length === 0
-            ? `<div class="admin-empty-state">Bu bilgisayar için henüz tuş eklenmemiş. Sağ üstteki "+ Yeni Tuş Ekle" butonundan kurulu programları seçerek veya manuel ekleyebilirsiniz.</div>`
-            : `<div class="admin-devices-list">
-                ${keys
-                  .map((key, idx) => {
-                    const accent = key.accent || '#a78bfa';
-                    const targetSummary = getDeckTargetSummary(key, keys);
-                    return `
-                      <div class="admin-device-row">
-                        <div class="admin-device-left">
-                          <div class="admin-device-icon-box ${key.customIcon ? 'has-custom-img' : ''}" style="--space-accent:${escapeHtml(accent)}">
-                            ${key.customIcon ? `<img src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" />` : getIcon(key.icon || 'zap')}
-                          </div>
-                          <div class="admin-device-meta">
-                            <span class="admin-device-name">${escapeHtml(key.title)}</span>
-                            <span class="admin-card-sub" style="margin-top:0">
-                              ${key.sub ? `${escapeHtml(key.sub)} • ` : ''}${escapeHtml(targetSummary)}
-                            </span>
-                            <div class="admin-device-tags">
-                              <span class="admin-tag is-type">${escapeHtml(getDeckActionLabel(key.actionType))}</span>
-                              <span class="admin-tag">${escapeHtml(DECK_CATEGORIES.find((c) => c.id === key.kind)?.label || key.kind)}</span>
-                              ${
-                                (key.actionType === 'launch_app' || key.actionType === 'open_folder') &&
-                                key.windowStyle &&
-                                key.windowStyle !== 'normal'
-                                  ? `<span class="admin-tag">${escapeHtml(DECK_WINDOW_STYLE_LABELS[key.windowStyle] || key.windowStyle)}</span>`
-                                  : ''
-                              }
-                            </div>
-                          </div>
-                        </div>
-                        <div class="admin-row-actions">
-                          <div class="scene-reorder-group">
-                            <button type="button" class="scene-reorder-btn" data-move-deck-key="${escapeHtml(key.id)}" data-dir="-1" title="Yukarı Taşı" ${idx === 0 ? 'disabled' : ''}>↑</button>
-                            <button type="button" class="scene-reorder-btn" data-move-deck-key="${escapeHtml(key.id)}" data-dir="1" title="Aşağı Taşı" ${idx === keys.length - 1 ? 'disabled' : ''}>↓</button>
-                          </div>
-                          <button type="button" class="admin-icon-action" data-test-deck-key="${escapeHtml(key.id)}" ${activePc.online ? '' : 'disabled'}>Test Et</button>
-                          <button type="button" class="admin-icon-action" data-edit-deck-key="${escapeHtml(key.id)}">Düzenle</button>
-                          <button type="button" class="admin-icon-action is-delete" data-delete-deck-key="${escapeHtml(key.id)}">Sil</button>
-                        </div>
-                      </div>
-                    `;
-                  })
-                  .join('')}
-              </div>`
+          activePc
+            ? `<button type="button" id="btn-add-deck-key" class="admin-btn admin-btn-accent">
+                <span>+ Yeni Tuş Ekle</span>
+              </button>`
+            : ''
         }
-      </section>
-    `
-        : ''
-    }
+      </div>
+    </div>
+
+    ${pcStripHTML}
+
+    <div class="admin-tabs-bar deck-tabs-bar" role="tablist" aria-label="Stream Deck Sekmeleri">
+      <button type="button" class="admin-tab-btn ${activeDeckTab === 'keys' ? 'active' : ''}" data-deck-tab="keys">
+        ${getIcon('layers')}
+        <span>Tuşlar</span>
+        <span class="admin-tab-count">${keys.length}</span>
+      </button>
+      <button type="button" class="admin-tab-btn ${activeDeckTab === 'layout' ? 'active' : ''}" data-deck-tab="layout">
+        ${getIcon('grid')}
+        <span>Görünüm &amp; Izgara</span>
+        <span class="admin-tab-count">${deckGrid.landscapeCols}×${deckGrid.portraitCols}</span>
+      </button>
+      <button type="button" class="admin-tab-btn ${activeDeckTab === 'agent' ? 'active' : ''}" data-deck-tab="agent">
+        ${getIcon('monitor')}
+        <span>PC Ajanı &amp; Bağlantı</span>
+        <span class="admin-tab-count">${activePc?.online ? 'Çevrimiçi' : 'Kapalı'}</span>
+      </button>
+    </div>
+
+    ${activeDeckTab === 'layout' ? layoutTabHTML : activeDeckTab === 'agent' ? agentTabHTML : keysTabHTML}
   `;
+
+  mainEl.querySelectorAll('[data-deck-tab]').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      const next = tabBtn.dataset.deckTab;
+      if (next && next !== activeDeckTab) {
+        activeDeckTab = next;
+        renderAll();
+      }
+    });
+  });
+
+  document.getElementById('btn-toggle-deck-palette')?.addEventListener('click', () => {
+    deckPaletteExpanded = !deckPaletteExpanded;
+    renderAll();
+  });
+
+  const keySearchInput = document.getElementById('deck-admin-key-search');
+  keySearchInput?.addEventListener('input', () => {
+    const pos = keySearchInput.selectionStart;
+    deckKeySearchQuery = keySearchInput.value;
+    renderAll();
+    const nextInput = document.getElementById('deck-admin-key-search');
+    if (nextInput) {
+      nextInput.focus();
+      if (typeof pos === 'number') {
+        try {
+          nextInput.setSelectionRange(pos, pos);
+        } catch {}
+      }
+    }
+  });
 
   document.getElementById('btn-add-deck-pc')?.addEventListener('click', () => {
     subView = { type: 'deck-pc-form', pcId: null };
@@ -4471,23 +4779,98 @@ function renderDeckView() {
     }
   });
 
+  async function updateDeckGridPatch(patch, toastText) {
+    try {
+      const res = await apiRequest('/api/admin/deck/grid', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      configState = res.snapshot;
+      renderAll();
+      if (toastText) showToast(toastText);
+    } catch (err) {
+      showToast(err.message);
+      renderAll();
+    }
+  }
+
   mainEl.querySelectorAll('[data-deck-grid-axis]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', () => {
       const axis = btn.dataset.deckGridAxis;
       const val = Number(btn.dataset.deckGridVal);
       if (!axis || !Number.isFinite(val)) return;
-      try {
-        const res = await apiRequest('/api/admin/deck/grid', {
-          method: 'PUT',
-          body: JSON.stringify({ [axis]: val }),
-        });
-        configState = res.snapshot;
-        renderAll();
-        const label = axis === 'landscapeCols' ? 'Yatay ekran' : 'Dikey ekran';
-        showToast(`${label} Stream Deck düzeni ${val} buton olarak güncellendi.`);
-      } catch (err) {
-        showToast(err.message);
+      const label = axis === 'landscapeCols' ? 'Yatay ekran' : 'Dikey ekran';
+      updateDeckGridPatch({ [axis]: val }, `${label} Stream Deck düzeni ${val} buton olarak güncellendi.`);
+    });
+  });
+
+  mainEl.querySelectorAll('[data-deck-layout-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.deckLayoutMode;
+      if (mode !== 'grid' && mode !== 'row' && mode !== 'column') return;
+      const patch = mode === 'column' ? { layoutMode: mode, scrollEnabled: true } : { layoutMode: mode };
+      updateDeckGridPatch(
+        patch,
+        mode === 'row'
+          ? 'Stream Deck tek satır (yan yana) düzenine geçirildi.'
+          : mode === 'column'
+            ? 'Stream Deck alt alta (aşağı kaydır) düzenine geçirildi.'
+            : 'Stream Deck çok satırlı ızgara düzenine geçirildi.'
+      );
+    });
+  });
+
+  mainEl.querySelectorAll('[data-deck-grid-bool]').forEach((chk) => {
+    chk.addEventListener('change', () => {
+      const key = chk.dataset.deckGridBool;
+      const checked = Boolean(chk.checked);
+      if (!key) return;
+      if (key === 'showIcon' && !checked && !deckGrid.showTitle) {
+        showToast('İkon ve başlık aynı anda kapatılamaz; en az biri görünür olmalıdır.');
+        chk.checked = true;
+        return;
       }
+      if (key === 'showTitle' && !checked && !deckGrid.showIcon) {
+        showToast('İkon ve başlık aynı anda kapatılamaz; en az biri görünür olmalıdır.');
+        chk.checked = true;
+        return;
+      }
+      const labels = {
+        scrollEnabled: checked ? 'Stream Deck kaydırma (scroll) aktif edildi.' : 'Stream Deck tek ekrana sığdırma (scroll kapalı) moduna alındı.',
+        showIcon: checked ? 'Tuş ikonları açıldı.' : 'Tuş ikonları gizlendi.',
+        showTitle: checked ? 'Tuş başlıkları açıldı.' : 'Tuş başlıkları gizlendi.',
+        showSub: checked ? 'Tuş alt yazıları açıldı.' : 'Tuş alt yazıları gizlendi.',
+        showBadge: checked ? 'Kategori rozetleri açıldı.' : 'Kategori rozetleri gizlendi.',
+        showAddSlot: checked ? '"+ Tuş Yönetimi" kartı açıldı.' : '"+ Tuş Yönetimi" kartı gizlendi.',
+      };
+      updateDeckGridPatch({ [key]: checked }, labels[key] || 'Stream Deck görünümü güncellendi.');
+    });
+  });
+
+  mainEl.querySelectorAll('[data-deck-display-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = btn.dataset.deckDisplayPreset;
+      const presetMap = {
+        'icon-only': {
+          patch: { showIcon: true, showTitle: false, showSub: false, showBadge: false },
+          msg: 'Görünüm şablonu: Sadece İkon uygulandı.',
+        },
+        'icon-title': {
+          patch: { showIcon: true, showTitle: true, showSub: false, showBadge: false },
+          msg: 'Görünüm şablonu: İkon + Başlık uygulandı.',
+        },
+        full: {
+          patch: { showIcon: true, showTitle: true, showSub: true, showBadge: true },
+          msg: 'Görünüm şablonu: Tam Görünüm uygulandı.',
+        },
+        'text-only': {
+          patch: { showIcon: false, showTitle: true, showSub: true, showBadge: false },
+          msg: 'Görünüm şablonu: Sadece Başlık uygulandı.',
+        },
+      };
+      const entry = presetMap[preset];
+      if (!entry) return;
+      updateDeckGridPatch(entry.patch, entry.msg);
     });
   });
 
@@ -4496,6 +4879,23 @@ function renderDeckView() {
       if (e.target.closest('button')) return;
       selectedDeckPcId = card.dataset.selectDeckPc;
       renderAll();
+    });
+  });
+
+  mainEl.querySelectorAll('[data-set-default-deck-pc]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const targetPcId = btn.dataset.setDefaultDeckPc;
+      const pc = deckPcs.find((p) => p.id === targetPcId);
+      if (!pc) return;
+      if (pc.id === deckGrid.defaultPcId) {
+        showToast(`"${pc.name}" zaten varsayılan başlangıç bilgisayarı.`);
+        return;
+      }
+      updateDeckGridPatch(
+        { defaultPcId: pc.id },
+        `"${pc.name}" ilk açılışta varsayılan PC olarak ayarlandı.`
+      );
     });
   });
 
@@ -4868,6 +5268,12 @@ function renderDeckKeyFormPage(pcId, keyId) {
   const currentKind = key?.kind || 'app';
   const currentWindowStyle = key?.windowStyle || 'normal';
   const currentMediaKey = currentActionType === 'media_key' ? key?.target || 'play_pause' : 'play_pause';
+  const currentSystemControl =
+    currentActionType === 'system_control' ? key?.target || 'lock_screen' : 'lock_screen';
+  const rawHotkeyTarget = currentActionType === 'hotkey' ? String(key?.target || '') : '';
+  const initialHotkeyMode = rawHotkeyTarget.toLowerCase().startsWith('text:') ? 'text' : 'combo';
+  const initialHotkeyValue =
+    initialHotkeyMode === 'text' ? rawHotkeyTarget.slice(5) : rawHotkeyTarget;
   const selectedMulti = new Set(key?.multiTargets || []);
   const candidateMultiKeys = pc.keys.filter((k) => k.id !== key?.id && k.actionType !== 'multi_launch');
 
@@ -4956,6 +5362,46 @@ function renderDeckKeyFormPage(pcId, keyId) {
             ${buildCustomSelectHTML('dk-media-key', 'mediaKey', DECK_MEDIA_KEYS, currentMediaKey)}
           </div>
 
+          <div class="admin-field is-full ${currentActionType === 'hotkey' ? '' : 'hidden'}" id="dk-target-hotkey-wrap">
+            <label>Klavye Kısayolu veya Metin Yazdırma</label>
+            <div class="segment-group" id="dk-hotkey-mode-group" style="margin-bottom:8px">
+              <button type="button" class="segment-btn ${initialHotkeyMode === 'combo' ? 'active' : ''}" data-dk-hkmode="combo">Tuş Kombinasyonu</button>
+              <button type="button" class="segment-btn ${initialHotkeyMode === 'text' ? 'active' : ''}" data-dk-hkmode="text">Metin Yazdır</button>
+            </div>
+            <div class="deck-target-row">
+              <input
+                id="dk-hotkey-input"
+                type="text"
+                class="admin-input"
+                value="${escapeHtml(initialHotkeyValue)}"
+                placeholder="${initialHotkeyMode === 'text' ? 'Örn: Merhaba, otomatik metin...' : 'Örn: Ctrl+Shift+M, Alt+Tab, Win+D, F5'}"
+                maxlength="190"
+              />
+              <button
+                type="button"
+                id="btn-dk-record-hotkey"
+                class="deck-browse-btn ${initialHotkeyMode === 'combo' ? '' : 'hidden'}"
+                title="Tıklayıp klavyeden istediğiniz tuş kombinasyonuna basın"
+              >
+                <span id="btn-dk-record-label">Tuş Kaydet</span>
+              </button>
+            </div>
+            <div class="deck-hotkey-chips ${initialHotkeyMode === 'combo' ? '' : 'hidden'}" id="dk-hotkey-chips">
+              ${DECK_HOTKEY_PRESETS.map(
+                (p) =>
+                  `<button type="button" class="deck-hotkey-chip" data-hk-preset="${escapeHtml(p.combo)}" title="${escapeHtml(p.label)}"><strong>${escapeHtml(p.combo)}</strong> <span>${escapeHtml(p.label)}</span></button>`
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="admin-field is-full ${currentActionType === 'system_control' ? '' : 'hidden'}" id="dk-target-sysctrl-wrap">
+            <label>PC Cihaz / Sistem Kontrolü</label>
+            ${buildCustomSelectHTML('dk-system-control', 'systemControl', DECK_SYSTEM_CONTROLS, currentSystemControl)}
+            <div class="admin-guide-bar" style="margin-top:8px">
+              <span><strong>Güvenlik:</strong> <em>Bilgisayarı Kapat</em>, <em>Yeniden Başlat</em> ve <em>Oturumu Kapat</em> tuşlarında tablette tek dokunuşluk onay penceresi açılır; diğer kontroller anında çalışır.</span>
+            </div>
+          </div>
+
           <div class="admin-field is-full ${currentActionType === 'lock_screen' ? '' : 'hidden'}" id="dk-target-lock-wrap">
             <div class="admin-guide-bar" style="margin:0">
               <span><strong>Win + L Ekran Kilidi:</strong> Tuşa basıldığında hedef Windows bilgisayarın oturumu anında kilitlenir; ek yol girmenize gerek yoktur.</span>
@@ -4995,8 +5441,8 @@ function renderDeckKeyFormPage(pcId, keyId) {
           </div>
 
           <div class="admin-field is-full">
-            <label>Özel Tuş Görseli (PNG / JPG / WebP — Opsiyonel)</label>
-            <div class="deck-custom-icon-box">
+            <label>Özel Tuş Görseli (PNG / JPG / WebP — Panodan Yapıştır veya Yükle)</label>
+            <div class="deck-custom-icon-box" id="dk-custom-icon-dropzone" tabindex="0">
               <div class="deck-custom-icon-left">
                 <div class="deck-custom-icon-preview" id="dk-custom-icon-preview">
                   ${currentCustomIcon ? `<img src="${escapeHtml(currentCustomIcon)}" alt="Özel ikon" />` : getIcon(currentIcon)}
@@ -5005,12 +5451,13 @@ function renderDeckKeyFormPage(pcId, keyId) {
                   <div class="admin-card-title" style="font-size:0.84rem" id="dk-custom-icon-status">
                     ${currentCustomIcon ? 'Özel görsel aktif' : 'Standart SVG ikon kullanılıyor'}
                   </div>
-                  <div class="admin-card-sub" style="margin-top:2px">Otomatik 256×256 boyutuna optimize edilip sunucuya yüklenir.</div>
+                  <div class="admin-card-sub" style="margin-top:2px">Görsele sağ tıklayıp <strong>Resmi kopyala</strong> → burada <strong>Ctrl+V</strong> yapın veya sürükleyip bırakın (256×256 optimize).</div>
                 </div>
               </div>
               <div class="admin-row-actions">
                 <input type="file" id="dk-custom-icon-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
-                <button type="button" class="admin-icon-action" id="btn-dk-upload-icon">PNG / JPG Yükle</button>
+                <button type="button" class="admin-icon-action" id="btn-dk-paste-icon">Panodan Yapıştır</button>
+                <button type="button" class="admin-icon-action" id="btn-dk-upload-icon">Dosya Seç</button>
                 <button type="button" class="admin-icon-action is-delete ${currentCustomIcon ? '' : 'hidden'}" id="btn-dk-clear-icon">Kaldır</button>
               </div>
             </div>
@@ -5042,8 +5489,14 @@ function renderDeckKeyFormPage(pcId, keyId) {
           <button type="button" class="admin-icon-action" id="btn-picker-rescan" ${pc.online ? '' : 'disabled'}>Yenile</button>
         </div>
 
+        <div class="segment-group" id="dk-app-cat-tabs" style="margin-bottom:10px">
+          <button type="button" class="segment-btn active" data-app-cat="all">Tümü (<span id="dk-cat-all-count">0</span>)</button>
+          <button type="button" class="segment-btn" data-app-cat="pwa">Web Uygulamaları / PWA (<span id="dk-cat-pwa-count">0</span>)</button>
+          <button type="button" class="segment-btn" data-app-cat="app">Uygulamalar (<span id="dk-cat-app-count">0</span>)</button>
+        </div>
+
         <div class="admin-field" style="margin-bottom:10px">
-          <input id="dk-app-search" type="text" class="admin-input" placeholder="Program ara (örn: Chrome, Code, Photoshop, OBS)..." />
+          <input id="dk-app-search" type="text" class="admin-input" placeholder="Program veya PWA ara (örn: YouTube Music, CRM, Photoshop)..." />
         </div>
 
         <div id="dk-apps-picker-container" class="deck-app-picker-list">
@@ -5067,19 +5520,26 @@ function renderDeckKeyFormPage(pcId, keyId) {
   const browseLabel = document.getElementById('btn-dk-browse-label');
   const winStyleWrap = document.getElementById('dk-window-style-wrap');
   const mediaWrap = document.getElementById('dk-target-media-wrap');
+  const hotkeyWrap = document.getElementById('dk-target-hotkey-wrap');
+  const sysCtrlWrap = document.getElementById('dk-target-sysctrl-wrap');
   const lockWrap = document.getElementById('dk-target-lock-wrap');
   const multiWrap = document.getElementById('dk-target-multi-wrap');
 
   let selectedWindowStyle = currentWindowStyle;
   let selectedCustomIcon = currentCustomIcon;
+  let hotkeyMode = initialHotkeyMode;
+  let isRecordingHotkey = false;
 
   function syncActionFields(type) {
     const isText = type === 'launch_app' || type === 'open_folder' || type === 'open_url';
     const canBrowse = type === 'launch_app' || type === 'open_folder';
+    const hasWinStyle = type === 'launch_app' || type === 'open_folder' || type === 'open_url';
     textWrap?.classList.toggle('hidden', !isText);
     browseBtn?.classList.toggle('hidden', !canBrowse);
-    winStyleWrap?.classList.toggle('hidden', !canBrowse);
+    winStyleWrap?.classList.toggle('hidden', !hasWinStyle);
     mediaWrap?.classList.toggle('hidden', type !== 'media_key');
+    hotkeyWrap?.classList.toggle('hidden', type !== 'hotkey');
+    sysCtrlWrap?.classList.toggle('hidden', type !== 'system_control');
     lockWrap?.classList.toggle('hidden', type !== 'lock_screen');
     multiWrap?.classList.toggle('hidden', type !== 'multi_launch');
 
@@ -5108,6 +5568,83 @@ function renderDeckKeyFormPage(pcId, keyId) {
       b.classList.toggle('active', b === btn);
     });
   });
+
+  // Klavye kısayolu modu & etkileşimli tuş kaydedici
+  const hotkeyInputEl = document.getElementById('dk-hotkey-input');
+  const recordHotkeyBtn = document.getElementById('btn-dk-record-hotkey');
+  const recordHotkeyLabel = document.getElementById('btn-dk-record-label');
+  const hotkeyChipsEl = document.getElementById('dk-hotkey-chips');
+
+  function stopHotkeyRecording() {
+    isRecordingHotkey = false;
+    recordHotkeyBtn?.classList.remove('is-recording');
+    if (recordHotkeyLabel) recordHotkeyLabel.textContent = 'Tuş Kaydet';
+  }
+
+  document.getElementById('dk-hotkey-mode-group')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dk-hkmode]');
+    if (!btn) return;
+    hotkeyMode = btn.dataset.dkHkmode === 'text' ? 'text' : 'combo';
+    stopHotkeyRecording();
+    document.querySelectorAll('#dk-hotkey-mode-group .segment-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    recordHotkeyBtn?.classList.toggle('hidden', hotkeyMode !== 'combo');
+    hotkeyChipsEl?.classList.toggle('hidden', hotkeyMode !== 'combo');
+    if (hotkeyInputEl) {
+      hotkeyInputEl.placeholder =
+        hotkeyMode === 'text'
+          ? 'Örn: Merhaba, otomatik metin...'
+          : 'Örn: Ctrl+Shift+M, Alt+Tab, Win+D, F5';
+    }
+  });
+
+  hotkeyChipsEl?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-hk-preset]');
+    if (!chip) return;
+    stopHotkeyRecording();
+    if (hotkeyInputEl) hotkeyInputEl.value = chip.dataset.hkPreset;
+  });
+
+  recordHotkeyBtn?.addEventListener('click', () => {
+    if (isRecordingHotkey) {
+      stopHotkeyRecording();
+      return;
+    }
+    isRecordingHotkey = true;
+    recordHotkeyBtn.classList.add('is-recording');
+    if (recordHotkeyLabel) recordHotkeyLabel.textContent = 'Tuşa Basın...';
+    hotkeyInputEl?.focus();
+  });
+
+  const handleHotkeyCapture = (e) => {
+    if (!isRecordingHotkey) return;
+    if (!document.getElementById('page-deck-key-form')) {
+      document.removeEventListener('keydown', handleHotkeyCapture, true);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const rawKey = e.key;
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(rawKey)) return;
+
+    const parts = [];
+    if (e.ctrlKey) parts.push('Ctrl');
+    if (e.shiftKey) parts.push('Shift');
+    if (e.altKey) parts.push('Alt');
+    if (e.metaKey) parts.push('Win');
+
+    let keyName = rawKey;
+    if (keyName === ' ') keyName = 'Space';
+    else if (keyName === 'Escape') keyName = 'Esc';
+    else if (keyName.startsWith('Arrow')) keyName = keyName.slice(5);
+    else if (keyName.length === 1) keyName = keyName.toUpperCase();
+
+    parts.push(keyName);
+    if (hotkeyInputEl) hotkeyInputEl.value = parts.join('+');
+    stopHotkeyRecording();
+  };
+  document.addEventListener('keydown', handleHotkeyCapture, true);
 
   // Hedef PC'de yerel Windows Gezgini (Gözat) penceresini aç
   browseBtn?.addEventListener('click', async () => {
@@ -5142,12 +5679,15 @@ function renderDeckKeyFormPage(pcId, keyId) {
     }
   });
 
-  // Özel PNG/JPG/WebP Tuş Görseli Yükleme (istemcide max 256×256 optimize)
+  // Özel PNG/JPG/WebP Tuş Görseli Yükleme + Panodan Yapıştırma (Ctrl+V) + Sürükle-Bırak
+  const dropzoneEl = document.getElementById('dk-custom-icon-dropzone');
   const fileInputEl = document.getElementById('dk-custom-icon-file');
+  const pasteBtnEl = document.getElementById('btn-dk-paste-icon');
   const uploadBtnEl = document.getElementById('btn-dk-upload-icon');
   const clearIconBtnEl = document.getElementById('btn-dk-clear-icon');
   const previewBoxEl = document.getElementById('dk-custom-icon-preview');
   const iconStatusEl = document.getElementById('dk-custom-icon-status');
+  let iconUploading = false;
 
   function syncCustomIconPreview() {
     if (selectedCustomIcon) {
@@ -5165,7 +5705,7 @@ function renderDeckKeyFormPage(pcId, keyId) {
   function resizeImageFileToDataUrl(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Dosya okunamadı.'));
+      reader.onerror = () => reject(new Error('Görsel okunamadı.'));
       reader.onload = () => {
         const img = new Image();
         img.onerror = () => reject(new Error('Geçersiz görsel dosyası.'));
@@ -5193,7 +5733,78 @@ function renderDeckKeyFormPage(pcId, keyId) {
     });
   }
 
+  async function processAndUploadIconBlob(blob, sourceLabel = 'Görsel') {
+    if (!blob || iconUploading) return;
+    const mime = String(blob.type || '').toLowerCase();
+    if (mime && !mime.startsWith('image/')) {
+      showToast('Yalnızca görsel dosyaları (PNG, JPG, WebP) yüklenebilir.');
+      return;
+    }
+    iconUploading = true;
+    if (uploadBtnEl) uploadBtnEl.disabled = true;
+    if (pasteBtnEl) pasteBtnEl.disabled = true;
+    if (iconStatusEl) iconStatusEl.textContent = 'Optimize edilip yükleniyor...';
+    try {
+      const dataUrl = await resizeImageFileToDataUrl(blob);
+      const res = await apiRequest('/api/admin/deck/upload-icon', {
+        method: 'POST',
+        body: JSON.stringify({ dataUrl }),
+      });
+      selectedCustomIcon = res.iconUrl;
+      syncCustomIconPreview();
+      showToast(`${sourceLabel} optimize edilip yüklendi.`);
+    } catch (err) {
+      syncCustomIconPreview();
+      showToast(err.message || 'Görsel yüklenemedi.');
+    } finally {
+      iconUploading = false;
+      if (uploadBtnEl) uploadBtnEl.disabled = false;
+      if (pasteBtnEl) pasteBtnEl.disabled = false;
+      if (fileInputEl) fileInputEl.value = '';
+    }
+  }
+
+  function extractImageBlobFromClipboardData(dt) {
+    if (!dt) return null;
+    if (dt.items && dt.items.length > 0) {
+      for (const item of dt.items) {
+        if (item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) return f;
+        }
+      }
+    }
+    if (dt.files && dt.files.length > 0) {
+      for (const f of dt.files) {
+        if (f.type && f.type.startsWith('image/')) return f;
+      }
+    }
+    return null;
+  }
+
   uploadBtnEl?.addEventListener('click', () => fileInputEl?.click());
+
+  pasteBtnEl?.addEventListener('click', async () => {
+    if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imgType = item.types.find((t) => t.startsWith('image/'));
+          if (imgType) {
+            const blob = await item.getType(imgType);
+            await processAndUploadIconBlob(blob, 'Panodaki görsel');
+            return;
+          }
+        }
+        showToast("Panoda görsel bulunamadı. Tarayıcıda görsele sağ tıklayıp 'Resmi kopyala' deyin.");
+        return;
+      } catch {
+        // HTTP ortamında veya izin reddedildiğinde Ctrl+V fallback'ine yönlendir
+      }
+    }
+    dropzoneEl?.focus();
+    showToast('Görseli yapıştırmak için şimdi Ctrl+V tuşlarına basın.');
+  });
 
   clearIconBtnEl?.addEventListener('click', () => {
     selectedCustomIcon = '';
@@ -5205,66 +5816,108 @@ function renderDeckKeyFormPage(pcId, keyId) {
   fileInputEl?.addEventListener('change', async () => {
     const file = fileInputEl.files?.[0];
     if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      showToast('Yalnızca PNG, JPG veya WebP görsel seçebilirsiniz.');
-      fileInputEl.value = '';
-      return;
-    }
-    uploadBtnEl.disabled = true;
-    try {
-      const dataUrl = await resizeImageFileToDataUrl(file);
-      const res = await apiRequest('/api/admin/deck/upload-icon', {
-        method: 'POST',
-        body: JSON.stringify({ dataUrl }),
-      });
-      selectedCustomIcon = res.iconUrl;
-      syncCustomIconPreview();
-      showToast('Özel tuş görseli yüklendi.');
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      uploadBtnEl.disabled = false;
-      fileInputEl.value = '';
+    await processAndUploadIconBlob(file, 'Özel tuş görseli');
+  });
+
+  // Sürükle-bırak ile görsel yükleme
+  dropzoneEl?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzoneEl.classList.add('is-drop-active');
+  });
+  dropzoneEl?.addEventListener('dragleave', () => {
+    dropzoneEl.classList.remove('is-drop-active');
+  });
+  dropzoneEl?.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dropzoneEl.classList.remove('is-drop-active');
+    const blob = extractImageBlobFromClipboardData(e.dataTransfer);
+    if (blob) {
+      await processAndUploadIconBlob(blob, 'Bırakılan görsel');
+    } else {
+      showToast('Lütfen bir görsel dosyası (PNG / JPG / WebP) bırakın.');
     }
   });
 
-  // Keşfedilen PC programlarını yükle ve filtrele
+  // Form açıkken Ctrl+V ile doğrudan kopyalanmış resmi veya resim dosyasını yakala
+  const handleDeckFormPaste = async (e) => {
+    if (!document.body.contains(form)) {
+      document.removeEventListener('paste', handleDeckFormPaste);
+      return;
+    }
+    const blob = extractImageBlobFromClipboardData(e.clipboardData);
+    if (blob) {
+      e.preventDefault();
+      await processAndUploadIconBlob(blob, 'Panodan yapıştırılan görsel');
+      return;
+    }
+    // Kullanıcı doğrudan özel ikon kutusuna URL yapıştırırsa nazikçe doğru yöntemi bildir
+    if (document.activeElement === dropzoneEl) {
+      const txt = e.clipboardData?.getData('text/plain')?.trim() || '';
+      if (/^https?:\/\//i.test(txt)) {
+        e.preventDefault();
+        showToast("Link yerine görsele sağ tıklayıp 'Resmi kopyala' deyin ve Ctrl+V yapın (daha hızlı ve güvenli).");
+      }
+    }
+  };
+  document.addEventListener('paste', handleDeckFormPaste);
+
+  // Keşfedilen PC programlarını & PWA'ları yükle ve filtrele
   const pickerContainer = document.getElementById('dk-apps-picker-container');
   const searchInput = document.getElementById('dk-app-search');
   let loadedApps = deckAppsCache.get(pc.id) || [];
+  let appCatFilter = 'all';
+
+  const isPwaApp = (a) => /pwa|web uygulamas/i.test(String(a?.category || ''));
 
   function renderAppPicker() {
     if (!pickerContainer) return;
+    const pwaCount = loadedApps.filter(isPwaApp).length;
+    const stdCount = loadedApps.length - pwaCount;
+    const cAll = document.getElementById('dk-cat-all-count');
+    const cPwa = document.getElementById('dk-cat-pwa-count');
+    const cApp = document.getElementById('dk-cat-app-count');
+    if (cAll) cAll.textContent = String(loadedApps.length);
+    if (cPwa) cPwa.textContent = String(pwaCount);
+    if (cApp) cApp.textContent = String(stdCount);
+
+    const byCat =
+      appCatFilter === 'pwa'
+        ? loadedApps.filter(isPwaApp)
+        : appCatFilter === 'app'
+          ? loadedApps.filter((a) => !isPwaApp(a))
+          : loadedApps;
+
     const q = (searchInput?.value || '').trim().toLowerCase();
     const filtered = q
-      ? loadedApps.filter((a) => a.name.toLowerCase().includes(q) || a.path.toLowerCase().includes(q))
-      : loadedApps;
+      ? byCat.filter((a) => a.name.toLowerCase().includes(q) || a.path.toLowerCase().includes(q))
+      : byCat;
 
     if (loadedApps.length === 0) {
       pickerContainer.innerHTML = pc.online
         ? `<div class="admin-empty-state">Ajan bağlı ancak henüz program listesi alınmadı. Yukarıdaki "Yenile" butonuna basabilirsiniz.</div>`
-        : `<div class="admin-empty-state"><strong>${escapeHtml(pc.name)} çevrimdışı.</strong> Bilgisayarda .ps1 ajanını çalıştırdığınızda tüm Başlat Menüsü programları burada otomatik listelenir. Bu arada soldan manuel yol/URL/medya tuşu ekleyebilirsiniz.</div>`;
+        : `<div class="admin-empty-state"><strong>${escapeHtml(pc.name)} çevrimdışı.</strong> Bilgisayarda .ps1 ajanını çalıştırdığınızda tüm Başlat Menüsü programları ve yüklü Web Uygulamaları (PWA) burada otomatik listelenir.</div>`;
       return;
     }
 
     if (filtered.length === 0) {
-      pickerContainer.innerHTML = `<div class="admin-empty-state">Aramanızla eşleşen program bulunamadı.</div>`;
+      pickerContainer.innerHTML = `<div class="admin-empty-state">${appCatFilter === 'pwa' ? 'Bu PC\'de yüklü Chrome/Edge/Firefox Web Uygulaması (PWA) bulunamadı.' : 'Aramanızla eşleşen program bulunamadı.'}</div>`;
       return;
     }
 
     pickerContainer.innerHTML = filtered
       .slice(0, 80)
-      .map(
-        (app, i) => `
+      .map((app, i) => {
+        const pwa = isPwaApp(app);
+        return `
         <button type="button" class="deck-app-item" data-pick-app-idx="${i}">
           <span class="deck-app-item-meta">
-            <span class="deck-app-item-name">${escapeHtml(app.name)}</span>
+            <span class="deck-app-item-name">${escapeHtml(app.name)} ${pwa ? '<span class="deck-pwa-badge">PWA</span>' : ''}</span>
             <span class="deck-app-item-path">${escapeHtml(app.path)}</span>
           </span>
           <span class="deck-app-pick-tag">Seç</span>
         </button>
-      `
-      )
+      `;
+      })
       .join('');
 
     pickerContainer.querySelectorAll('[data-pick-app-idx]').forEach((btn) => {
@@ -5273,7 +5926,9 @@ function renderDeckKeyFormPage(pcId, keyId) {
         if (!chosen) return;
         document.getElementById('dk-title').value = chosen.name.slice(0, 48);
         const subEl = document.getElementById('dk-sub');
-        if (subEl && !subEl.value.trim()) subEl.value = 'Windows Uygulaması';
+        if (subEl && !subEl.value.trim()) {
+          subEl.value = isPwaApp(chosen) ? 'Web Uygulaması (PWA)' : 'Windows Uygulaması';
+        }
         if (actionInput) {
           actionInput.value = 'launch_app';
           const triggerLabel = form.querySelector('#dk-action-type .custom-select-value');
@@ -5285,6 +5940,16 @@ function renderDeckKeyFormPage(pcId, keyId) {
       });
     });
   }
+
+  document.getElementById('dk-app-cat-tabs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-app-cat]');
+    if (!btn) return;
+    appCatFilter = btn.dataset.appCat || 'all';
+    document.querySelectorAll('#dk-app-cat-tabs .segment-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    renderAppPicker();
+  });
 
   async function fetchApps() {
     try {
@@ -5324,6 +5989,15 @@ function renderDeckKeyFormPage(pcId, keyId) {
 
     if (actionType === 'media_key') {
       target = form.querySelector('input[name="mediaKey"]')?.value || 'play_pause';
+    } else if (actionType === 'system_control') {
+      target = form.querySelector('input[name="systemControl"]')?.value || 'lock_screen';
+    } else if (actionType === 'hotkey') {
+      const rawHk = hotkeyInputEl?.value.trim() || '';
+      if (!rawHk) {
+        showToast(hotkeyMode === 'text' ? 'Yazdırılacak metni girin.' : 'Lütfen bir klavye kısayolu girin veya kaydedin.');
+        return;
+      }
+      target = hotkeyMode === 'text' ? `text:${rawHk}` : rawHk;
     } else if (actionType === 'multi_launch') {
       multiTargets = [...form.querySelectorAll('input[name="multiTargets"]:checked')].map((el) => el.value);
       if (multiTargets.length === 0) {

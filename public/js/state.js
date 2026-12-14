@@ -88,9 +88,33 @@ class ClientStateStore {
     }
 
     const prevActiveScene = this.snapshot.activeScene;
+    const prevDeckSig =
+      JSON.stringify(this.snapshot.deckPcs || []) +
+      '::grid=' +
+      JSON.stringify(this.snapshot.settings?.deckGrid || {});
+    const nextDeckSig =
+      JSON.stringify(nextSnapshot.deckPcs || []) +
+      '::grid=' +
+      JSON.stringify(nextSnapshot.settings?.deckGrid || {});
+    const prevCamSig = JSON.stringify(this.snapshot.cameras || []);
+    const nextCamSig = JSON.stringify(nextSnapshot.cameras || []);
+
     this.snapshot.activeScene = nextSnapshot.activeScene;
     this.snapshot.hubConnected = nextSnapshot.hubConnected;
     this.snapshot.settings = nextSnapshot.settings;
+    if (Array.isArray(nextSnapshot.deckPcs)) {
+      this.snapshot.deckPcs = nextSnapshot.deckPcs;
+    }
+    if (Array.isArray(nextSnapshot.cameras)) {
+      this.snapshot.cameras = nextSnapshot.cameras;
+    }
+
+    if (prevDeckSig !== nextDeckSig) {
+      this.notify({ type: 'deck:updated' });
+    }
+    if (prevCamSig !== nextCamSig) {
+      this.notify({ type: 'cameras:updated' });
+    }
 
     let anyDeviceChanged = false;
     for (const nextSpace of nextSnapshot.spaces) {

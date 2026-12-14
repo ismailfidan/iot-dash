@@ -4,6 +4,272 @@ Projede yapılan tüm değişiklikler geriye dönük takip ve hata kurtarma amac
 
 ---
 
+## [2026-12-14 11:48] — Tablet Önbellek (Cache) Sıkışma Düzeltmesi & 30 Günlük Dashboard Oturumu
+- **Özet:**
+  1. **Network-First HTML/JS/CSS (`public/sw.js` `v134` & `server.js`):** Service Worker artık `.html`, `.js` ve `.css` dosyalarını Stale-While-Revalidate yerine **Network-First (`cache: 'no-cache'`)** ile sunar (yalnızca ağ yoksa önbelleğe düşer); `server.js` statik servisi de bu uzantılara `Cache-Control: no-cache` başlığı ekler. Böylece tablette gizli sekmeyi kapatıp açmadan her yenilemede güncel sürüm yüklenir.
+  2. **Otomatik SW Yenileme & `no-store` Oturum Kontrolü (`public/js/app.js`):** `/api/auth/me` isteğine `cache: 'no-store'` eklendi; yeni Service Worker aktif olduğunda (`controllerchange`) sayfa tek seferlik temiz yenilenir.
+  3. **30 Günlük Dashboard Oturumu (`src/security/auth.js` & `server.js`):** Duvar/masa tabletlerinin 12 saatte bir çıkış yapmaması için dashboard oturum süresi **30 gün** yapıldı (`/admin` paneli güvenlik gereği 12 saat kalmaya devam eder).
+- **Etkilenen Dosyalar:**
+  - `public/sw.js` (`tekfikir-iot-v134`)
+  - `public/js/app.js`
+  - `server.js`
+  - `src/security/auth.js`
+- **Geri Alma (Rollback):** İlgili dosyalar önceki sürüme döndürülebilir.
+
+---
+
+## [2026-12-14 11:44] — Stream Deck v1.7: Klavye Kısayolları (Hotkey + Metin), Yüklü Web Uygulamaları (PWA) Keşfi & Genişletilmiş PC Cihaz Kontrolleri
+- **Özet:**
+  1. **Klavye Kısayolu (`hotkey`) & Metin Yazdırma:** `TfrWin32V5` sınıfına `SendHotkey` ve `SendInput` tabanlı `SendTextUnicode` eklendi. `/admin → Stream Deck → Tuş Formu` içinde etkileşimli **Tuş Kaydet** kaydedicisi, popüler kısayol şablonları (`Ctrl+C`, `Ctrl+V`, `Alt+Tab`, `Win+D`, `Win+Shift+S`, `F5`, `Ctrl+Shift+M` vb.) ve Unicode **Metin Yazdır** modu eklendi.
+  2. **Chrome / Edge / Firefox Yüklü Web Uygulamaları (PWA) Otomatik Keşfi:** `Get-StartMenuApps` artık `Chrome Uygulamaları` / `Chrome Apps` / `Edge Apps` / `Firefox Web Uygulamaları` klasörlerindeki ve `chrome_proxy.exe --app-id=...` kısayollarındaki PWA'ları `Web Uygulaması (PWA)` kategorisiyle tanır. Admin program seçicisine `Tümü / Web Uygulamaları (PWA) / Uygulamalar` filtre sekmeleri ve `PWA` rozeti eklendi; seçilen PWA'lar mevcut akıllı öne getir/küçült + canlı yeşil açık göstergesiyle çalışır.
+  3. **Genişletilmiş PC Cihaz / Sistem Kontrolleri (`system_control`) & Onay Penceresi:** `Ekranı Kilitle`, `Monitörü Kapat (Karart)`, `Uyku Modu`, `Ekran Görüntüsü (Win+Shift+S)`, `Masaüstünü Göster (Win+D)`, `Oturumu Kapat`, `Bilgisayarı Yeniden Başlat` ve `Bilgisayarı Kapat` eklendi. Riskli güç aksiyonlarında (`shutdown`, `restart`, `sign_out`) tablette 1-dokunuşluk onay penceresi (`#deck-confirm-overlay`) açılır.
+- **Etkilenen Dosyalar:**
+  - `agent/tfr-deck-agent.ps1` (v1.6 → v1.7)
+  - `src/state/stateManager.js`
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/js/deckView.js`
+  - `public/css/components.css`
+  - `public/sw.js` (`tekfikir-iot-v133`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki sürüme döndürülebilir ve yerel ajan eski sürümle yeniden başlatılabilir.
+
+---
+
+## [2026-12-14 11:25] — Stream Deck Web Siteleri İçin Akıllı Web Uygulaması Modu (`Chrome --app` + Canlı Durum + Toggle)
+- **Özet:**
+  1. **Chrome `--app` Pencere Modu (`agent/tfr-deck-agent.ps1` v1.6):** `open_url` tuşları (`YT Music`, `YouTube`, `Facebook` vb.) artık tekrar tekrar yeni sekme açmak yerine Chrome/Edge/Brave `--app=<URL>` penceresiyle (mevcut oturum/giriş bilgileri korunarak) tekil web uygulaması olarak açılır.
+  2. **Akıllı Öne Getir / Simgeye Küçült & `EnumWindows` Takibi:** `TfrWin32V4` sınıfına eklenen `EnumWindows` tarayıcı pencere tarayıcısı sayesinde hem `--app` pencereleri hem de kullanıcının normal tarayıcıda açtığı aktif sekmeler algılanır; site arkadaysa/simge durumundaysa öne getirilir (`windowStyle` ayarını koruyarak), zaten öndeyse müzik kesilmeden simge durumuna küçültülür.
+  3. **Canlı Açık/Aktif Gösterge & Admin `windowStyle`:** `src/services/deckAgentManager.js` (`sendWatchKeys`) artık `open_url` tuşlarını da ajana bildirir; açık web siteleri Deck butonlarında canlı yeşil nokta/çerçeve ile görünür. `/admin → Stream Deck → Tuş Formu` içinde `Web Sitesi Aç` için de `Pencere Açılış Stili` (`Normal` / `Tam Ekran` / `Simge Durumu`) seçimi açıldı.
+- **Etkilenen Dosyalar:**
+  - `agent/tfr-deck-agent.ps1` (v1.5 → v1.6)
+  - `src/services/deckAgentManager.js`
+  - `public/js/admin.js`
+- **Geri Alma (Rollback):** İlgili dosyalar önceki sürüme döndürülebilir ve yerel ajan eski sürümle yeniden başlatılabilir.
+
+---
+
+## [2026-12-13 19:06] — Stream Deck Varsayılan Başlangıç Bilgisayarı (Yıldız Seçimi)
+- **Özet:** `/admin → Stream Deck` PC kartlarında `Düzenle` butonunun soluna boş/dolu yıldız (`star` / `starFilled`) butonu eklendi. Yıldızlanan bilgisayar `settings.deckGrid.defaultPcId` olarak kaydedilir ve tüm cihazlarda ilk açılışta (veya varsayılan değiştirildiğinde) Stream Deck doğrudan o bilgisayar ile açılır.
+- **Etkilenen Dosyalar:**
+  - `public/js/icons.js` (`star`, `starFilled`)
+  - `src/state/stateManager.js` (`settings.deckGrid.defaultPcId`)
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/js/deckView.js`
+  - `public/sw.js` (`tekfikir-iot-v132`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 19:03] — `/admin → Stream Deck` Kompakt 3 Sekmeli Düzen & 2 Sütunlu Tuş Izgarası
+- **Özet:** Uzun dikey kaydırma oluşturan `/admin → Stream Deck` sayfası 3 temiz sekmeye (`Tuşlar`, `Görünüm & Izgara`, `PC Ajanı & Bağlantı`) ayrıldı; tuş listesi arama kutusu, açılır-kapanır Hızlı Kontrol Paleti ve **2 sütunlu kompakt kart ızgarasına** (`.deck-keys-compact-grid`) geçirildi; `Görünüm & Izgara` sekmesindeki 4 şablon butonunun `.deck-preset-chip` çakışması yüzünden alt alta dizilme hatası `.deck-view-preset-btn` ile düzeltildi.
+- **Etkilenen Dosyalar:**
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 18:54] — Üst Header Çubuğu Gizle/Göster Orta Ok Kulakçığı & Yatay Tablet Topbar Çakışma Düzeltmesi
+- **Özet:**
+  1. **Header Gizle / Göster Butonu (`#topbar-collapse-btn`):** Tüm dashboard sayfalarında (`Alanlar`, `Kameralar`, `Sunucu`, `Deck`) üst çubuğun tam alt-ortasında yukarı ok (`chevronUp`) kulakçığı eklendi. Tıklandığında üst bar gizlenir, kulakçık ekranın en üst-ortasında aşağı ok (`chevronDown`) olarak kalır ve tüm içerik alanı/Deck gridi tam yüksekliğe genişler; tercih cihaz bazlı `localStorage` (`tfr_topbar_collapsed_v1`) içinde saklanır.
+  2. **Yatay Tablet Topbar Düzeni (`860px–1120px`):** Deck sayfasında 6 sağ aksiyon butonu varken orta modül hapları ile Wi-Fi butonunun çakışması giderildi.
+- **Etkilenen Dosyalar:**
+  - `public/index.html`
+  - `public/js/icons.js` (`chevronUp`)
+  - `public/js/app.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v131`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 17:23] — Stream Deck "Sadece İkon" Modunda Dış Çerçeve Alt Mesafesi Sıfırlandı (`0px`)
+- **Özet:** `.deck-grid[data-deck-view='icon-only'] .deck-key` kuralı `padding: 0` olarak sıfırlandı.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v130`)
+- **Geri Alma (Rollback):** İstenirse tekrar `padding-bottom` değeri verilebilir.
+
+---
+
+## [2026-12-13 17:10] — Stream Deck & Kamera WebSocket Anlık Senkronizasyon Düzeltmesi (`syncSnapshotDiff`)
+- **Özet:** `public/js/state.js` içindeki `syncSnapshotDiff()` fonksiyonunun gelen WebSocket `state:snapshot` mesajlarında yalnızca `spaces`/`scenes`/`widgets` değişimini kontrol edip `deckPcs`, `settings.deckGrid` ve `cameras` güncellemelerini atlaması giderildi. Artık Stream Deck açık/kapalı uygulama durumu, PC bağlantısı, grid ayarları ve kamera değişiklikleri sayfa yenilemeden anlık `deck:updated` / `cameras:updated` olaylarıyla DOM'a sıfır yenilemeyle yansıtılır; ajan durum tarama aralığı `1500ms → 1000ms` yapıldı.
+- **Etkilenen Dosyalar:**
+  - `public/js/state.js`
+  - `public/js/app.js`
+  - `agent/tfr-deck-agent.ps1`
+  - `public/sw.js` (`tekfikir-iot-v127`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 17:08] — Stream Deck Canlı Uygulama Açık/Aktif Durum Takibi (Ajan v1.5 + Gerçek Zamanlı Yeşil Gösterge)
+- **Özet:**
+  1. **Windows PC Ajanı v1.5 (`agent/tfr-deck-agent.ps1`):** Sunucudan gelen `watch_keys` listesini (`launch_app` tuşları) düşük maliyetli tekil `Get-Process` + `TfrWin32V3.IsRealAppWindow` + `GetForegroundPid` kontrolüyle 1.5 sn'de bir (ve uygulama çalıştırdıktan 350ms sonra) tarar; yalnızca değişiklik olduğunda `keys_status` (`openKeys`, `focusedKeyId`) gönderir (`DWMWA_CLOAKED` sayesinde kapalı/askıda UWP hayaletleri elenir).
+  2. **Sunucu Senkronizasyonu (`src/services/deckAgentManager.js`, `src/state/stateManager.js`):** Ajan bağlandığında ve admin tuşları değiştiğinde `watch_keys` gönderilir; `keys_status` değişiklikleri WebSocket üzerinden tüm istemcilere `key.running` ve `key.focused` alanlarıyla yayınlanır.
+  3. **Sıfır Yenilemeli Dashboard Göstergesi (`public/js/deckView.js`, `public/css/carousel.css`):** Sadece uygulama açık/kapalı durumu değiştiğinde DOM yeniden kurulmadan yalnızca `.is-app-open` / `.is-app-focused` sınıfları güncellenir; PC'de açık olan uygulamalar sol üstte yeşil nokta + yeşil kenarlık, önde/aktif pencere ise parlak yeşil halka + belirgin kenarlıkla gösterilir (Android 5.0+ uyumlu).
+- **Etkilenen Dosyalar:**
+  - `agent/tfr-deck-agent.ps1` (v1.5)
+  - `src/services/deckAgentManager.js`
+  - `src/state/stateManager.js`
+  - `public/js/deckView.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v126`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 16:01] — Windows PC Ajanı v1.4.1: Hesap Makinesi (UWP `DWMWA_CLOAKED`) Açılmama Hatası Düzeltmesi
+- **Özet:** Windows 10/11'de kapatılmış/askıda UWP uygulamalarının (`Hesap Makinesi` — `CalculatorApp` / `ApplicationFrameHost`) arka planda `IsWindowVisible=true` ancak `DWMWA_CLOAKED=2` (`DWM_CLOAKED_SHELL`) olarak hayalet pencere bırakması nedeniyle ajanın kapalı Hesap Makinesi'ni açık sanıp başlatmaması sorunu giderildi. `TfrWin32V3.IsRealAppWindow()` içine `dwmapi.dll` `DwmGetWindowAttribute(..., DWMWA_CLOAKED=14)` kontrolü eklendi ve `calc.exe` eşleştirmesi yalnızca aktif/gerçek `ApplicationFrameHost` penceresini hedefleyecek şekilde düzeltildi.
+- **Etkilenen Dosyalar:**
+  - `agent/tfr-deck-agent.ps1` (v1.4.1)
+- **Geri Alma (Rollback):** `agent/tfr-deck-agent.ps1` önceki sürüme döndürülebilir.
+
+---
+
+## [2026-12-13 15:32] — Android 5.0 Deck Tek Tıklamada Çoklu Yanıp Sönme Düzeltmesi
+- **Özet:** Android 5.0 dokunmatik ekranında `touchstart`/`pointerdown` (`.is-pressed`), sentetik `:active` ve `click` (`.is-fired`) olaylarının peş peşe tetiklenerek tek tıklamayı 2–3 kez yanıp sönüyor gibi göstermesi giderildi; basış vurgusu yalnızca tekil zamanlayıcılı `pulseKeyFired` (`.is-fired`, `170ms`) üzerinden çalışacak şekilde sadeleştirildi.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/js/deckView.js`
+  - `public/sw.js` (`tekfikir-iot-v125`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 15:30] — Stream Deck Kesin 1:1 Kare İkon Kutusu & Kutusuz "Sadece İkon" Görünümü
+- **Özet:**
+  1. **Kesin 1:1 Kare İkon Kutucuğu (Android 5.0+ Uyumlu):** `deckView.js` içindeki `applyGridLayout()` fonksiyonu aktif hücrenin gerçek genişlik/yüksekliğini ölçüp tek bir `--deck-icon-size` piksel değeri atar; `carousel.css` üzerinde `.deck-key-icon` daima birebir 1:1 kare boyutunda ve üst/alt eşit boşlukla ortalanır (sol/sağ boşluklar grid oranına göre doğal yerleşir).
+  2. **Kutusuz "Sadece İkon" Modu:** `/admin → Stream Deck` üzerinden **Sadece İkon** (`data-deck-view="icon-only"`) seçildiğinde iç ikon kutucuğu (`border`/`background`) tamamen kaldırılır; buton içinde yalnızca ikon/logo yer alır. Başlıklı veya alt yazılı modlarda ikon 1:1 kare kutucuk içinde gösterilmeye devam eder.
+- **Etkilenen Dosyalar:**
+  - `public/js/deckView.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v124`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 15:24] — Android 5.0+ Tam CSS Uyumluluğu (`color-mix` Temizliği), Dimmer/Fan Slider Düzeltmesi & Anlık Deck Basış Tepkisi
+- **Özet:**
+  1. **Android 5.0 WebView / Eski Chrome `color-mix()` IACVT Hatasının Tamamen Giderilmesi:** Eski tarayıcılarda `color-mix(in srgb, var(...) ...)` kurallarının `transparent` arka plan ve parlak beyaz (`currentColor`) kenarlığa düşmesine yol açan 76 kuralın tamamı `tokens.css`, `base.css`, `components.css` ve `carousel.css` içinden temizlendi; yerine Android 5.0+ ile %100 uyumlu `--*-rgb` üçlüleri ve standart `rgba(...)` renkleri geçirildi (`index.html`, `components.js`, `camerasView.js`, `serverStatusView.js`, `deckView.js`).
+  2. **Alanlar Dimmer / Fan / Slider Dolgu ve Kenarlık Revizyonu:** `.card-surface-fill` (sıcak amber / teal / oda rengi dolgu), `.touch-slider-fill`, `.device-card.is-on` kenarlıkları ve aktif üst modül sekme kenarlığı Android 5.0 tablette masaüstüyle birebir aynı görünecek şekilde düzeltildi.
+  3. **Stream Deck Doğru Kenarlık & Anlık Dokunmatik Basış Tepkisi:** `.deck-key` arka planı ve vurgu kenarlığı Android 5.0'da da doğru görünür; `pointerdown` + `touchstart` üzerinden `.is-pressed` ve `180ms` `.is-fired` sınıflarıyla basıldığında net accent dolgusu, parlak kenarlık ve hafif `scale(0.95)` geri bildirimi eklendi; `100vh` fallback ve `max-width/max-height: 74%` ikon koruması eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/css/tokens.css`
+  - `public/css/base.css`
+  - `public/css/components.css`
+  - `public/css/carousel.css`
+  - `public/index.html`
+  - `public/js/components.js`
+  - `public/js/camerasView.js`
+  - `public/js/serverStatusView.js`
+  - `public/js/deckView.js`
+  - `public/sw.js` (`tekfikir-iot-v123`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e (`git checkout 1b8bd5e -- ...`) döndürülebilir.
+
+---
+
+## [2026-12-13 14:52] — Stream Deck Özel İkon Panodan Yapıştırma (Ctrl+V / Sürükle-Bırak) & Eşit Üst/Alt İkon Boşluğu
+- **Özet:**
+  1. **Panodan Doğrudan Görsel Yapıştırma (`public/js/admin.js`, `public/css/admin.css`):** Harici link indirme/hotlink yükü olmadan tarayıcıda herhangi bir görsele sağ tıklayıp **Resmi kopyala** (veya dosya kopyala / ekran görüntüsü) dedikten sonra `/admin` tuş formunda doğrudan **`Ctrl+V`**, **"Panodan Yapıştır"** butonu veya sürükle-bırak ile görsel alınır; istemcide `256×256` PNG/JPG olarak optimize edilip sunucuya (`/api/admin/deck/upload-icon`) kaydedilir.
+  2. **Eşit Üst/Alt İkon Boşluğu (`public/css/carousel.css`):** `.deck-grid[data-deck-view='icon-only']` kuralı cascade sırasının en altına taşınıp `padding: 0; gap: 0; display: flex; align-items: center; justify-content: center;` ve `.deck-key-icon { margin: 0 }` ile tüm kenar boşlukları birebir eşitlendi.
+- **Etkilenen Dosyalar:**
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v122`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 14:43] — Stream Deck Sıralama Aktif Tik (`✓`) İkonu & Dengeli İkon Kutusu Büyütme
+- **Özet:**
+  1. Stream Deck sıralama modu aktif olduğunda header'daki `#topbar-deck-reorder-btn` ikonu `sortArrows` (⇅) yerine `check` (`✓`) tik işaretine geçer; kapatıldığında tekrar `sortArrows` olur.
+  2. `.deck-key-icon` kutucukları (`clamp(52px, min(54cqw, 48cqh), 110px)`) ve içindeki SVG (`58%`) / özel görseller (`70%`) dengeli oranda büyütüldü (ultra ve sadece-ikon modları dahil).
+- **Etkilenen Dosyalar:**
+  - `public/js/app.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v121`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e döndürülebilir.
+
+---
+
+## [2026-12-13 14:40] — Stream Deck Üst Araç Çubuğu Kaldırıldı, Header Sırala (⇅) + PC Seçici Entegrasyonu & Eşit İkon Kutusu Boyutu
+- **Özet:**
+  1. **Eşit İkon Kutusu Boyutu:** `.deck-key-icon` ve `.deck-key-icon.has-custom-img` `display: flex; box-sizing: border-box; aspect-ratio: 1 / 1; flex: 0 0 auto; overflow: hidden;` ile sabitlenerek özel görselli ikon kutucuklarının standart SVG ikon kutucuklarıyla birebir aynı piksel boyutunda kalması garanti edildi.
+  2. **Deck Alt Araç Çubuğu Kaldırıldı:** Stream Deck tuşlarının üstündeki kategori filtresi, sırala ve PC seçici satırı (`.deck-toolbar`) kaldırılarak ekran tamamen tuşlara ayrıldı.
+  3. **Header Sağ İkonları (Deck Sayfası):**
+     - Dişli (`⚙️`) simgesi Deck sayfasındayken Alanlar grid ayarları yerine **Stream Deck Bilgisayar Seçimi** modalını açar (Alanlar mavi nokta rozeti Deck'te gizlenir).
+     - Dişli simgesinin hemen soluna yalnızca Deck sayfasında görünen, yan yana yukarı-aşağı ok (`sortArrows`) ikonlu **Sırala** (`#topbar-deck-reorder-btn`) butonu eklendi.
+- **Etkilenen Dosyalar:**
+  - `public/index.html`
+  - `public/js/icons.js`
+  - `public/js/app.js`
+  - `public/js/deckView.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v120`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e (`git checkout 1b8bd5e -- ...`) döndürülebilir.
+
+---
+
+## [2026-12-13 14:30] — Windows PC Ajanı v1.4: CorelDRAW / Direct2D Siyah Ekran & Uygulama Açılış Hataları Düzeltmesi
+- **Özet:** Stream Deck üzerinden uygulama açma/öne getirme sırasında CorelDRAW vb. ağır uygulamalarda oluşan siyah ekran, donma ve açılmama hatalarının tüm kök nedenleri giderildi:
+  1. **Doğru `WorkingDirectory` + `UseShellExecute` Başlatma:** `Start-Process` yerine `[System.Diagnostics.ProcessStartInfo]` (`UseShellExecute = $true`) kullanılarak `.exe` için kendi klasörü, `.lnk` için kısayolun `WorkingDirectory` yolu atanır; ilk açılışta `Maximized` zorlaması (splash screen / Direct2D-WebView bozulması) kaldırılarak Windows Gezgini çift tıklamasıyla birebir aynı güvenli başlatma sağlandı.
+  2. **Siyah Ekran Önleyici `TfrWin32V2.ForceForeground`:** Simge durumundan önce `SW_RESTORE` (`45ms`) ardından `windowStyle === 'maximized'` ise `SW_MAXIMIZE` uygulanır; `AttachThreadInput` yalnızca `SetForegroundWindow` anında kısa süreli tutulup derhal ayrılır; CorelDRAW menü çubuğunu kilitleyen `ALT` (`0x12`) tuş enjeksiyonu ve agresif `HWND_TOPMOST` çakışması kaldırıldı; Direct2D/WebView alt pencereleri için bloklamayan `RedrawWindow` eklendi; `$winStyle` ayarına artık birebir uyulur.
+  3. **MSI Kısayol, Çift Tıklama & Açılış Koruması:** `Get-StartMenuApps` artık `\Windows\Installer\` MSI stub'larını ve özel `WorkingDirectory`/argümanlı `.lnk` dosyalarını bozmaz. Açılış halindeki (splash screen / ilk 18 sn) uygulama için ikinci kopya başlatılmaz; hem ajanda (`2.5 sn`) hem `deckView.js` içinde çift tıklama kilidi eklendi.
+  4. **Modern Windows (UWP) & Yükseltilmiş Uygulama Desteği:** `calc.exe` (`CalculatorApp` / `ApplicationFrameHost`), `notepad.exe`, `taskmgr.exe` (UIPI uyarı tespiti) iyileştirildi ve `%APPDATA%\TEKFIKIR-IOT\agent-*.log` hata günlüğü eklendi.
+- **Etkilenen Dosyalar:**
+  - `agent/tfr-deck-agent.ps1` (v1.4)
+  - `public/js/deckView.js`
+  - `public/sw.js` (`tekfikir-iot-v119`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e (`git checkout 1b8bd5e -- agent/tfr-deck-agent.ps1 public/js/deckView.js public/sw.js`) döndürülebilir.
+
+---
+
+## [2026-12-13 14:25] — `/admin` Stream Deck Dizilim, Kaydırma (Scroll) ve Tuş Öğesi Görünüm Kontrolleri
+- **Özet:**
+  1. **Genişletilmiş `settings.deckGrid` Modeli (`src/state/stateManager.js`):** Mevcut yatay/dikey sütun sayılarına (`1..10`) ek olarak `layoutMode` (`'grid'` çok satırlı ızgara | `'row'` tek satır yan yana), `scrollEnabled` (`true/false`), `showIcon`, `showTitle`, `showSub`, `showBadge` ve `showAddSlot` alanları eklendi; ikon ve başlığın aynı anda kapanmasını önleyen güvenlik kuralı eklendi.
+  2. **Yalnızca `/admin` Üzerinden Kontrol (`public/js/admin.js`, `public/css/admin.css`):** `/admin → Stream Deck` kartına 1–10 sütun seçici, `Izgara (Grid)` / `Tek Satır (Yan Yana)` dizilim seçici, `Kaydırmayı (Scroll) Aktif Et` onay kutusu, hızlı şablon butonları (`Sadece İkon`, `İkon + Başlık`, `Tam Görünüm`, `Sadece Başlık`) ve 5 adet görünüm checkbox'ı eklendi (`PUT /api/admin/deck/grid` ile canlı WebSocket yayını).
+  3. **Salt Okunur Dashboard Uygulaması (`public/js/deckView.js`, `public/css/carousel.css`):** Stream Deck ekranı tüm bu ayarları yalnızca sunucu state'inden okuyarak uygular; `Sadece İkon` modunda büyük ortalanmış ikonlar, `Tek Satır + Scroll` modunda carousel kaydırmasını bozmayan (`data-no-swipe`) yatay şerit kaydırma ve `Izgara + Scroll` modunda dikey kaydırma desteklenir.
+- **Etkilenen Dosyalar:**
+  - `src/state/stateManager.js`
+  - `public/js/admin.js`
+  - `public/css/admin.css`
+  - `public/js/deckView.js`
+  - `public/css/carousel.css`
+  - `public/sw.js` (`tekfikir-iot-v118`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e (`git checkout 1b8bd5e -- ...`) döndürülebilir.
+
+---
+
+## [2026-12-13 14:18] — 0ms Anlık Hover Tepkisi & Eski Cihaz / Düşük GPU Performans Optimizasyonu
+- **Özet:**
+  1. **Hover Gecikmesinin Kaldırılması (`0ms`):** Stream Deck tuşları (`.deck-key`, `.deck-key-icon`), toolbar butonları (`.deck-cat-btn`, `.deck-reorder-toggle-btn`, `.deck-pc-trigger-btn`), PC seçim modalı (`.deck-pc-modal-item`, `.deck-pc-modal-close`), üst modül sekmeleri (`.carousel-nav-pill`), kamera/sunucu kartları ve senaryo/toplu kontrol butonlarındaki hover `transition` animasyonları tamamen kaldırıldı.
+  2. **Eski Cihaz GPU Yükü Azaltma:** `.deck-key`, `.camera-card` ve `.server-kpi-card` üzerindeki `backdrop-filter: blur(12px)` ve çok katmanlı gradient boyamaları kaldırılarak tek katmanlı hafif yarı saydam koyu yüzeylere geçildi.
+  3. **Eski Tarayıcı / WebView Uyumluluğu:** `color-mix()` ve `cqw`/`cqh` container query birimleri öncesine standart `rgba` ve `px`/`rem` yedek (fallback) değerler eklendi; `deckView.js` içinde `.is-fired` geri bildirim süresi `200ms → 120ms` yapıldı.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/css/components.css`
+  - `public/js/deckView.js`
+  - `public/sw.js` (`tekfikir-iot-v117`)
+- **Geri Alma (Rollback):** İlgili dosyalar önceki commit'e (`git checkout 1b8bd5e -- ...`) döndürülebilir.
+
+---
+
+## [2026-12-13 14:15] — Stream Deck Modern Frosted-Glass Tuş Yenilemesi, Özel İkon Padding & Alt Çizgi Kaldırma
+- **Özet:**
+  1. **Özel İkon İç Boşluğu (Padding):** `.deck-key-icon.has-custom-img` ve `.deck-key-custom-img` kurallarında `object-fit: cover` ve tam kenara yaslanan `100%` boyut yerine ortalanmış `66%` boyut + `object-fit: contain` (admin panelinde `padding: 6px; object-fit: contain`) uygulanarak özel PNG/JPG/WebP ikonların kutucuk kenarlarına yapışması giderildi.
+  2. **Modern & Profesyonel Koyu Cam Tuş Yüzeyi:** `.deck-key` ve `.deck-key-icon` üzerindeki eski ağır çok katmanlı gradientler, kalın 5px alt kenarlık (`border-bottom`), iç akrilik çerçeve (`::before`) ve parlak çapraz cam yansıması kaldırıldı; yerine diğer panellerle uyumlu ince hairline kenarlıklı, düşük kontrastlı modern koyu frosted-glass yüzey, zarif vurgu tonlaması ve sade basış tepkisi getirildi.
+  3. **Alt LED Çizgisinin Kaldırılması:** `.deck-key::after` ve hover/active genişleyen alt çizgi animasyonları tamamen kaldırıldı.
+- **Etkilenen Dosyalar:**
+  - `public/css/carousel.css`
+  - `public/css/admin.css`
+  - `public/sw.js` (`tekfikir-iot-v116`)
+- **Geri Alma (Rollback):** `git checkout 1b8bd5e -- public/css/carousel.css public/css/admin.css public/sw.js` ile önceki görünüme dönülebilir.
+
+---
+
 ## [2026-12-11 13:50] — `update.sh` aaPanel `www` Servis Tespiti & Çakışan PM2 Temizliği
 - **Özet:** Canlı sunucuda port `3004`'ü `www` kullanıcısındaki aaPanel Node Manager sürecinin tuttuğu, `tfr_server` kullanıcısının ise `/www/server/panel/data/nodejs.json` dosyasını doğrudan okuyamadığı için `update.sh`'nin yanlışlıkla PM2'ye düşüp port çakışmasına (`↺ 110` restart) girdiği tespit edildi. `update.sh` güncellenerek:
   1. `/www/server/panel` veya `/www/server/nodejs` varlığında `aaPanel` ortamını otomatik algılar ve `sudo` üzerinden `/www/server/panel/data/nodejs.json` içinden `PROJECT_DIR` ile eşleşen gerçek aaPanel proje adını bulur.

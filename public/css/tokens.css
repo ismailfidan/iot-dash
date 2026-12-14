@@ -44,16 +44,23 @@
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
 
-  /* Vurgu Renkleri */
+  /* Vurgu Renkleri (Hex + Android 5.0+ Uyumlu RGB Üçlüleri) */
   --accent-primary: #38bdf8;
+  --accent-primary-rgb: 56, 189, 248;
   --accent-primary-glow: rgba(56, 189, 248, 0.24);
   --accent-warm: #f59e0b;
+  --accent-warm-rgb: 245, 158, 11;
   --accent-warm-glow: rgba(245, 158, 11, 0.24);
   --accent-fan: #14b8a6;
+  --accent-fan-rgb: 20, 184, 166;
   --accent-fan-glow: rgba(20, 184, 166, 0.24);
   --accent-purple: #a78bfa;
+  --accent-purple-rgb: 167, 139, 250;
   --accent-success: #22c55e;
+  --accent-success-rgb: 34, 197, 94;
   --accent-danger: #ef4444;
+  --accent-danger-rgb: 239, 68, 68;
+  --accent-indigo-rgb: 129, 140, 248;
 
   /* Merkezi Radius Yönetimi (Tek noktadan tüm kart & bileşen köşeleri güncellenir) */
   --radius-card: 8px;

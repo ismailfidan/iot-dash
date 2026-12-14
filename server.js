@@ -222,7 +222,7 @@ app.post('/api/auth/login', authLimiter, (req, res) => {
     httpOnly: true,
     sameSite: 'lax',
     secure: IS_PROD && USE_HTTPS,
-    maxAge: 1000 * 60 * 60 * 12,
+    maxAge: 1000 * 60 * 60 * 24 * 30, // 30 gün (tablet/duvar ekranı sürekli açık kalır)
     path: '/',
   });
 
@@ -994,7 +994,12 @@ app.use(
     setHeaders(res, filePath) {
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-      } else if (filePath.endsWith('sw.js')) {
+      } else if (
+        filePath.endsWith('sw.js') ||
+        filePath.endsWith('.html') ||
+        filePath.endsWith('.js') ||
+        filePath.endsWith('.css')
+      ) {
         res.setHeader('Cache-Control', 'no-cache');
       }
     },

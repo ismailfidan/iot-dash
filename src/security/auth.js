@@ -8,7 +8,8 @@ function getSessionSecret() {
 
 export const COOKIE_NAME = 'iot_session';
 export const ADMIN_COOKIE_NAME = 'iot_admin_session';
-const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 saat
+const DASHBOARD_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 gün (tablet/panel oturumu)
+const ADMIN_SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 saat (/admin güvenlik)
 
 /**
  * Zamanlamaya dayanıklı (timing-safe) şifre doğrulaması (Dashboard)
@@ -58,11 +59,12 @@ export function verifyAdminPanelCredentials(username, password) {
  * HMAC-SHA256 imzalı oturum token'ı üretir
  */
 export function createSessionToken(username, role = 'dashboard') {
+  const ttlMs = role === 'admin' ? ADMIN_SESSION_TTL_MS : DASHBOARD_SESSION_TTL_MS;
   const payload = {
     sub: username,
     role,
     iat: Date.now(),
-    exp: Date.now() + SESSION_TTL_MS,
+    exp: Date.now() + ttlMs,
     jti: crypto.randomBytes(12).toString('hex'),
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');

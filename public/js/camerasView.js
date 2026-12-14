@@ -6,6 +6,13 @@
  * - Akışlar yalnızca Kameralar sayfası aktifken bağlanır; başka sayfaya geçince veya sekme gizlenince kesilir
  */
 import { getIcon } from './icons.js';
+
+function hexToRgbTriplet(hex, fallback = '251, 113, 133') {
+  const m = typeof hex === 'string' && hex.trim().match(/^#([0-9a-fA-F]{6})$/);
+  if (!m) return fallback;
+  const n = parseInt(m[1], 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
 import { createMseVideoPlayer, isMseSupported } from './cameraPlayer.js';
 
 const ICON_UP = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`;
@@ -90,7 +97,7 @@ function buildCameraCardHTML(cam, quality = 'hd') {
     .join('');
 
   return `
-    <article class="camera-card" data-camera-card="${escapeHtml(cam.id)}" style="--cam-accent: ${escapeHtml(accent)}">
+    <article class="camera-card" data-camera-card="${escapeHtml(cam.id)}" style="--cam-accent: ${escapeHtml(accent)}; --cam-accent-rgb: ${hexToRgbTriplet(accent)}">
       <header class="camera-card-head">
         <div class="camera-card-title-wrap">
           <div class="camera-card-icon">${getIcon('camera')}</div>
@@ -390,7 +397,7 @@ export function mountCamerasView(rootEl) {
       : '';
 
     modalEl.innerHTML = `
-      <div class="camera-preview-head" style="--cam-accent: ${escapeHtml(accent)}">
+      <div class="camera-preview-head" style="--cam-accent: ${escapeHtml(accent)}; --cam-accent-rgb: ${hexToRgbTriplet(accent)}">
         <div class="camera-card-title-wrap">
           <div class="camera-card-icon">${getIcon('camera')}</div>
           <div class="camera-card-meta">

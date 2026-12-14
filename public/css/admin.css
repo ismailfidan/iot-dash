@@ -3237,6 +3237,7 @@
 .deck-custom-icon-preview {
   width: 48px;
   height: 48px;
+  padding: 6px;
   border-radius: var(--radius-card);
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(8, 15, 34, 0.8);
@@ -3247,16 +3248,24 @@
   color: var(--text-muted);
 }
 
+.deck-custom-icon-box:focus,
+.deck-custom-icon-box.is-drop-active {
+  outline: none;
+  border-color: rgba(167, 139, 250, 0.72);
+  background: rgba(167, 139, 250, 0.1);
+}
+
 .deck-custom-icon-preview img,
 .admin-device-icon-box img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  border-radius: 4px;
   display: block;
 }
 
 .admin-device-icon-box.has-custom-img {
-  padding: 0;
+  padding: 6px;
   overflow: hidden;
 }
 
@@ -3416,6 +3425,376 @@
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 5px;
+}
+
+.deck-grid-num-strip.is-ten {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.deck-layout-options-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.deck-mode-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.deck-mode-seg-btn {
+  height: 40px;
+  padding: 0 10px;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.79rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .deck-mode-seg-btn:hover {
+    background: rgba(167, 139, 250, 0.14);
+    border-color: rgba(167, 139, 250, 0.45);
+    color: var(--text-primary);
+  }
+}
+
+.deck-mode-seg-btn.is-active {
+  background: rgba(167, 139, 250, 0.24);
+  border-color: rgba(167, 139, 250, 0.72);
+  color: #ffffff;
+}
+
+.deck-display-block {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(7, 14, 32, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.deck-display-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.deck-display-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.deck-view-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.73rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .deck-view-preset-btn:hover {
+    background: rgba(167, 139, 250, 0.14);
+    border-color: rgba(167, 139, 250, 0.48);
+    color: var(--text-primary);
+  }
+}
+
+.deck-view-preset-btn.is-active {
+  background: rgba(167, 139, 250, 0.24);
+  border-color: rgba(167, 139, 250, 0.72);
+  color: #ffffff;
+}
+
+/* Kompakt Stream Deck Admin Düzeni (Sekmeli + 2 Sütunlu Tuş Izgarası) */
+.deck-admin-pc-strip.is-compact {
+  margin-bottom: 12px;
+}
+
+.deck-admin-pc-strip.is-compact .deck-admin-pc-card {
+  padding: 9px 11px;
+}
+
+.deck-default-star-btn {
+  width: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.deck-default-star-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .deck-default-star-btn:hover {
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.1);
+  }
+}
+
+.deck-default-star-btn.is-default {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.58);
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.admin-device-icon-box.is-sm {
+  width: 36px;
+  height: 36px;
+}
+
+.admin-device-icon-box.is-sm.has-custom-img {
+  padding: 5px;
+}
+
+.deck-tabs-bar {
+  margin-bottom: 12px;
+}
+
+.deck-keys-head {
+  align-items: center;
+  gap: 10px;
+}
+
+.deck-keys-head-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.deck-key-search-input {
+  width: 190px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+}
+
+.admin-icon-action.is-active {
+  background: rgba(167, 139, 250, 0.24);
+  border-color: rgba(167, 139, 250, 0.65);
+  color: #ffffff;
+}
+
+.deck-palette-drawer {
+  margin-bottom: 14px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(167, 139, 250, 0.26);
+  background: rgba(8, 15, 34, 0.56);
+}
+
+.deck-palette-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.deck-palette-drawer-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #ddd6fe;
+}
+
+.deck-keys-compact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.deck-key-admin-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(8, 15, 34, 0.52);
+  min-width: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .deck-key-admin-card:hover {
+    border-color: rgba(167, 139, 250, 0.36);
+    background: rgba(14, 24, 52, 0.68);
+  }
+}
+
+.deck-key-admin-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.deck-key-admin-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.deck-key-admin-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.deck-key-admin-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-key-admin-pill {
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.deck-key-admin-sub {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-key-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.deck-key-admin-actions .admin-icon-action {
+  padding: 0 8px;
+  height: 28px;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 1180px) {
+  .deck-keys-compact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.deck-check-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.deck-check-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: calc(var(--radius-card) - 2px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  user-select: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .deck-check-tile:hover {
+    border-color: rgba(167, 139, 250, 0.42);
+    background: rgba(167, 139, 250, 0.08);
+  }
+}
+
+.deck-check-tile.is-checked {
+  border-color: rgba(167, 139, 250, 0.52);
+  background: rgba(167, 139, 250, 0.13);
+}
+
+.deck-check-tile input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: #a78bfa;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.deck-check-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.deck-check-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.deck-check-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+@media (max-width: 1180px) {
+  .deck-check-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .deck-layout-options-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deck-check-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .deck-grid-num-btn {
@@ -3611,4 +3990,57 @@
   .backup-cmd-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+
+/* Stream Deck v1.7 — Hotkey Chips, Recording State & PWA Badge */
+.deck-hotkey-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.deck-hotkey-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.deck-hotkey-chip strong {
+  color: #a78bfa;
+  font-weight: 700;
+}
+
+.deck-hotkey-chip span {
+  color: #94a3b8;
+  font-size: 0.7rem;
+}
+
+.deck-browse-btn.is-recording {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+.deck-pwa-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin-left: 6px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
 }

@@ -72,7 +72,7 @@
           aria-selected="true"
           data-carousel-go="0"
           data-module-id="spaces"
-          style="--module-accent: #38bdf8"
+          style="--module-accent: #38bdf8; --module-accent-rgb: 56, 189, 248"
         >
           <span class="carousel-pill-icon" data-pill-icon="grid"></span>
           <span class="carousel-pill-label">Alanlar</span>
@@ -84,7 +84,7 @@
           aria-selected="false"
           data-carousel-go="1"
           data-module-id="cameras"
-          style="--module-accent: #fb7185"
+          style="--module-accent: #fb7185; --module-accent-rgb: 251, 113, 133"
         >
           <span class="carousel-pill-icon" data-pill-icon="camera"></span>
           <span class="carousel-pill-label">Kameralar</span>
@@ -96,7 +96,7 @@
           aria-selected="false"
           data-carousel-go="2"
           data-module-id="server"
-          style="--module-accent: #34d399"
+          style="--module-accent: #34d399; --module-accent-rgb: 52, 211, 153"
         >
           <span class="carousel-pill-icon" data-pill-icon="hub"></span>
           <span class="carousel-pill-label">Sunucu</span>
@@ -108,7 +108,7 @@
           aria-selected="false"
           data-carousel-go="3"
           data-module-id="deck"
-          style="--module-accent: #a78bfa"
+          style="--module-accent: #a78bfa; --module-accent-rgb: 167, 139, 250"
         >
           <span class="carousel-pill-icon" data-pill-icon="layers"></span>
           <span class="carousel-pill-label">Deck</span>
@@ -170,6 +170,28 @@
 
         <button
           type="button"
+          id="topbar-deck-pc-btn"
+          class="topbar-action-btn is-deck-pc"
+          title="Bilgisayar Değiştir (Stream Deck)"
+          aria-label="Bilgisayar Değiştir"
+          aria-pressed="false"
+        >
+          <span id="topbar-deck-pc-icon"></span>
+        </button>
+
+        <button
+          type="button"
+          id="topbar-deck-reorder-btn"
+          class="topbar-action-btn is-deck-reorder"
+          title="Stream Deck Tuşlarını Sırala"
+          aria-label="Stream Deck Tuşlarını Sırala"
+          aria-pressed="false"
+        >
+          <span id="topbar-deck-reorder-icon"></span>
+        </button>
+
+        <button
+          type="button"
           id="topbar-settings-btn"
           class="topbar-action-btn"
           title="Ayarlar"
@@ -189,6 +211,18 @@
         </button>
       </div>
     </header>
+
+    <!-- Üst Çubuk (Header) Gizle / Göster Orta Kulakçığı -->
+    <button
+      type="button"
+      id="topbar-collapse-btn"
+      class="topbar-collapse-btn"
+      title="Üst Çubuğu Gizle"
+      aria-label="Üst Çubuğu Gizle"
+      aria-expanded="true"
+    >
+      <span id="topbar-collapse-icon"></span>
+    </button>
 
     <!-- Kaydırmalı Ana Modül Carousel Kabuğu (1: Akıllı Alanlar | 2: Kameralar | 3: Sunucu Durumu) -->
     <div id="carousel-viewport" class="carousel-viewport" aria-label="Modül Sayfaları">

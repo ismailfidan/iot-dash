@@ -6,15 +6,24 @@
  * - /admin → Stream Deck üzerinden ayarlanan Yatay (landscape) ve Dikey (portrait) ayrı sütun sayısı
  */
 import { getIcon } from './icons.js';
+import { resolveEffectiveDeckGrid } from './devicePrefs.js';
 
 const DECK_PC_STORAGE_KEY = 'tfr_deck_selected_pc_v1';
+const DECK_DEFAULT_SEEN_KEY = 'tfr_deck_default_pc_seen_v1';
 
-const DECK_CATEGORIES = [
-  { id: 'all', label: 'TÜMÜ' },
-  { id: 'app', label: 'UYGULAMALAR' },
-  { id: 'media', label: 'MEDYA & SES' },
-  { id: 'shortcut', label: 'KISAYOL & MAKRO' },
-];
+function loadSeenDefaultPcId() {
+  try {
+    return localStorage.getItem(DECK_DEFAULT_SEEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveSeenDefaultPcId(pcId) {
+  try {
+    if (pcId) localStorage.setItem(DECK_DEFAULT_SEEN_KEY, pcId);
+  } catch {}
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -22,6 +31,13 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function hexToRgbTriplet(hex, fallback = '167, 139, 250') {
+  const m = typeof hex === 'string' && hex.trim().match(/^#([0-9a-fA-F]{6})$/);
+  if (!m) return fallback;
+  const n = parseInt(m[1], 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
 }
 
 function loadPreferredPcId() {
@@ -41,23 +57,40 @@ function savePreferredPcId(pcId) {
 function normalizeGridConfig(raw) {
   const lc = Number(raw?.landscapeCols);
   const pc = Number(raw?.portraitCols);
+  let showIcon = raw?.showIcon !== false;
+  const showTitle = raw?.showTitle !== false;
+  if (!showIcon && !showTitle) showIcon = true;
   return {
     landscapeCols: Number.isFinite(lc) ? Math.max(1, Math.min(10, Math.round(lc))) : 6,
     portraitCols: Number.isFinite(pc) ? Math.max(1, Math.min(10, Math.round(pc))) : 4,
+    layoutMode:
+      raw?.layoutMode === 'row' || raw?.layoutMode === 'column' ? raw.layoutMode : 'grid',
+    scrollEnabled: Boolean(raw?.scrollEnabled),
+    showIcon,
+    showTitle,
+    showSub: raw?.showSub !== false,
+    showBadge: raw?.showBadge !== false,
+    showAddSlot: raw?.showAddSlot !== false,
+    defaultPcId: typeof raw?.defaultPcId === 'string' ? raw.defaultPcId.trim() : '',
   };
 }
 
-export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
+export function mountDeckView(
+  rootEl,
+  { onNotify = () => {}, onReorderChange = () => {}, onPcModalChange = () => {} } = {}
+) {
   if (!rootEl) return null;
 
   let pcs = [];
-  let deckGrid = normalizeGridConfig(null);
+  let serverDeckGrid = null;
+  let deckGrid = normalizeGridConfig(resolveEffectiveDeckGrid(null));
   let activePcId = loadPreferredPcId();
-  let activeCategory = 'all';
+  let lastSeenDefaultPcId = loadSeenDefaultPcId();
   let isReorderMode = false;
   let isPcModalOpen = false;
   let dragState = null;
   let justDragged = false;
+  const inflightKeyLocks = new Map(); // keyId -> expiryMs (çift tıklama / çakışma koruması)
 
   // PC Seçim Modalı (carousel transform etkisinden bağımsız tam ekran sabit katman)
   let modalBackdrop = document.getElementById('deck-pc-modal-backdrop');
@@ -70,7 +103,15 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
   }
 
   function getActivePc() {
-    return pcs.find((p) => p.id === activePcId) || pcs[0] || null;
+    if (activePcId) {
+      const found = pcs.find((p) => p.id === activePcId);
+      if (found) return found;
+    }
+    if (deckGrid.defaultPcId) {
+      const def = pcs.find((p) => p.id === deckGrid.defaultPcId);
+      if (def) return def;
+    }
+    return pcs[0] || null;
   }
 
   function getActiveCols() {
@@ -81,26 +122,90 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
   function applyGridLayout() {
     const gridEl = rootEl.querySelector('#deck-grid');
     if (!gridEl) return;
-    const cols = getActiveCols();
+    const isRow = deckGrid.layoutMode === 'row';
+    const isColumn = deckGrid.layoutMode === 'column';
+    const cols = isColumn ? 1 : getActiveCols();
     const slotCount = Math.max(1, gridEl.children.length);
-    const rows = Math.max(1, Math.ceil(slotCount / cols));
+    const isScroll = Boolean(deckGrid.scrollEnabled);
+    const rows = isRow ? 1 : isColumn ? slotCount : Math.max(1, Math.ceil(slotCount / cols));
+    const viewMode =
+      deckGrid.showIcon && !deckGrid.showTitle && !deckGrid.showSub
+        ? 'icon-only'
+        : !deckGrid.showIcon
+          ? 'text-only'
+          : 'standard';
+
     gridEl.style.setProperty('--deck-cols', String(cols));
     gridEl.style.setProperty('--deck-rows', String(rows));
+    gridEl.style.setProperty('--deck-slot-count', String(slotCount));
+    gridEl.dataset.deckLayout = isRow ? 'row' : isColumn ? 'column' : 'grid';
+    gridEl.dataset.deckScroll = isScroll ? 'on' : 'off';
+    gridEl.dataset.deckView = viewMode;
     gridEl.dataset.deckDensity =
-      cols >= 7 || rows >= 5 ? 'ultra' : cols >= 5 || rows >= 4 ? 'compact' : 'normal';
+      !isScroll && (cols >= 7 || rows >= 5 || (isRow && slotCount >= 7))
+        ? 'ultra'
+        : cols >= 5 || (!isScroll && rows >= 4)
+          ? 'compact'
+          : 'normal';
+
+    if (isRow && isScroll) {
+      gridEl.setAttribute('data-no-swipe', 'true');
+    } else {
+      gridEl.removeAttribute('data-no-swipe');
+    }
+
+    const slideEl = rootEl.closest('.carousel-slide[data-carousel-slide="deck"]');
+    const shellEl = rootEl.querySelector('.deck-shell');
+    const verticalScroll = !isRow && isScroll;
+    rootEl.classList.toggle('is-deck-scrollable', isScroll);
+    shellEl?.classList.toggle('is-deck-scrollable', isScroll);
+    slideEl?.classList.toggle('is-deck-vertical-scroll', verticalScroll);
+
+    // Android 5.0 dahil tüm cihazlarda piksel bazlı kesin 1:1 kare ikon ölçüsü hesapla
+    requestAnimationFrame(() => {
+      const firstKey = gridEl.querySelector('.deck-key');
+      if (!firstKey) return;
+      const w = firstKey.clientWidth;
+      const h = firstKey.clientHeight;
+      if (w < 16 || h < 16) return;
+      const isIconOnly = viewMode === 'icon-only';
+      let side;
+      if (isColumn) {
+        const rawSide = isIconOnly ? Math.min(w * 0.5, h * 0.7) : Math.min(w * 0.24, h * 0.66);
+        side = Math.max(32, Math.min(isIconOnly ? 64 : 54, Math.floor(rawSide)));
+      } else {
+        const rawSide = isIconOnly
+          ? Math.min(w * 0.66, h * 0.66)
+          : Math.min(w * 0.56, h * 0.48);
+        const minSide = isIconOnly ? 42 : 36;
+        const maxSide = isIconOnly ? 132 : 108;
+        side = Math.max(minSide, Math.min(maxSide, Math.floor(rawSide)));
+      }
+      gridEl.style.setProperty('--deck-icon-size', `${side}px`);
+    });
   }
 
-  function setReorderMode(enabled) {
+  function setReorderMode(enabled, notify = false) {
     const next = Boolean(enabled);
     if (isReorderMode === next) return;
     isReorderMode = next;
-    if (isReorderMode) {
-      activeCategory = 'all';
-    } else {
+    if (!isReorderMode) {
       cleanupDrag(false);
     }
     document.body.classList.toggle('is-deck-edit-mode', isReorderMode);
+    onReorderChange(isReorderMode);
     render();
+    if (notify) {
+      onNotify(
+        isReorderMode
+          ? 'Sıralama modu: Tuşları sürükleyerek yerlerini değiştirin.'
+          : 'Stream Deck tuş sıralaması kaydedildi.'
+      );
+    }
+  }
+
+  function toggleReorderMode() {
+    setReorderMode(!isReorderMode, true);
   }
 
   function renderPcModal() {
@@ -139,7 +244,7 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
                       <button
                         type="button"
                         class="deck-pc-modal-item ${isSelected ? 'is-selected' : ''}"
-                        style="--pc-accent:${escapeHtml(accent)}"
+                        style="--pc-accent:${escapeHtml(accent)};--pc-accent-rgb:${hexToRgbTriplet(accent)}"
                         data-deck-modal-pick="${escapeHtml(item.id)}"
                       >
                         <span class="deck-pc-modal-item-icon">${getIcon(item.icon || 'monitor')}</span>
@@ -171,12 +276,19 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
   function openPcModal() {
     isPcModalOpen = true;
     renderPcModal();
+    onPcModalChange(true);
   }
 
   function closePcModal() {
     if (!isPcModalOpen) return;
     isPcModalOpen = false;
     renderPcModal();
+    onPcModalChange(false);
+  }
+
+  function togglePcModal() {
+    if (isPcModalOpen) closePcModal();
+    else openPcModal();
   }
 
   function render() {
@@ -196,83 +308,52 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
     if (pc && pc.id !== activePcId) {
       activePcId = pc.id;
     }
-    const allKeys = Array.isArray(pc?.keys) ? pc.keys : [];
-    const keys =
-      isReorderMode || activeCategory === 'all'
-        ? allKeys
-        : allKeys.filter((k) => k.kind === activeCategory);
+    const keys = Array.isArray(pc?.keys) ? pc.keys : [];
 
     rootEl.innerHTML = `
       <div class="deck-shell ${isReorderMode ? 'is-reorder-mode' : ''}" data-deck-pc="${escapeHtml(pc?.id || '')}">
-        <div class="deck-toolbar">
-          <div class="deck-toolbar-left">
-            <div class="deck-cat-tabs" role="tablist" aria-label="Tuş Kategorileri">
-              ${DECK_CATEGORIES.map(
-                (cat) => `
-                <button
-                  type="button"
-                  class="deck-cat-btn ${cat.id === activeCategory ? 'is-active' : ''}"
-                  data-deck-cat="${cat.id}"
-                  ${isReorderMode && cat.id !== 'all' ? 'disabled' : ''}
-                >${cat.label}</button>
-              `
-              ).join('')}
-            </div>
-          </div>
-
-          <div class="deck-toolbar-right">
-            <button
-              type="button"
-              class="deck-reorder-toggle-btn ${isReorderMode ? 'is-active' : ''}"
-              data-deck-toggle-reorder
-              aria-pressed="${isReorderMode ? 'true' : 'false'}"
-              title="${isReorderMode ? 'Sıralama modunu kapat' : 'Tuşları sürükleyerek sırala'}"
-            >
-              ${getIcon(isReorderMode ? 'check' : 'grip')}
-              <span>${isReorderMode ? 'BİTTİ' : 'SIRALA'}</span>
-            </button>
-
-            <button
-              type="button"
-              class="deck-pc-trigger-btn"
-              data-deck-open-pc-modal
-              aria-haspopup="dialog"
-              title="Kayıtlı bilgisayarlar arasında geçiş yap"
-            >
-              <span class="deck-pc-dot ${pc?.online ? 'is-online' : ''}"></span>
-              <span class="deck-pc-trigger-name">${escapeHtml(pc?.name || 'Bilgisayar Seç')}</span>
-              <span class="deck-pc-trigger-chevron">${getIcon('chevronDown')}</span>
-            </button>
-          </div>
-        </div>
-
         <div class="deck-grid" id="deck-grid">
           ${keys
-            .map(
-              (key) => `
+            .map((key) => {
+              const showMeta = deckGrid.showTitle || (deckGrid.showSub && Boolean(key.sub));
+              const accent = key.accent || '#a78bfa';
+              const accentRgb = hexToRgbTriplet(accent);
+              const isRunning = Boolean(pc?.online && key.running);
+              const isFocused = Boolean(pc?.online && key.focused);
+              const statusTitle = isFocused ? ' • Açık (Önde)' : isRunning ? ' • Açık' : '';
+              return `
             <button
               type="button"
-              class="deck-key"
+              class="deck-key ${isRunning ? 'is-app-open' : ''} ${isFocused ? 'is-app-focused' : ''}"
               data-deck-slot="${escapeHtml(key.id)}"
-              style="--key-accent: ${escapeHtml(key.accent || '#a78bfa')}"
-              title="${escapeHtml(key.title)}${key.sub ? ` — ${escapeHtml(key.sub)}` : ''}"
+              style="--key-accent: ${escapeHtml(accent)}; --key-accent-rgb: ${accentRgb}"
+              title="${escapeHtml(key.title)}${key.sub ? ` — ${escapeHtml(key.sub)}` : ''}${statusTitle}"
             >
               <span class="deck-key-grip" aria-hidden="true">${getIcon('grip')}</span>
-              <span class="deck-key-kind">${escapeHtml(key.kindLabel || 'Tuş')}</span>
-              <span class="deck-key-icon ${key.customIcon ? 'has-custom-img' : ''}">
-                ${key.customIcon ? `<img class="deck-key-custom-img" src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" loading="lazy" />` : getIcon(key.icon || 'zap')}
-              </span>
-              <span class="deck-key-meta">
-                <span class="deck-key-title">${escapeHtml(key.title)}</span>
-                <span class="deck-key-sub">${escapeHtml(key.sub || '')}</span>
-              </span>
+              <span class="deck-key-live-dot" aria-hidden="true"></span>
+              ${deckGrid.showBadge ? `<span class="deck-key-kind">${escapeHtml(key.kindLabel || 'Tuş')}</span>` : ''}
+              ${
+                deckGrid.showIcon
+                  ? `<span class="deck-key-icon ${key.customIcon ? 'has-custom-img' : ''}">
+                      ${key.customIcon ? `<img class="deck-key-custom-img" src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" loading="lazy" />` : getIcon(key.icon || 'zap')}
+                    </span>`
+                  : ''
+              }
+              ${
+                showMeta
+                  ? `<span class="deck-key-meta">
+                      ${deckGrid.showTitle ? `<span class="deck-key-title">${escapeHtml(key.title)}</span>` : ''}
+                      ${deckGrid.showSub && key.sub ? `<span class="deck-key-sub">${escapeHtml(key.sub)}</span>` : ''}
+                    </span>`
+                  : ''
+              }
             </button>
-          `
-            )
+          `;
+            })
             .join('')}
 
           ${
-            isReorderMode
+            isReorderMode || !deckGrid.showAddSlot
               ? ''
               : `<a
                   href="/admin"
@@ -282,11 +363,15 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
                   style="text-decoration:none"
                   title="/admin → Stream Deck üzerinden yeni uygulama veya makro tuşu ekle"
                 >
-                  <span class="deck-key-icon">${getIcon('plus')}</span>
-                  <span class="deck-key-meta">
-                    <span class="deck-key-title">Tuş Yönetimi</span>
-                    <span class="deck-key-sub">/admin → Stream Deck</span>
-                  </span>
+                  ${deckGrid.showIcon ? `<span class="deck-key-icon">${getIcon('plus')}</span>` : ''}
+                  ${
+                    deckGrid.showTitle || deckGrid.showSub
+                      ? `<span class="deck-key-meta">
+                          ${deckGrid.showTitle ? '<span class="deck-key-title">Tuş Yönetimi</span>' : ''}
+                          ${deckGrid.showSub ? '<span class="deck-key-sub">/admin → Stream Deck</span>' : ''}
+                        </span>`
+                      : ''
+                  }
                 </a>`
           }
         </div>
@@ -375,6 +460,20 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
     state.card.classList.add('is-dragging');
     document.body.classList.add('is-reordering');
     navigator.vibrate?.(15);
+  }
+
+  // Tekil basış tepkisi yöneticisi (touchstart / pointerdown / :active / click çakışıp çift yanıp sönmez)
+  const firedTimers = new WeakMap();
+  function pulseKeyFired(el, durationMs = 170) {
+    if (!el) return;
+    const prev = firedTimers.get(el);
+    if (prev) clearTimeout(prev);
+    el.classList.add('is-fired');
+    const t = setTimeout(() => {
+      el.classList.remove('is-fired');
+      firedTimers.delete(el);
+    }, durationMs);
+    firedTimers.set(el, t);
   }
 
   rootEl.addEventListener('pointerdown', (e) => {
@@ -478,35 +577,10 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
     }
   });
 
-  // Toolbar ve tuş tıklamaları
+  // Tuş tıklamaları
   rootEl.addEventListener('click', async (e) => {
     if (justDragged) {
       e.preventDefault();
-      return;
-    }
-
-    const openModalBtn = e.target.closest('[data-deck-open-pc-modal]');
-    if (openModalBtn) {
-      openPcModal();
-      return;
-    }
-
-    const reorderBtn = e.target.closest('[data-deck-toggle-reorder]');
-    if (reorderBtn) {
-      const nextMode = !isReorderMode;
-      setReorderMode(nextMode);
-      onNotify(
-        nextMode
-          ? 'Sıralama modu: Tuşları sürükleyerek yerlerini değiştirin.'
-          : 'Stream Deck tuş sıralaması kaydedildi.'
-      );
-      return;
-    }
-
-    const catBtn = e.target.closest('[data-deck-cat]');
-    if (catBtn && !catBtn.disabled) {
-      activeCategory = catBtn.dataset.deckCat;
-      render();
       return;
     }
 
@@ -518,13 +592,65 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
     const key = pc?.keys?.find((k) => k.id === keyBtn.dataset.deckSlot);
     if (!pc || !key) return;
 
-    keyBtn.classList.add('is-fired');
-    setTimeout(() => keyBtn.classList.remove('is-fired'), 200);
-
     if (!pc.online) {
+      pulseKeyFired(keyBtn, 170);
       onNotify(`"${pc.name}" çevrimdışı — bilgisayarda .ps1 ajanı açık değil.`);
       return;
     }
+
+    if (key.confirmRequired) {
+      openConfirmModal(pc, key, keyBtn);
+      return;
+    }
+
+    executeDeckKey(pc, key, keyBtn);
+  });
+
+  function openConfirmModal(pc, key, keyBtn) {
+    document.getElementById('deck-confirm-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'deck-confirm-overlay';
+    overlay.className = 'deck-confirm-overlay';
+    overlay.innerHTML = `
+      <div class="deck-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="deck-confirm-title">
+        <div class="deck-confirm-head">
+          <span class="deck-confirm-icon" style="--key-accent:${escapeHtml(key.accent || '#ef4444')}">${getIcon(key.icon || 'power')}</span>
+          <div>
+            <div class="deck-confirm-title" id="deck-confirm-title">${escapeHtml(key.title)}</div>
+            <div class="deck-confirm-sub">Hedef PC: ${escapeHtml(pc.name)}</div>
+          </div>
+        </div>
+        <p class="deck-confirm-msg">Bu sistem komutunu <strong>${escapeHtml(pc.name)}</strong> üzerinde çalıştırmak istediğinizden emin misiniz?</p>
+        <div class="deck-confirm-actions">
+          <button type="button" class="deck-confirm-btn is-cancel" data-confirm-cancel>İptal</button>
+          <button type="button" class="deck-confirm-btn is-danger" data-confirm-ok>Evet, Çalıştır</button>
+        </div>
+      </div>
+    `;
+    const close = () => overlay.remove();
+    overlay.addEventListener('click', (ev) => {
+      if (ev.target === overlay || ev.target.closest('[data-confirm-cancel]')) {
+        close();
+        return;
+      }
+      if (ev.target.closest('[data-confirm-ok]')) {
+        close();
+        executeDeckKey(pc, key, keyBtn);
+      }
+    });
+    document.body.appendChild(overlay);
+  }
+
+  async function executeDeckKey(pc, key, keyBtn) {
+    const needsLaunchLock = key.actionType !== 'media_key' && key.actionType !== 'hotkey';
+    const lockKey = `${pc.id}:${key.id}`;
+    if (needsLaunchLock) {
+      const lockedUntil = inflightKeyLocks.get(lockKey) || 0;
+      if (Date.now() < lockedUntil) return;
+      inflightKeyLocks.set(lockKey, Date.now() + 2500);
+    }
+
+    pulseKeyFired(keyBtn, 170);
 
     try {
       const res = await fetch(
@@ -542,31 +668,97 @@ export function mountDeckView(rootEl, { onNotify = () => {} } = {}) {
       }
     } catch {
       onNotify('Sunucuya ulaşılamadı.');
+    } finally {
+      if (needsLaunchLock) {
+        inflightKeyLocks.set(lockKey, Date.now() + 700);
+      }
     }
-  });
+  }
+
+  function buildStructureSignature(pcList, gridCfg) {
+    const active = pcList.find((p) => p.id === activePcId) || pcList[0] || null;
+    if (!active) return 'empty';
+    const keysSig = (active.keys || [])
+      .map((k) => `${k.id}|${k.title}|${k.sub || ''}|${k.icon}|${k.customIcon || ''}|${k.accent}|${k.kindLabel || ''}`)
+      .join(';');
+    return `${active.id}|${active.online ? 1 : 0}|${JSON.stringify(gridCfg)}|${keysSig}`;
+  }
+
+  function patchLiveStatusClasses() {
+    const pc = getActivePc();
+    if (!pc) return;
+    const keyMap = new Map((pc.keys || []).map((k) => [k.id, k]));
+    rootEl.querySelectorAll('.deck-key[data-deck-slot]').forEach((btn) => {
+      const k = keyMap.get(btn.dataset.deckSlot);
+      if (!k) return;
+      const isRunning = Boolean(pc.online && k.running);
+      const isFocused = Boolean(pc.online && k.focused);
+      btn.classList.toggle('is-app-open', isRunning);
+      btn.classList.toggle('is-app-focused', isFocused);
+    });
+  }
+
+  let lastStructSig = '';
 
   render();
+  lastStructSig = buildStructureSignature(pcs, deckGrid);
 
   return {
     update(nextPcs, nextDeckGrid) {
+      if (nextDeckGrid && typeof nextDeckGrid === 'object') {
+        serverDeckGrid = nextDeckGrid;
+      }
+      deckGrid = normalizeGridConfig(resolveEffectiveDeckGrid(serverDeckGrid));
       if (Array.isArray(nextPcs)) {
         pcs = nextPcs;
-        if (activePcId && !pcs.some((p) => p.id === activePcId)) {
-          activePcId = pcs[0]?.id || null;
+      }
+      // Admin varsayılan başlangıç PC'sini belirlediğinde veya değiştirdiğinde otomatik o PC ile açıl
+      if (deckGrid.defaultPcId && pcs.some((p) => p.id === deckGrid.defaultPcId)) {
+        if (!activePcId || deckGrid.defaultPcId !== lastSeenDefaultPcId) {
+          activePcId = deckGrid.defaultPcId;
+          lastSeenDefaultPcId = deckGrid.defaultPcId;
+          saveSeenDefaultPcId(deckGrid.defaultPcId);
+          savePreferredPcId(activePcId);
         }
       }
-      if (nextDeckGrid && typeof nextDeckGrid === 'object') {
-        deckGrid = normalizeGridConfig(nextDeckGrid);
+      if (activePcId && !pcs.some((p) => p.id === activePcId)) {
+        activePcId =
+          (deckGrid.defaultPcId && pcs.some((p) => p.id === deckGrid.defaultPcId)
+            ? deckGrid.defaultPcId
+            : pcs[0]?.id) || null;
       }
       if (dragState?.active) return;
+
+      const nextSig = buildStructureSignature(pcs, deckGrid);
+      if (nextSig === lastStructSig && rootEl.querySelector('#deck-grid')) {
+        patchLiveStatusClasses();
+        if (isPcModalOpen) renderPcModal();
+        return;
+      }
+      lastStructSig = nextSig;
       render();
     },
     applyGridLayout,
+    refreshDevicePrefs() {
+      deckGrid = normalizeGridConfig(resolveEffectiveDeckGrid(serverDeckGrid));
+      lastStructSig = buildStructureSignature(pcs, deckGrid);
+      applyGridLayout();
+    },
+    toggleReorderMode,
+    openPcModal,
+    closePcModal,
+    togglePcModal,
+    isPcModalOpen() {
+      return isPcModalOpen;
+    },
+    isReorderMode() {
+      return isReorderMode;
+    },
     onActivate() {
       applyGridLayout();
     },
     onDeactivate() {
-      if (isReorderMode) setReorderMode(false);
+      if (isReorderMode) setReorderMode(false, false);
       closePcModal();
     },
   };

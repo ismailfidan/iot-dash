@@ -17,7 +17,6 @@
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.14s linear, border-color 0.14s linear;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -120,8 +119,8 @@
   border-radius: var(--radius-card);
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--space-accent, var(--accent-primary)) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--space-accent, var(--accent-primary)) 36%, transparent);
+  background: rgba(var(--space-accent-rgb, 56, 189, 248), 0.16);
+  border: 1px solid rgba(var(--space-accent-rgb, 56, 189, 248), 0.36);
   color: var(--space-accent, var(--accent-primary));
   flex-shrink: 0;
 }
@@ -219,11 +218,6 @@
 .space-bulk-btn {
   border: 1px solid transparent;
   cursor: pointer;
-  transition:
-    transform 0.08s ease,
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
 }
 
 .space-bulk-btn:active {
@@ -443,6 +437,7 @@
 
 .device-card {
   --card-accent: var(--space-accent, var(--accent-primary));
+  --card-accent-rgb: var(--space-accent-rgb, 56, 189, 248);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -480,18 +475,22 @@
 
 .device-card[data-type="dimmer"] {
   --card-accent: var(--accent-warm);
+  --card-accent-rgb: var(--accent-warm-rgb);
 }
 
 .device-card[data-type="fan"] {
   --card-accent: var(--accent-fan);
+  --card-accent-rgb: var(--accent-fan-rgb);
 }
 
 .device-card[data-type="climate"] {
   --card-accent: var(--accent-primary);
+  --card-accent-rgb: var(--accent-primary-rgb);
 }
 
 .device-card[data-type="wol"] {
   --card-accent: #818cf8;
+  --card-accent-rgb: var(--accent-indigo-rgb);
   box-shadow:
     inset 3px 0 0 rgba(129, 140, 248, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
@@ -501,6 +500,7 @@
 
 .device-card[data-type="radar"][data-sensor-mode="auto"] {
   --card-accent: #14b8a6;
+  --card-accent-rgb: 20, 184, 166;
   box-shadow:
     inset 3px 0 0 rgba(20, 184, 166, 0.72),
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
@@ -510,6 +510,7 @@
 
 .device-card[data-type="radar"][data-sensor-mode="manual"] {
   --card-accent: #f59e0b;
+  --card-accent-rgb: 245, 158, 11;
   box-shadow:
     inset 3px 0 0 rgba(148, 163, 184, 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
@@ -519,7 +520,7 @@
 
 .device-card[data-type="scene"] {
   box-shadow:
-    inset 3px 0 0 color-mix(in srgb, var(--card-accent, #38bdf8) 72%, transparent),
+    inset 3px 0 0 rgba(var(--card-accent-rgb, 56, 189, 248), 0.72),
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
     inset 0 -2px 0 rgba(0, 0, 0, 0.45),
     0 6px 14px -4px rgba(2, 6, 23, 0.55);
@@ -530,7 +531,7 @@
 }
 
 .device-card.is-on[data-type="scene"] {
-  border-color: color-mix(in srgb, var(--card-accent, #38bdf8) 72%, #1e325c);
+  border-color: rgba(var(--card-accent-rgb, 56, 189, 248), 0.72);
   box-shadow:
     inset 3px 0 0 var(--card-accent, #38bdf8),
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
@@ -541,11 +542,11 @@
 .device-card.is-on[data-type="scene"] .card-power-btn {
   background: linear-gradient(
     165deg,
-    color-mix(in srgb, var(--card-accent, #38bdf8) 85%, #ffffff) 0%,
-    var(--card-accent, #38bdf8) 54%,
-    color-mix(in srgb, var(--card-accent, #38bdf8) 72%, #000000) 100%
-  );
-  border-color: color-mix(in srgb, var(--card-accent, #38bdf8) 70%, #ffffff);
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0) 52%,
+    rgba(0, 0, 0, 0.26) 100%
+  ), var(--card-accent, #38bdf8);
+  border-color: rgba(255, 255, 255, 0.45);
   color: #ffffff;
   box-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
@@ -621,8 +622,8 @@
   border-radius: var(--radius-card);
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--scene-accent, #38bdf8) 18%, #0a142d);
-  border: 1px solid color-mix(in srgb, var(--scene-accent, #38bdf8) 48%, transparent);
+  background: rgba(var(--scene-accent-rgb, 56, 189, 248), 0.18);
+  border: 1px solid rgba(var(--scene-accent-rgb, 56, 189, 248), 0.48);
   color: var(--scene-accent, #38bdf8);
   flex-shrink: 0;
 }
@@ -682,13 +683,13 @@
   height: 54px;
   padding: 0 20px;
   border-radius: var(--radius-card);
-  border: 1px solid color-mix(in srgb, var(--scene-accent, #38bdf8) 70%, #ffffff);
+  border: 1px solid rgba(255, 255, 255, 0.42);
   background: linear-gradient(
     165deg,
-    color-mix(in srgb, var(--scene-accent, #38bdf8) 82%, #ffffff) 0%,
-    var(--scene-accent, #38bdf8) 54%,
-    color-mix(in srgb, var(--scene-accent, #38bdf8) 68%, #000000) 100%
-  );
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0) 52%,
+    rgba(0, 0, 0, 0.28) 100%
+  ), var(--scene-accent, #38bdf8);
   color: #ffffff;
   font-family: inherit;
   font-size: 0.96rem;
@@ -1017,8 +1018,8 @@
 }
 
 .device-card.is-on .large-switch-bar {
-  background: color-mix(in srgb, var(--card-accent) 16%, rgba(8, 13, 25, 0.65));
-  border-color: color-mix(in srgb, var(--card-accent) 42%, transparent);
+  background: rgba(var(--card-accent-rgb, 56, 189, 248), 0.16);
+  border-color: rgba(var(--card-accent-rgb, 56, 189, 248), 0.42);
   color: var(--text-primary);
 }
 
@@ -1058,8 +1059,8 @@
 .device-card[data-type="dimmer"] .card-surface-fill {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--accent-warm) 14%, transparent) 0%,
-    color-mix(in srgb, var(--accent-warm) 34%, transparent) 100%
+    rgba(245, 158, 11, 0.16) 0%,
+    rgba(245, 158, 11, 0.38) 100%
   );
   color: var(--accent-warm);
 }
@@ -1067,8 +1068,8 @@
 .device-card[data-type="fan"] .card-surface-fill {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--accent-fan) 14%, transparent) 0%,
-    color-mix(in srgb, var(--accent-fan) 34%, transparent) 100%
+    rgba(20, 184, 166, 0.16) 0%,
+    rgba(20, 184, 166, 0.38) 100%
   );
   color: var(--accent-fan);
 }
@@ -1076,8 +1077,8 @@
 .device-card[data-type="slider"] .card-surface-fill {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--space-accent, var(--accent-primary)) 16%, transparent) 0%,
-    color-mix(in srgb, var(--space-accent, var(--accent-primary)) 36%, transparent) 100%
+    rgba(var(--space-accent-rgb, 56, 189, 248), 0.18) 0%,
+    rgba(var(--space-accent-rgb, 56, 189, 248), 0.4) 100%
   );
   color: var(--space-accent, var(--accent-primary));
 }
@@ -1204,37 +1205,41 @@ body.is-edit-mode .device-card .card-edit-toolbar * {
   background:
     linear-gradient(
       150deg,
-      rgba(255, 255, 255, 0.12) 0%,
+      rgba(255, 255, 255, 0.1) 0%,
       rgba(255, 255, 255, 0.02) 38%,
       rgba(255, 255, 255, 0) 62%
     ),
     radial-gradient(
       120% 120% at 0% 0%,
-      color-mix(in srgb, var(--card-accent) 30%, #1a305e) 0%,
-      #0f1e44 68%
+      rgba(var(--card-accent-rgb, 56, 189, 248), 0.24) 0%,
+      rgba(15, 30, 68, 0.96) 68%
     );
-  border-color: color-mix(in srgb, var(--card-accent) 68%, #1e325c);
-  border-top-color: color-mix(in srgb, var(--card-accent) 52%, rgba(255, 255, 255, 0.55));
+  border-color: rgba(var(--card-accent-rgb, 56, 189, 248), 0.65);
+  border-top-color: rgba(var(--card-accent-rgb, 56, 189, 248), 0.78);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 -2px 0 rgba(0, 0, 0, 0.42),
     0 6px 14px -4px rgba(2, 6, 23, 0.6);
 }
 
 .device-card.is-on[data-type="dimmer"] {
-  border-color: color-mix(in srgb, var(--accent-warm) 68%, #1e325c);
+  border-color: rgba(245, 158, 11, 0.68);
+  border-top-color: rgba(251, 191, 36, 0.8);
 }
 
 .device-card.is-on[data-type="fan"] {
-  border-color: color-mix(in srgb, var(--accent-fan) 68%, #1e325c);
+  border-color: rgba(20, 184, 166, 0.68);
+  border-top-color: rgba(45, 212, 191, 0.8);
 }
 
 .device-card.is-on[data-type="climate"] {
-  border-color: color-mix(in srgb, var(--accent-primary) 68%, #1e325c);
+  border-color: rgba(56, 189, 248, 0.68);
+  border-top-color: rgba(125, 211, 252, 0.8);
 }
 
 .device-card.is-on[data-type="wol"] {
-  border-color: color-mix(in srgb, #818cf8 66%, #1e325c);
+  border-color: rgba(129, 140, 248, 0.68);
+  border-top-color: rgba(165, 180, 252, 0.8);
   box-shadow:
     inset 3px 0 0 #22c55e,
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
@@ -1312,7 +1317,8 @@ body.is-edit-mode .device-card .card-edit-toolbar * {
 
 /* Radar Sensörlü Aydınlatma — Başlık Altında Tekil Otomatik / Manuel Kutucuğu */
 .device-card.is-on[data-type="radar"][data-sensor-mode="auto"] {
-  border-color: color-mix(in srgb, #14b8a6 68%, #1e325c);
+  border-color: rgba(20, 184, 166, 0.68);
+  border-top-color: rgba(45, 212, 191, 0.8);
   box-shadow:
     inset 3px 0 0 #2dd4bf,
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
@@ -1529,17 +1535,13 @@ body.is-reordering {
 
 .device-card.is-on .device-icon {
   background:
-    linear-gradient(150deg, rgba(255, 255, 255, 0.16) 0%, transparent 45%),
-    radial-gradient(
-      circle at 50% 50%,
-      color-mix(in srgb, var(--card-accent) 12%, #071020) 25%,
-      color-mix(in srgb, var(--card-accent) 46%, #071020) 100%
-    );
-  border-color: color-mix(in srgb, var(--card-accent) 85%, #ffffff);
+    linear-gradient(150deg, rgba(255, 255, 255, 0.14) 0%, transparent 45%),
+    rgba(var(--card-accent-rgb, 56, 189, 248), 0.22);
+  border-color: rgba(var(--card-accent-rgb, 56, 189, 248), 0.82);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    inset 0 0 13px color-mix(in srgb, var(--card-accent) 58%, transparent),
-    0 4px 12px -2px color-mix(in srgb, var(--card-accent) 42%, rgba(0, 0, 0, 0.6));
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 12px rgba(var(--card-accent-rgb, 56, 189, 248), 0.42),
+    0 4px 12px -2px rgba(var(--card-accent-rgb, 56, 189, 248), 0.32);
   color: var(--card-accent);
 }
 
@@ -1578,7 +1580,7 @@ body.is-reordering {
 }
 
 .device-card.is-on .device-state-text {
-  color: color-mix(in srgb, var(--card-accent) 55%, var(--text-primary));
+  color: var(--card-accent, var(--text-primary));
 }
 
 .device-metric {
@@ -1871,7 +1873,8 @@ body.is-reordering {
   height: 38px;
   border-radius: var(--radius-card);
   overflow: hidden;
-  background: color-mix(in srgb, var(--slider-color, var(--accent-primary)) 12%, #070c18);
+  background: rgba(var(--slider-color-rgb, 56, 189, 248), 0.12);
+  background-color: #070c18;
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.65),
@@ -1881,14 +1884,17 @@ body.is-reordering {
 
 .device-card[data-type="slider"] .touch-slider {
   --slider-color: var(--space-accent, var(--accent-primary));
+  --slider-color-rgb: var(--space-accent-rgb, 56, 189, 248);
 }
 
 .device-card[data-type="dimmer"] .touch-slider {
   --slider-color: var(--accent-warm);
+  --slider-color-rgb: var(--accent-warm-rgb);
 }
 
 .device-card[data-type="fan"] .touch-slider {
   --slider-color: var(--accent-fan);
+  --slider-color-rgb: var(--accent-fan-rgb);
 }
 
 .touch-slider-fill {
@@ -1899,12 +1905,12 @@ body.is-reordering {
   width: var(--slider-pct, 0%);
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--slider-color, var(--accent-primary)) 65%, #091020) 0%,
+    rgba(var(--slider-color-rgb, 56, 189, 248), 0.58) 0%,
     var(--slider-color, var(--accent-primary)) 100%
   );
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    2px 0 12px color-mix(in srgb, var(--slider-color, var(--accent-primary)) 55%, transparent);
+    2px 0 12px rgba(var(--slider-color-rgb, 56, 189, 248), 0.5);
   border-radius: var(--radius-card);
   display: flex;
   align-items: center;
@@ -2134,11 +2140,11 @@ body.is-reordering {
   border-radius: var(--radius-md);
   background: linear-gradient(
     145deg,
-    color-mix(in srgb, var(--space-accent, var(--accent-primary)) 11%, transparent),
+    rgba(var(--space-accent-rgb, 56, 189, 248), 0.12),
     var(--bg-card)
   );
   border: 1px solid var(--glass-border);
-  border-top: 2px solid color-mix(in srgb, var(--space-accent, var(--accent-primary)) 55%, transparent);
+  border-top: 2px solid rgba(var(--space-accent-rgb, 56, 189, 248), 0.58);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -3305,4 +3311,101 @@ html[data-custom-grid="true"][style*="--user-cols: 1"] .device-card.widget-weath
     gap: 0;
     font-size: 0.72rem;
   }
+}
+
+
+/* Stream Deck — Riskli PC Kontrolü 1-Dokunuş Onay Penceresi (Android 5.0+ Uyumlu) */
+.deck-confirm-overlay {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 10, 22, 0.78);
+}
+
+.deck-confirm-dialog {
+  width: 100%;
+  max-width: 360px;
+  padding: 18px;
+  border-radius: 10px;
+  background: #101828;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  color: #f8fafc;
+}
+
+.deck-confirm-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.deck-confirm-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  color: #f87171;
+  flex-shrink: 0;
+}
+
+.deck-confirm-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.deck-confirm-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.deck-confirm-sub {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.deck-confirm-msg {
+  margin: 0 0 16px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.deck-confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.deck-confirm-btn {
+  flex: 1;
+  height: 42px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.deck-confirm-btn.is-cancel {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}
+
+.deck-confirm-btn.is-danger {
+  background: #dc2626;
+  border: 1px solid #ef4444;
+  color: #ffffff;
 }

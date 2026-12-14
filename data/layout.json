@@ -2,7 +2,7 @@
   "hub-main": [
     {
       "id": "master-switch-s",
-      "size": "l",
+      "size": "m",
       "rightControl": "power"
     },
     {
@@ -41,16 +41,6 @@
       "rightControl": "power"
     },
     {
-      "id": "master-pc-wol",
-      "size": "m",
-      "rightControl": "power"
-    },
-    {
-      "id": "master-pc-wol",
-      "size": "m",
-      "rightControl": "power"
-    },
-    {
       "id": "master-switch-l",
       "size": "m",
       "rightControl": "power"
@@ -69,6 +59,11 @@
       "id": "master-climate-l",
       "size": "m",
       "rightControl": "metric"
+    },
+    {
+      "id": "master-pc-wol",
+      "size": "m",
+      "rightControl": "power"
     },
     {
       "id": "dev-mxakrjkt-zlez",
@@ -99,7 +94,7 @@
     },
     {
       "id": "ofis-duvar-spot-tablo",
-      "size": "s",
+      "size": "m",
       "rightControl": "power"
     }
   ],

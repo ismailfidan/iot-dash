@@ -1,4 +1,11 @@
 import { getIcon } from './icons.js';
+
+function hexToRgbTriplet(hex, fallback = '56, 189, 248') {
+  const m = typeof hex === 'string' && hex.trim().match(/^#([0-9a-fA-F]{6})$/);
+  if (!m) return fallback;
+  const n = parseInt(m[1], 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
 import { store } from './state.js';
 import { resolveSpaceDevices, resolveSpaceGridEntries } from './devicePrefs.js';
 import {
@@ -452,6 +459,7 @@ export function openSceneExecModal(sceneId) {
       : 'Senaryoya kayıtlı cihazlar sırayla uygulanır');
 
   modal.style.setProperty('--scene-accent', accent);
+  modal.style.setProperty('--scene-accent-rgb', hexToRgbTriplet(accent));
   modal.innerHTML = `
     <div class="scene-exec-head">
       <div class="scene-exec-title-group">
@@ -494,7 +502,7 @@ export function openSceneExecModal(sceneId) {
                     <div
                       class="scene-exec-item"
                       data-scene-step-idx="${idx}"
-                      style="--space-accent:${step.spaceAccent}"
+                      style="--space-accent:${step.spaceAccent};--space-accent-rgb:${hexToRgbTriplet(step.spaceAccent)}"
                     >
                       <div class="scene-exec-item-meta">
                         <span class="scene-exec-room-tag">${step.spaceName}</span>
@@ -858,7 +866,7 @@ export function renderNavigation(navEl, snapshot, activeFilter) {
         class="nav-item ${activeFilter === space.id ? 'active' : ''} ${hasActive ? 'has-active' : ''}"
         data-filter="${space.id}"
         title="${space.name}${hasActive ? ` (${activeCount} Aktif)` : ''}"
-        style="--space-accent:${accent};--space-glow:${glow}"
+        style="--space-accent:${accent};--space-accent-rgb:${hexToRgbTriplet(accent)};--space-glow:${glow}"
       >
         <span class="nav-item-left">
           ${getIcon(space.icon)}
@@ -877,7 +885,7 @@ export function renderNavigation(navEl, snapshot, activeFilter) {
       class="nav-item ${activeFilter === 'scenes' ? 'active' : ''} ${snapshot.activeScene ? 'has-active' : ''}"
       data-filter="scenes"
       title="Hızlı Senaryolar (${scenesCount})"
-      style="--space-accent:#38bdf8;--space-glow:rgba(56, 189, 248, 0.22)"
+      style="--space-accent:#38bdf8;--space-accent-rgb:56, 189, 248;--space-glow:rgba(56, 189, 248, 0.22)"
     >
       <span class="nav-item-left">
         ${getIcon('sparkle')}
@@ -1368,7 +1376,7 @@ export function renderDashboardContent(containerEl, snapshot, activeFilter) {
             const accent = isGw ? '#f59e0b' : space.theme?.accent || '#38bdf8';
             const glow = isGw ? 'rgba(245, 158, 11, 0.24)' : space.theme?.glow || 'rgba(56, 189, 248, 0.22)';
             return `
-              <article class="node-card ${isGw ? 'is-gateway' : ''}" style="--space-accent:${accent};--space-glow:${glow}">
+              <article class="node-card ${isGw ? 'is-gateway' : ''}" style="--space-accent:${accent};--space-accent-rgb:${hexToRgbTriplet(accent)};--space-glow:${glow}">
                 <div class="node-card-head">
                   <div class="space-title-group">
                     <div class="space-icon-box">${getIcon(space.icon)}</div>
@@ -1434,7 +1442,7 @@ export function renderDashboardContent(containerEl, snapshot, activeFilter) {
                     data-type="scene"
                     data-size="m"
                     data-right-control="power"
-                    style="--space-accent:${accent};--card-accent:${accent}"
+                    style="--space-accent:${accent};--space-accent-rgb:${hexToRgbTriplet(accent)};--card-accent:${accent};--card-accent-rgb:${hexToRgbTriplet(accent)}"
                     title="${scene.description || scene.name}"
                   >
                     <div class="device-top">
@@ -1511,7 +1519,7 @@ export function renderDashboardContent(containerEl, snapshot, activeFilter) {
           const spaceWidgets = isSingleRoom ? getWidgetsForSpace(space) : [];
           const gridEntries = resolveSpaceGridEntries(space.id, space.devices, spaceWidgets);
           return `
-          <section class="space-section" data-space-section="${space.id}" style="--space-accent:${accent};--space-glow:${glow}">
+          <section class="space-section" data-space-section="${space.id}" style="--space-accent:${accent};--space-accent-rgb:${hexToRgbTriplet(accent)};--space-glow:${glow}">
             ${headerHTML}
             <div class="devices-grid">
               ${gridEntries

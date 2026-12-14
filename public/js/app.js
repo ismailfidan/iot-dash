@@ -5,13 +5,20 @@ import {
   clearDeviceLayoutsOnly,
   getCurrentOrientation,
   getCustomLayoutSpaceCount,
+  getDeckDevicePrefs,
   getDevicePrefs,
   hasCustomCols,
+  hasCustomDeckPrefs,
   hasCustomLayouts,
   resetAllDevicePrefs,
+  resetDeckDevicePrefs,
   resetDeviceCols,
+  resolveEffectiveDeckGrid,
   resolveSpaceDevices,
   saveDeviceSpaceLayout,
+  setDeckDeviceCols,
+  setDeckDeviceLayoutMode,
+  setDeckDeviceScroll,
   setDeviceCols,
 } from './devicePrefs.js';
 import {
@@ -69,6 +76,12 @@ const btnCancelEdit = document.getElementById('btn-cancel-edit');
 const iconCancelEdit = document.getElementById('icon-cancel-edit');
 const btnSaveEdit = document.getElementById('btn-save-edit');
 const iconSaveEdit = document.getElementById('icon-save-edit');
+const topbarDeckPcBtn = document.getElementById('topbar-deck-pc-btn');
+const topbarDeckPcIcon = document.getElementById('topbar-deck-pc-icon');
+const topbarDeckReorderBtn = document.getElementById('topbar-deck-reorder-btn');
+const topbarDeckReorderIcon = document.getElementById('topbar-deck-reorder-icon');
+const topbarCollapseBtn = document.getElementById('topbar-collapse-btn');
+const topbarCollapseIcon = document.getElementById('topbar-collapse-icon');
 const topbarSettingsBtn = document.getElementById('topbar-settings-btn');
 const topbarSettingsIcon = document.getElementById('topbar-settings-icon');
 const topbarLogoutBtn = document.getElementById('topbar-logout-btn');
@@ -91,6 +104,9 @@ if (topbarTopologyIcon) topbarTopologyIcon.innerHTML = getIcon('cpu');
 if (iconToggleEdit) iconToggleEdit.innerHTML = getIcon('edit');
 if (iconCancelEdit) iconCancelEdit.innerHTML = getIcon('x');
 if (iconSaveEdit) iconSaveEdit.innerHTML = getIcon('check');
+if (topbarDeckPcIcon) topbarDeckPcIcon.innerHTML = getIcon('monitor');
+if (topbarDeckReorderIcon) topbarDeckReorderIcon.innerHTML = getIcon('sortArrows');
+if (topbarCollapseIcon) topbarCollapseIcon.innerHTML = getIcon('chevronUp');
 if (topbarSettingsIcon) topbarSettingsIcon.innerHTML = getIcon('settings');
 if (topbarLogoutIcon) topbarLogoutIcon.innerHTML = getIcon('logout');
 carouselNavPillsEl?.querySelectorAll('[data-pill-icon]').forEach((el) => {
@@ -98,9 +114,24 @@ carouselNavPillsEl?.querySelectorAll('[data-pill-icon]').forEach((el) => {
 });
 
 // Temsili Kameralar, Sunucu Durumu & Stream Deck Modüllerini ve Ana Carousel'i Başlat
+let activeModuleId = 'spaces';
 const camerasView = mountCamerasView(camerasViewRoot);
 const serverStatusView = mountServerStatusView(serverViewRoot);
-const deckView = mountDeckView(deckViewRoot, { onNotify: showToast });
+const deckView = mountDeckView(deckViewRoot, {
+  onNotify: showToast,
+  onReorderChange(active) {
+    if (!topbarDeckReorderBtn) return;
+    topbarDeckReorderBtn.classList.toggle('is-active', Boolean(active));
+    topbarDeckReorderBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    topbarDeckReorderBtn.title = active ? 'Sıralamayı Bitir' : 'Stream Deck Tuşlarını Sırala';
+    if (topbarDeckReorderIcon) {
+      topbarDeckReorderIcon.innerHTML = getIcon(active ? 'check' : 'sortArrows');
+    }
+  },
+  onPcModalChange() {
+    syncSettingsIndicator();
+  },
+});
 
 const moduleCarousel = createModuleCarousel({
   appShellEl: appShell,
@@ -111,6 +142,7 @@ const moduleCarousel = createModuleCarousel({
   slides: ['spaces', 'cameras', 'server', 'deck'],
   initialIndex: 0,
   onChange({ id, prevId }) {
+    activeModuleId = id;
     closeDeviceSettings();
     if (prevId === 'spaces' && document.body.classList.contains('is-edit-mode')) {
       setEditMode(false);
@@ -129,7 +161,59 @@ const moduleCarousel = createModuleCarousel({
     if (id === 'spaces') {
       requestAnimationFrame(() => applyDeviceGridVars());
     }
+    syncSettingsIndicator();
   },
+});
+
+topbarDeckPcBtn?.addEventListener('click', () => {
+  if (activeModuleId !== 'deck') return;
+  closeDeviceSettings();
+  deckView?.togglePcModal?.();
+});
+
+topbarDeckReorderBtn?.addEventListener('click', () => {
+  if (activeModuleId !== 'deck') return;
+  deckView?.toggleReorderMode?.();
+});
+
+// --- Üst Çubuk (Header) Gizle / Göster Kulakçığı (Cihaz Bazlı Kalıcı Tercih) ---
+const TOPBAR_COLLAPSE_KEY = 'tfr_topbar_collapsed_v1';
+let isTopbarCollapsed = false;
+try {
+  isTopbarCollapsed = localStorage.getItem(TOPBAR_COLLAPSE_KEY) === '1';
+} catch {}
+
+function applyTopbarCollapsedState(collapsed, persist = false) {
+  isTopbarCollapsed = Boolean(collapsed);
+  if (isTopbarCollapsed) {
+    closeDeviceSettings();
+  }
+  appShell?.classList.toggle('is-topbar-collapsed', isTopbarCollapsed);
+  if (topbarCollapseBtn) {
+    topbarCollapseBtn.classList.toggle('is-collapsed', isTopbarCollapsed);
+    topbarCollapseBtn.setAttribute('aria-expanded', isTopbarCollapsed ? 'false' : 'true');
+    const label = isTopbarCollapsed ? 'Üst Çubuğu Göster' : 'Üst Çubuğu Gizle';
+    topbarCollapseBtn.title = label;
+    topbarCollapseBtn.setAttribute('aria-label', label);
+  }
+  if (topbarCollapseIcon) {
+    topbarCollapseIcon.innerHTML = getIcon(isTopbarCollapsed ? 'chevronDown' : 'chevronUp');
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(TOPBAR_COLLAPSE_KEY, isTopbarCollapsed ? '1' : '0');
+    } catch {}
+  }
+  requestAnimationFrame(() => {
+    applyDeviceGridVars();
+    deckView?.applyGridLayout?.();
+  });
+}
+
+applyTopbarCollapsedState(isTopbarCollapsed, false);
+
+topbarCollapseBtn?.addEventListener('click', () => {
+  applyTopbarCollapsedState(!isTopbarCollapsed, true);
 });
 
 function setEditMode(enabled) {
@@ -229,10 +313,25 @@ sidebarToggleBtn.addEventListener('click', () => {
 let isDeviceSettingsOpen = false;
 
 function syncSettingsIndicator() {
+  if (topbarDeckPcBtn) {
+    const pcOpen = Boolean(deckView?.isPcModalOpen?.());
+    topbarDeckPcBtn.classList.toggle('is-selected', activeModuleId === 'deck' && pcOpen);
+    topbarDeckPcBtn.setAttribute('aria-pressed', activeModuleId === 'deck' && pcOpen ? 'true' : 'false');
+  }
   if (!topbarSettingsBtn) return;
+  if (activeModuleId === 'deck') {
+    const hasCustomDeck = hasCustomDeckPrefs();
+    topbarSettingsBtn.classList.toggle('has-custom-badge', hasCustomDeck);
+    topbarSettingsBtn.classList.toggle('is-selected', isDeviceSettingsOpen);
+    topbarSettingsBtn.title = 'Stream Deck Cihaz Görünüm Ayarları';
+    topbarSettingsBtn.setAttribute('aria-label', 'Stream Deck Cihaz Görünüm Ayarları');
+    return;
+  }
   const hasAny = hasCustomCols() || hasCustomLayouts();
   topbarSettingsBtn.classList.toggle('has-custom-badge', hasAny);
   topbarSettingsBtn.classList.toggle('is-selected', isDeviceSettingsOpen);
+  topbarSettingsBtn.title = 'Ayarlar';
+  topbarSettingsBtn.setAttribute('aria-label', 'Ayarlar');
 }
 
 function buildColButtonsHTML(orientation, selectedCols) {
@@ -247,8 +346,150 @@ function buildColButtonsHTML(orientation, selectedCols) {
     .join('');
 }
 
+function buildDeckColButtonsHTML(orientation, selectedCols, serverDefaultCols) {
+  const values = [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  return values
+    .map((val) => {
+      const isActive = selectedCols === val;
+      const label = val === null ? `Oto (${serverDefaultCols})` : String(val);
+      const dataVal = val === null ? 'auto' : String(val);
+      const wideCls = val === null ? 'is-auto-wide' : '';
+      return `<button type="button" class="dsp-col-btn ${wideCls} ${isActive ? 'is-active' : ''}" data-dsp-deck-orientation="${orientation}" data-dsp-deck-cols="${dataVal}">${label}</button>`;
+    })
+    .join('');
+}
+
+function renderDeckSettingsPopover() {
+  if (!deviceSettingsPopover) return;
+  const prefs = getDeckDevicePrefs();
+  const serverGrid = store.snapshot?.settings?.deckGrid || {};
+  const effective = resolveEffectiveDeckGrid(serverGrid);
+  const orientation = getCurrentOrientation();
+  const isPortrait = orientation === 'portrait';
+  const hasCustom = hasCustomDeckPrefs();
+
+  const serverPortraitCols = Number(serverGrid.portraitCols) || 4;
+  const serverLandscapeCols = Number(serverGrid.landscapeCols) || 6;
+  const effectiveMode =
+    effective.layoutMode === 'row' || effective.layoutMode === 'column' ? effective.layoutMode : 'grid';
+  const effectiveScroll = Boolean(effective.scrollEnabled);
+
+  const scrollDirHint =
+    effectiveMode === 'row'
+      ? 'Sağa / Sola Kaydır'
+      : 'Aşağı Kaydır (Dikey)';
+
+  const scrollDesc =
+    effectiveMode === 'row'
+      ? effectiveScroll
+        ? 'Tek satırda sağa/sola yatay kaydırma aktif.'
+        : 'Tüm tuşlar tek satıra sığdırılır.'
+      : effectiveMode === 'column'
+        ? effectiveScroll
+          ? 'Tuşlar alt alta dizilir ve aşağı kaydırılır.'
+          : 'Alt alta tüm tuşlar ekrana sığdırılır.'
+        : effectiveScroll
+          ? 'Izgara tuşları sabit yükseklikte kalır ve aşağı kaydırılır.'
+          : 'Izgara tüm tuşları tek ekrana sığdırır.';
+
+  deviceSettingsPopover.innerHTML = `
+    <div class="dsp-head">
+      <div class="dsp-title-wrap">
+        <div class="dsp-title-icon">${getIcon('layers')}</div>
+        <div>
+          <div class="dsp-title">Deck Cihaz Görünüm Ayarları</div>
+          <div class="dsp-sub">Yalnızca bu cihazın tarayıcısında saklanır</div>
+        </div>
+      </div>
+      <button type="button" class="dsp-close-btn" data-dsp-action="close" aria-label="Kapat" title="Kapat">
+        ${getIcon('x')}
+      </button>
+    </div>
+
+    <div class="dsp-status-bar">
+      <span class="dsp-orientation-pill">
+        ${getIcon(isPortrait ? 'smartphone' : 'tablet')}
+        <span>${isPortrait ? 'Dikey Ekran (Portrait)' : 'Yatay Ekran (Landscape)'}</span>
+      </span>
+      <span class="dsp-viewport-dim">${window.innerWidth} × ${window.innerHeight} px</span>
+    </div>
+
+    <div class="dsp-section">
+      <div class="dsp-section-head">
+        <span>Yerleşim Modu</span>
+        <span class="dsp-active-tag">${
+          effectiveMode === 'row'
+            ? 'Tek Satır'
+            : effectiveMode === 'column'
+              ? 'Alt Alta'
+              : 'Izgara'
+        }</span>
+      </div>
+      <div class="dsp-seg-row" role="group" aria-label="Stream Deck yerleşim modu">
+        <button type="button" class="dsp-seg-btn ${prefs.layoutMode === null ? 'is-active' : ''}" data-dsp-deck-layout="auto">Varsayılan</button>
+        <button type="button" class="dsp-seg-btn ${prefs.layoutMode === 'grid' ? 'is-active' : ''}" data-dsp-deck-layout="grid">Izgara (Çok Satır)</button>
+        <button type="button" class="dsp-seg-btn ${prefs.layoutMode === 'row' ? 'is-active' : ''}" data-dsp-deck-layout="row">Tek Satır (Yan Yana)</button>
+        <button type="button" class="dsp-seg-btn ${prefs.layoutMode === 'column' ? 'is-active' : ''}" data-dsp-deck-layout="column">Alt Alta (Aşağı)</button>
+      </div>
+    </div>
+
+    <div class="dsp-section">
+      <div class="dsp-section-head">
+        <span>Kaydırma (Scroll)</span>
+        <span class="dsp-active-tag">${effectiveScroll ? scrollDirHint : 'Ekrana Sığdır'}</span>
+      </div>
+      <div class="dsp-seg-row is-three" role="group" aria-label="Stream Deck kaydırma modu">
+        <button type="button" class="dsp-seg-btn ${prefs.scrollEnabled === null ? 'is-active' : ''}" data-dsp-deck-scroll="auto">Varsayılan</button>
+        <button type="button" class="dsp-seg-btn ${prefs.scrollEnabled === false ? 'is-active' : ''}" data-dsp-deck-scroll="off">Ekrana Sığdır</button>
+        <button type="button" class="dsp-seg-btn ${prefs.scrollEnabled === true ? 'is-active' : ''}" data-dsp-deck-scroll="on">${effectiveMode === 'row' ? 'Sağa/Sola' : 'Aşağı Kaydır'}</button>
+      </div>
+    </div>
+
+    ${
+      effectiveMode !== 'column'
+        ? `
+    <div class="dsp-section">
+      <div class="dsp-section-head">
+        <span>Dikey (Portrait) Sütun Sayısı</span>
+        ${isPortrait ? '<span class="dsp-active-tag">Aktif</span>' : ''}
+      </div>
+      <div class="dsp-cols-row is-deck-cols" role="group" aria-label="Deck dikey sütun sayısı">
+        ${buildDeckColButtonsHTML('portrait', prefs.portraitCols, serverPortraitCols)}
+      </div>
+    </div>
+
+    <div class="dsp-section">
+      <div class="dsp-section-head">
+        <span>Yatay (Landscape) Sütun Sayısı</span>
+        ${!isPortrait ? '<span class="dsp-active-tag">Aktif</span>' : ''}
+      </div>
+      <div class="dsp-cols-row is-deck-cols" role="group" aria-label="Deck yatay sütun sayısı">
+        ${buildDeckColButtonsHTML('landscape', prefs.landscapeCols, serverLandscapeCols)}
+      </div>
+    </div>
+        `
+        : ''
+    }
+
+    <div class="dsp-note">
+      <strong>Aktif davranış:</strong> ${scrollDesc} Ayarlar yalnızca bu tablet/telefonda geçerlidir; diğer cihazları etkilemez.
+    </div>
+
+    <div class="dsp-actions">
+      <button type="button" class="dsp-btn is-danger" data-dsp-action="deck-reset" ${hasCustom ? '' : 'disabled'}>
+        ${getIcon('rotateCcw')}
+        <span>Sunucu Varsayılanına Sıfırla</span>
+      </button>
+    </div>
+  `;
+}
+
 function renderDeviceSettingsPopover() {
   if (!deviceSettingsPopover) return;
+  if (activeModuleId === 'deck') {
+    renderDeckSettingsPopover();
+    return;
+  }
   const prefs = getDevicePrefs();
   const orientation = getCurrentOrientation();
   const customCols = hasCustomCols();
@@ -347,6 +588,9 @@ function closeDeviceSettings() {
 }
 
 topbarSettingsBtn?.addEventListener('click', () => {
+  if (activeModuleId === 'deck') {
+    deckView?.closePcModal?.();
+  }
   if (isDeviceSettingsOpen) {
     closeDeviceSettings();
   } else {
@@ -363,6 +607,71 @@ document.addEventListener('keydown', (e) => {
 });
 
 deviceSettingsPopover?.addEventListener('click', (e) => {
+  const deckLayoutBtn = e.target.closest('[data-dsp-deck-layout]');
+  if (deckLayoutBtn) {
+    const rawMode = deckLayoutBtn.dataset.dspDeckLayout;
+    const nextMode = rawMode === 'auto' ? null : rawMode;
+    setDeckDeviceLayoutMode(nextMode);
+    // "Alt Alta (Aşağı)" seçildiğinde kaydırma açık değilse otomatik aşağı kaydırmayı aç
+    if (nextMode === 'column') {
+      const curPrefs = getDeckDevicePrefs();
+      const serverScroll = Boolean(store.snapshot?.settings?.deckGrid?.scrollEnabled);
+      if (curPrefs.scrollEnabled === null && !serverScroll) {
+        setDeckDeviceScroll(true);
+      }
+    }
+    deckView?.refreshDevicePrefs?.();
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    const modeLabels = {
+      grid: 'Izgara (Çok Satır)',
+      row: 'Tek Satır (Yan Yana)',
+      column: 'Alt Alta (Aşağı Kaydır)',
+    };
+    showToast(
+      nextMode === null
+        ? 'Deck yerleşimi sunucu varsayılanına alındı.'
+        : `Deck yerleşimi "${modeLabels[nextMode]}" olarak ayarlandı.`
+    );
+    return;
+  }
+
+  const deckScrollBtn = e.target.closest('[data-dsp-deck-scroll]');
+  if (deckScrollBtn) {
+    const rawScroll = deckScrollBtn.dataset.dspDeckScroll;
+    const nextScroll = rawScroll === 'auto' ? null : rawScroll === 'on';
+    setDeckDeviceScroll(nextScroll);
+    deckView?.refreshDevicePrefs?.();
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    showToast(
+      nextScroll === null
+        ? 'Deck kaydırma ayarı sunucu varsayılanına alındı.'
+        : nextScroll
+          ? 'Deck kaydırma (scroll) bu cihaz için aktif edildi.'
+          : 'Deck tek ekrana sığdırma modu bu cihaz için seçildi.'
+    );
+    return;
+  }
+
+  const deckColBtn = e.target.closest('[data-dsp-deck-cols]');
+  if (deckColBtn) {
+    const orientation = deckColBtn.dataset.dspDeckOrientation;
+    const rawVal = deckColBtn.dataset.dspDeckCols;
+    const nextVal = rawVal === 'auto' ? null : Number(rawVal);
+    setDeckDeviceCols(orientation, nextVal);
+    deckView?.refreshDevicePrefs?.();
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    const dirLabel = orientation === 'portrait' ? 'Dikey' : 'Yatay';
+    showToast(
+      nextVal === null
+        ? `Deck ${dirLabel.toLowerCase()} sütun ayarı sunucu varsayılanına alındı.`
+        : `Deck ${dirLabel.toLowerCase()} görünüm ${nextVal} sütun olarak ayarlandı.`
+    );
+    return;
+  }
+
   const colBtn = e.target.closest('[data-dsp-cols]');
   if (colBtn) {
     const orientation = colBtn.dataset.dspOrientation;
@@ -386,6 +695,15 @@ deviceSettingsPopover?.addEventListener('click', (e) => {
 
   if (action === 'close') {
     closeDeviceSettings();
+    return;
+  }
+
+  if (action === 'deck-reset') {
+    resetDeckDevicePrefs();
+    deckView?.refreshDevicePrefs?.();
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    showToast('Stream Deck cihaz ayarları sunucu varsayılanına sıfırlandı.');
     return;
   }
 
@@ -542,6 +860,16 @@ store.subscribe((event, snapshot) => {
     return;
   }
 
+  if (event.type === 'deck:updated') {
+    deckView?.update?.(snapshot.deckPcs, snapshot.settings?.deckGrid);
+    return;
+  }
+
+  if (event.type === 'cameras:updated') {
+    camerasView?.update?.(snapshot.cameras);
+    return;
+  }
+
   if (event.type === 'hub:status') {
     updateHeaderTitles(snapshot, store.activeFilter);
     showToast(snapshot.hubConnected ? 'ESP32 Ana Merkez bağlandı!' : 'ESP32 Ana Merkez bağlantısı kesildi.');
@@ -642,7 +970,10 @@ async function startAuthenticatedApp() {
 
 async function checkSession() {
   try {
-    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    const res = await fetch('/api/auth/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
     if (res.ok) {
       await startAuthenticatedApp();
       return;
@@ -706,9 +1037,20 @@ topbarLogoutBtn?.addEventListener('click', async () => {
 
 checkSession();
 
-// PWA Service Worker Kaydı (Mobil & Masaüstü Uygulama Kurulumu)
+// PWA Service Worker Kaydı (Mobil & Masaüstü Uygulama Kurulumu + Güncelleme Otomatik Yenileme)
 if ('serviceWorker' in navigator) {
+  let swRefreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swRefreshing) return;
+    swRefreshing = true;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch(() => {});
   });
 }

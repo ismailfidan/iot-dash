@@ -33,10 +33,23 @@ const ALLOWED_DECK_ACTION_TYPES = [
   'open_folder',
   'open_url',
   'media_key',
+  'hotkey',
+  'system_control',
   'lock_screen',
   'multi_launch',
 ];
 const ALLOWED_MEDIA_KEYS = ['play_pause', 'next', 'prev', 'vol_up', 'vol_down', 'mute'];
+const ALLOWED_SYSTEM_CONTROLS = [
+  'lock_screen',
+  'display_off',
+  'sleep',
+  'restart',
+  'shutdown',
+  'sign_out',
+  'screenshot',
+  'show_desktop',
+];
+const DESTRUCTIVE_SYSTEM_CONTROLS = ['shutdown', 'restart', 'sign_out'];
 const ALLOWED_WINDOW_STYLES = ['normal', 'maximized', 'minimized'];
 
 function sanitizeCustomIconPath(raw) {
@@ -53,6 +66,8 @@ const DECK_ACTION_KIND_LABELS = {
   open_folder: 'Klasör',
   open_url: 'Web',
   media_key: 'Medya',
+  hotkey: 'Kısayol',
+  system_control: 'Sistem',
   lock_screen: 'Sistem',
   multi_launch: 'Makro',
 };
@@ -93,6 +108,12 @@ function sanitizeDeckTarget(actionType, rawTarget) {
   if (actionType === 'lock_screen' || actionType === 'multi_launch') return '';
   if (actionType === 'media_key') {
     return ALLOWED_MEDIA_KEYS.includes(s) ? s : 'play_pause';
+  }
+  if (actionType === 'system_control') {
+    return ALLOWED_SYSTEM_CONTROLS.includes(s) ? s : 'lock_screen';
+  }
+  if (actionType === 'hotkey') {
+    return s.replace(/[\r\n\0]/g, '').slice(0, 200);
   }
   if (actionType === 'open_url') {
     if (!s) return '';
@@ -201,12 +222,15 @@ function normalizeDeckPc(raw, idx = 0, existing = null) {
 }
 
 function serializeDeckPcForClient(pc, runtimeInfo = null) {
+  const isOnline = Boolean(runtimeInfo?.online);
+  const openSet = new Set(isOnline && Array.isArray(runtimeInfo?.openKeys) ? runtimeInfo.openKeys : []);
+  const focusedId = isOnline && typeof runtimeInfo?.focusedKeyId === 'string' ? runtimeInfo.focusedKeyId : '';
   return {
     id: pc.id,
     name: pc.name,
     icon: pc.icon,
     accent: pc.accent,
-    online: Boolean(runtimeInfo?.online),
+    online: isOnline,
     hostname: runtimeInfo?.hostname || '',
     keys: pc.keys.map((k) => ({
       id: k.id,
@@ -219,6 +243,10 @@ function serializeDeckPcForClient(pc, runtimeInfo = null) {
       customIcon: k.customIcon || '',
       icon: k.icon,
       accent: k.accent,
+      confirmRequired:
+        k.actionType === 'system_control' && DESTRUCTIVE_SYSTEM_CONTROLS.includes(k.target),
+      running: openSet.has(k.id),
+      focused: focusedId === k.id,
     })),
   };
 }
@@ -447,10 +475,20 @@ function serializeCameraForAdmin(cam) {
   };
 }
 
+const ALLOWED_DECK_LAYOUT_MODES = ['grid', 'row', 'column'];
+
 function getDefaultDeckGridSettings() {
   return {
     landscapeCols: 6,
     portraitCols: 4,
+    layoutMode: 'grid', // 'grid' (ızgara) | 'row' (tek satır yan yana) | 'column' (alt alta dikey)
+    scrollEnabled: false,
+    showIcon: true,
+    showTitle: true,
+    showSub: true,
+    showBadge: true,
+    showAddSlot: true,
+    defaultPcId: '',
   };
 }
 
@@ -464,6 +502,34 @@ function sanitizeDeckGridSettings(raw, current = null) {
   const pc = Number(raw.portraitCols);
   if (Number.isFinite(pc)) {
     base.portraitCols = Math.max(1, Math.min(10, Math.round(pc)));
+  }
+  if (typeof raw.layoutMode === 'string' && ALLOWED_DECK_LAYOUT_MODES.includes(raw.layoutMode)) {
+    base.layoutMode = raw.layoutMode;
+  }
+  if (typeof raw.scrollEnabled === 'boolean') {
+    base.scrollEnabled = raw.scrollEnabled;
+  }
+  if (typeof raw.showIcon === 'boolean') {
+    base.showIcon = raw.showIcon;
+  }
+  if (typeof raw.showTitle === 'boolean') {
+    base.showTitle = raw.showTitle;
+  }
+  if (typeof raw.showSub === 'boolean') {
+    base.showSub = raw.showSub;
+  }
+  if (typeof raw.showBadge === 'boolean') {
+    base.showBadge = raw.showBadge;
+  }
+  if (typeof raw.showAddSlot === 'boolean') {
+    base.showAddSlot = raw.showAddSlot;
+  }
+  if (typeof raw.defaultPcId === 'string') {
+    base.defaultPcId = raw.defaultPcId.trim().slice(0, 48);
+  }
+  // En az ikon veya başlık görünür olmalı
+  if (!base.showIcon && !base.showTitle) {
+    base.showIcon = true;
   }
   return base;
 }

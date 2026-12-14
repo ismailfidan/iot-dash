@@ -312,3 +312,139 @@ export function resolveSpaceGridEntries(spaceId, serverDevices, widgets = []) {
 
   return [...missingWidgets, ...entries, ...leftoverDevices];
 }
+
+// ============================================================================
+// STREAM DECK — CİHAZA ÖZGÜ IZGARA & KAYDIRMA TERCİHLERİ (localStorage)
+// ============================================================================
+const DECK_STORAGE_KEY = 'tfr_deck_device_prefs_v1';
+const ALLOWED_DECK_LAYOUT_MODES = new Set(['grid', 'row', 'column']);
+
+function createEmptyDeckPrefs() {
+  return {
+    portraitCols: null,
+    landscapeCols: null,
+    layoutMode: null, // null (Sunucu) | 'grid' | 'row' | 'column'
+    scrollEnabled: null, // null (Sunucu) | true | false
+  };
+}
+
+function sanitizeDeckCols(value) {
+  if (value === null || value === undefined || value === '' || value === 'auto') {
+    return null;
+  }
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 10) return null;
+  return n;
+}
+
+function sanitizeDeckLayoutMode(value) {
+  if (value === null || value === undefined || value === '' || value === 'auto') {
+    return null;
+  }
+  return ALLOWED_DECK_LAYOUT_MODES.has(value) ? value : null;
+}
+
+function sanitizeDeckScroll(value) {
+  if (value === null || value === undefined || value === '' || value === 'auto') {
+    return null;
+  }
+  if (typeof value === 'boolean') return value;
+  if (value === 'true' || value === 'on' || value === '1') return true;
+  if (value === 'false' || value === 'off' || value === '0') return false;
+  return null;
+}
+
+export function getDeckDevicePrefs() {
+  try {
+    const raw = localStorage.getItem(DECK_STORAGE_KEY);
+    if (!raw) return createEmptyDeckPrefs();
+    const parsed = JSON.parse(raw);
+    const prefs = createEmptyDeckPrefs();
+    if (parsed && typeof parsed === 'object') {
+      prefs.portraitCols = sanitizeDeckCols(parsed.portraitCols);
+      prefs.landscapeCols = sanitizeDeckCols(parsed.landscapeCols);
+      prefs.layoutMode = sanitizeDeckLayoutMode(parsed.layoutMode);
+      prefs.scrollEnabled = sanitizeDeckScroll(parsed.scrollEnabled);
+    }
+    return prefs;
+  } catch {
+    return createEmptyDeckPrefs();
+  }
+}
+
+function persistDeckPrefs(prefs) {
+  try {
+    const hasAny =
+      prefs.portraitCols !== null ||
+      prefs.landscapeCols !== null ||
+      prefs.layoutMode !== null ||
+      prefs.scrollEnabled !== null;
+    if (!hasAny) {
+      localStorage.removeItem(DECK_STORAGE_KEY);
+    } else {
+      localStorage.setItem(DECK_STORAGE_KEY, JSON.stringify(prefs));
+    }
+  } catch {
+    // Gizli mod veya depolama kotası aşımı durumunda sessizce devam et
+  }
+}
+
+export function hasCustomDeckPrefs() {
+  const p = getDeckDevicePrefs();
+  return (
+    p.portraitCols !== null ||
+    p.landscapeCols !== null ||
+    p.layoutMode !== null ||
+    p.scrollEnabled !== null
+  );
+}
+
+export function setDeckDeviceCols(orientation, cols) {
+  if (orientation !== 'portrait' && orientation !== 'landscape') return getDeckDevicePrefs();
+  const prefs = getDeckDevicePrefs();
+  if (orientation === 'portrait') {
+    prefs.portraitCols = sanitizeDeckCols(cols);
+  } else {
+    prefs.landscapeCols = sanitizeDeckCols(cols);
+  }
+  persistDeckPrefs(prefs);
+  return prefs;
+}
+
+export function setDeckDeviceLayoutMode(mode) {
+  const prefs = getDeckDevicePrefs();
+  prefs.layoutMode = sanitizeDeckLayoutMode(mode);
+  persistDeckPrefs(prefs);
+  return prefs;
+}
+
+export function setDeckDeviceScroll(enabled) {
+  const prefs = getDeckDevicePrefs();
+  prefs.scrollEnabled = sanitizeDeckScroll(enabled);
+  persistDeckPrefs(prefs);
+  return prefs;
+}
+
+export function resetDeckDevicePrefs() {
+  try {
+    localStorage.removeItem(DECK_STORAGE_KEY);
+  } catch {
+    // Sessizce geç
+  }
+  return createEmptyDeckPrefs();
+}
+
+/**
+ * Sunucu (/admin) Stream Deck ızgara ayarlarını bu cihazın yerel tercihleriyle birleştirir.
+ */
+export function resolveEffectiveDeckGrid(serverGrid) {
+  const base = serverGrid && typeof serverGrid === 'object' ? serverGrid : {};
+  const local = getDeckDevicePrefs();
+  return {
+    ...base,
+    landscapeCols: local.landscapeCols !== null ? local.landscapeCols : base.landscapeCols,
+    portraitCols: local.portraitCols !== null ? local.portraitCols : base.portraitCols,
+    layoutMode: local.layoutMode !== null ? local.layoutMode : base.layoutMode,
+    scrollEnabled: local.scrollEnabled !== null ? local.scrollEnabled : base.scrollEnabled,
+  };
+}

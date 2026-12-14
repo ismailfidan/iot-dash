@@ -6,6 +6,13 @@
  */
 import { getIcon } from './icons.js';
 
+function hexToRgbTriplet(hex, fallback = '52, 211, 153') {
+  const m = typeof hex === 'string' && hex.trim().match(/^#([0-9a-fA-F]{6})$/);
+  if (!m) return fallback;
+  const n = parseInt(m[1], 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
 const PLACEHOLDER_KPIS = [
   {
     slot: 'cpu',
@@ -61,7 +68,7 @@ const PLACEHOLDER_SERVICES = [
 
 function buildKpiCardHTML(kpi) {
   return `
-    <article class="server-kpi-card" data-server-slot="${kpi.slot}" style="--kpi-accent: ${kpi.accent}">
+    <article class="server-kpi-card" data-server-slot="${kpi.slot}" style="--kpi-accent: ${kpi.accent}; --kpi-accent-rgb: ${hexToRgbTriplet(kpi.accent)}">
       <div class="server-kpi-top">
         <div class="server-kpi-label-wrap">
           <span class="server-kpi-icon">${getIcon(kpi.icon)}</span>

@@ -306,7 +306,7 @@ a:focus-visible {
   overflow: hidden;
   min-height: 44px;
   box-shadow:
-    inset 3px 0 0 color-mix(in srgb, var(--scene-accent, #38bdf8) 72%, transparent),
+    inset 3px 0 0 rgba(var(--scene-accent-rgb, 56, 189, 248), 0.72),
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
     inset 0 -2px 0 rgba(0, 0, 0, 0.45),
     0 4px 10px -2px rgba(2, 6, 23, 0.5);
@@ -327,8 +327,8 @@ a:focus-visible {
   z-index: 1;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--scene-accent, #38bdf8) 38%, rgba(56, 189, 248, 0.25)) 0%,
-    color-mix(in srgb, var(--scene-accent, #38bdf8) 58%, rgba(34, 197, 94, 0.35)) 100%
+    rgba(var(--scene-accent-rgb, 56, 189, 248), 0.34) 0%,
+    rgba(var(--scene-accent-rgb, 56, 189, 248), 0.54) 100%
   );
   transform-origin: left center;
   transform: scaleX(0);
@@ -337,7 +337,7 @@ a:focus-visible {
 }
 
 .scene-nav-item.is-scene-pending {
-  border-color: color-mix(in srgb, var(--scene-accent, #38bdf8) 85%, #ffffff);
+  border-color: var(--scene-accent, #38bdf8);
 }
 
 .scene-nav-item.is-scene-pending .scene-progress-bar {
@@ -429,11 +429,11 @@ a:focus-visible {
   background:
     radial-gradient(
       120% 140% at 0% 0%,
-      color-mix(in srgb, var(--space-accent, var(--accent-primary)) 32%, #172a54) 0%,
-      #0e1b3d 66%,
+      rgba(var(--space-accent-rgb, 56, 189, 248), 0.28) 0%,
+      rgba(14, 27, 61, 0.94) 66%,
       #09132a 100%
     );
-  border-color: color-mix(in srgb, var(--space-accent, var(--accent-primary)) 65%, #152342);
+  border-color: rgba(var(--space-accent-rgb, 56, 189, 248), 0.65);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
     inset 0 -2px 0 rgba(0, 0, 0, 0.42),
@@ -1592,6 +1592,54 @@ body.is-edit-mode .edit-actions {
   display: grid;
   grid-template-columns: 1.45fr repeat(6, 1fr);
   gap: 5px;
+}
+
+.dsp-cols-row.is-deck-cols {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+
+.dsp-cols-row.is-deck-cols .dsp-col-btn.is-auto-wide {
+  grid-column: span 2;
+}
+
+.dsp-seg-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.dsp-seg-row.is-three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.dsp-seg-btn {
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dsp-seg-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+  }
+}
+
+.dsp-seg-btn.is-active {
+  background: rgba(167, 139, 250, 0.24);
+  border-color: rgba(167, 139, 250, 0.78);
+  color: #ffffff;
 }
 
 .dsp-col-btn {
