@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   TEK FIKIR - IOT Stream Deck Windows PC Ajani v1.7 (Sifir Ek Kurulum - PowerShell 5.1+)
 .DESCRIPTION
@@ -271,6 +271,34 @@ public static class TfrWin32V5 {
         return list;
     }
 
+    public static List<TfrWinInfo> GetAllAppWindows() {
+        List<TfrWinInfo> list = new List<TfrWinInfo>();
+        Dictionary<uint, string> pidCache = new Dictionary<uint, string>();
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+            if (!IsRealAppWindow(hWnd)) return true;
+            uint pid;
+            GetWindowThreadProcessId(hWnd, out pid);
+            if (pid == 0) return true;
+            string pname;
+            if (!pidCache.TryGetValue(pid, out pname)) {
+                try {
+                    using (Process p = Process.GetProcessById((int)pid)) {
+                        pname = p.ProcessName.ToLowerInvariant();
+                    }
+                } catch {
+                    pname = "";
+                }
+                pidCache[pid] = pname;
+            }
+            if (string.IsNullOrEmpty(pname)) return true;
+            string title = GetWindowTitle(hWnd);
+            if (string.IsNullOrWhiteSpace(title)) return true;
+            list.Add(new TfrWinInfo { Hwnd = hWnd, Pid = pid, ProcessName = pname, Title = title });
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
     public static uint GetForegroundPid() {
         IntPtr fg = GetForegroundWindow();
         if (fg == IntPtr.Zero) return 0;
@@ -318,6 +346,19 @@ public static class TfrWin32V5 {
         Thread.Sleep(40);
         if (!IsIconic(hWnd)) {
             ok = PostMessage(hWnd, 0x0112, (IntPtr)0xF020, IntPtr.Zero); // WM_SYSCOMMAND / SC_MINIMIZE
+            Thread.Sleep(40);
+        }
+        return IsIconic(hWnd) || ok;
+    }
+
+    public static bool MinimizeUwpWindow(IntPtr hWnd) {
+        StopFlashing(hWnd);
+        // UWP / ApplicationFrameHost pencerelerinde ShowWindowAsync(SW_MINIMIZE) beyaz cerceve birakabilir;
+        // once baslik cubugundaki simgeye kucult butonunun gonderdigi WM_SYSCOMMAND/SC_MINIMIZE gonderilir.
+        bool ok = PostMessage(hWnd, 0x0112, (IntPtr)0xF020, IntPtr.Zero);
+        Thread.Sleep(90);
+        if (!IsIconic(hWnd)) {
+            ok = ShowWindowAsync(hWnd, 6);
             Thread.Sleep(40);
         }
         return IsIconic(hWnd) || ok;
@@ -642,6 +683,115 @@ function Resolve-WatchExeInfo([string]$rawTarget) {
   }
 }
 
+function Resolve-UwpWatchRule([string]$rawTarget, [string]$titleHint) {
+  $t = ([string]$rawTarget).Trim().Trim('"')
+  if (-not $t) { return $null }
+
+  $isAppsFolder = ($t -match '(?i)^shell:AppsFolder\\(.+)$')
+  $isStoreLnk = $false
+  $lnkBase = ""
+
+  if ($isAppsFolder) {
+    $isStoreLnk = $true
+  } elseif ($t -match '(?i)\.lnk$' -and (Test-Path -LiteralPath $t)) {
+    try {
+      $wsh = New-Object -ComObject WScript.Shell
+      $sc = $wsh.CreateShortcut($t)
+      $tp = if ($sc) { [string]$sc.TargetPath } else { "" }
+      if ([string]::IsNullOrWhiteSpace($tp) -or $tp -match '(?i)\\WindowsApps\\') {
+        $isStoreLnk = $true
+        $lnkBase = [System.IO.Path]::GetFileNameWithoutExtension($t).Trim()
+        $lnkBase = ($lnkBase -replace '(?i)\s*[-–]\s*(kısayol|kisayol|shortcut)(\s*\(\d+\))?$', '').Trim()
+      }
+    } catch {}
+  }
+
+  if (-not $isStoreLnk) { return $null }
+
+  $titleTerms = New-Object System.Collections.ArrayList
+  $procNames = New-Object System.Collections.ArrayList
+
+  $addTerm = {
+    param([string]$v)
+    $clean = ([string]$v).Trim()
+    if ($clean.Length -ge 2 -and -not ($titleTerms -contains $clean)) {
+      [void]$titleTerms.Add($clean)
+    }
+    $pn = ($clean -replace '[^a-zA-Z0-9._-]', '').ToLowerInvariant()
+    if ($pn.Length -ge 3 -and -not ($procNames -contains $pn)) {
+      [void]$procNames.Add($pn)
+    }
+  }
+
+  if ($titleHint) { & $addTerm $titleHint }
+  if ($lnkBase) { & $addTerm $lnkBase }
+  if ($isAppsFolder -and $t -match '(?i)^shell:AppsFolder\\([^_!\\]+)') {
+    $pkg = $Matches[1]
+    $pkgParts = $pkg -split '\.'
+    $lastPart = ($pkgParts | Where-Object { $_ -and $_ -notmatch '^\d+$' } | Select-Object -Last 1)
+    if ($lastPart) { & $addTerm $lastPart }
+  }
+
+  if ($titleTerms.Count -eq 0 -and $procNames.Count -eq 0) { return $null }
+  return @{
+    isUwp      = $true
+    titleTerms = @($titleTerms)
+    names      = @($procNames)
+  }
+}
+
+function Find-MatchingUwpWindows($allAppWindows, $uwpRule) {
+  if (-not $uwpRule -or -not $allAppWindows) { return @() }
+  $terms = @($uwpRule.titleTerms)
+  $names = @($uwpRule.names)
+  $wantsBeta = $false
+  foreach ($t in $terms) {
+    if ($t -match '(?i)\bbeta\b') { $wantsBeta = $true; break }
+  }
+
+  $exact = New-Object System.Collections.ArrayList
+  $partial = New-Object System.Collections.ArrayList
+
+  foreach ($w in $allAppWindows) {
+    $pn = ([string]$w.ProcessName).ToLowerInvariant()
+    $wt = ([string]$w.Title).Trim()
+    if (-not $wt) { continue }
+    if ($pn -match '^(chrome|msedge|firefox|brave|opera|vivaldi|explorer)$') { continue }
+
+    # WhatsApp vs WhatsApp Beta karismasin
+    if (-not $wantsBeta -and $wt -match '(?i)\bbeta\b') { continue }
+
+    $hitExact = $false
+    $hitPartial = $false
+    foreach ($term in $terms) {
+      if ($wt -ieq $term) { $hitExact = $true; break }
+      if ($wt.IndexOf($term, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        $hitPartial = $true
+      }
+    }
+
+    if ($hitExact) {
+      [void]$exact.Add($w)
+      continue
+    }
+    if ($hitPartial) {
+      [void]$partial.Add($w)
+      continue
+    }
+    if (-not $wantsBeta) {
+      foreach ($n in $names) {
+        if ($pn -eq $n -or $pn.StartsWith("$n.")) {
+          [void]$partial.Add($w)
+          break
+        }
+      }
+    }
+  }
+
+  if ($exact.Count -gt 0) { return @($exact) }
+  return @($partial)
+}
+
 function Test-ShortcutIsPwa([string]$lnkPath, $shortcutObj) {
   if ($lnkPath -match '(?i)\\(Chrome Apps|Chrome Uygulamalar|Edge Apps|Edge Uygulamalar|Firefox Web)\\') {
     return $true
@@ -814,8 +964,21 @@ function Set-WatchedKeys($rawKeys) {
             id         = [string]$k.id
             actionType = "launch_app"
             isCalc     = [bool]$info.isCalc
+            isUwp      = $false
             names      = $info.names
           })
+        } else {
+          $uwp = Resolve-UwpWatchRule ([string]$k.target) ([string]$k.title)
+          if ($uwp) {
+            [void]$resolved.Add(@{
+              id         = [string]$k.id
+              actionType = "launch_app"
+              isCalc     = $false
+              isUwp      = $true
+              titleTerms = $uwp.titleTerms
+              names      = $uwp.names
+            })
+          }
         }
       }
     }
@@ -833,10 +996,13 @@ function Send-KeysStatusIfChanged($ws, [bool]$force) {
     $fgWnd = [TfrWin32V5]::GetForegroundWindow()
     $fgPid = [TfrWin32V5]::GetForegroundPid()
     $hasUrlKeys = $false
+    $hasUwpKeys = $false
     foreach ($wk in $Script:WatchedKeys) {
-      if ($wk.actionType -eq "open_url") { $hasUrlKeys = $true; break }
+      if ($wk.actionType -eq "open_url") { $hasUrlKeys = $true }
+      if ($wk.isUwp) { $hasUwpKeys = $true }
     }
     $browserWindows = if ($hasUrlKeys) { [TfrWin32V5]::GetBrowserWindows() } else { @() }
+    $allAppWindows = if ($hasUwpKeys) { [TfrWin32V5]::GetAllAppWindows() } else { @() }
 
     $openKeys = New-Object System.Collections.ArrayList
     $focusedKeyId = ""
@@ -862,6 +1028,20 @@ function Send-KeysStatusIfChanged($ws, [bool]$force) {
             [TfrWin32V5]::IsRealAppWindow($_.MainWindowHandle)
           }
         )
+      } elseif ($wk.isUwp) {
+        $uwpWins = @(Find-MatchingUwpWindows $allAppWindows $wk)
+        if ($uwpWins.Count -gt 0) {
+          [void]$openKeys.Add($wk.id)
+          if (-not $focusedKeyId) {
+            foreach ($uw in $uwpWins) {
+              if ($uw.Hwnd -eq $fgWnd -or $uw.Pid -eq $fgPid) {
+                $focusedKeyId = $wk.id
+                break
+              }
+            }
+          }
+        }
+        continue
       } else {
         $nameSet = $wk.names
         $matched = @(
@@ -876,7 +1056,7 @@ function Send-KeysStatusIfChanged($ws, [bool]$force) {
         [void]$openKeys.Add($wk.id)
         if (-not $focusedKeyId) {
           foreach ($m in $matched) {
-            if ($m.Id -eq $fgPid) {
+            if ($m.Id -eq $fgPid -or $m.MainWindowHandle -eq $fgWnd) {
               $focusedKeyId = $wk.id
               break
             }
@@ -1115,6 +1295,30 @@ function Invoke-DeckAction($msg) {
         if ($isRooted -and -not (Test-Path -LiteralPath $target)) {
           Write-AgentLog "WARN" "Dosya bulunamadi: $target"
           return @{ ok = $false; message = "Uygulama dosyasi bulunamadi: $target" }
+        }
+
+        # 0.5) Microsoft Store (UWP / MSIX) kisayolu veya shell:AppsFolder ise EnumWindows ile akilli pencere takibi uygula
+        $uwpRule = Resolve-UwpWatchRule $target $title
+        if ($uwpRule) {
+          $allAppWins = [TfrWin32V5]::GetAllAppWindows()
+          $uwpWins = @(Find-MatchingUwpWindows $allAppWins $uwpRule)
+          if ($uwpWins.Count -gt 0) {
+            $hWnd = $uwpWins[0].Hwnd
+            $wPid = $uwpWins[0].Pid
+            $fgWnd = [TfrWin32V5]::GetForegroundWindow()
+            $fgPid = [TfrWin32V5]::GetForegroundPid()
+            if (($hWnd -eq $fgWnd -or $wPid -eq $fgPid) -and -not [TfrWin32V5]::IsIconic($hWnd)) {
+              [TfrWin32V5]::MinimizeUwpWindow($hWnd) | Out-Null
+              return @{ ok = $true; message = "$title simge durumuna kucultuldu." }
+            }
+            $wantMax = ($winStyle -eq 'maximized')
+            [TfrWin32V5]::ForceForeground($hWnd, $wantMax) | Out-Null
+            $modeTxt = if ($wantMax) { "tam ekrana" } else { "one" }
+            return @{ ok = $true; message = "$title $modeTxt getirildi." }
+          }
+          Write-AgentLog "INFO" "Store/UWP uygulamasi baslatiliyor: '$target' | Style: $winStyle"
+          Start-SafeShellTarget -filePath $target -workingDir "" -arguments "" -winStyle $winStyle | Out-Null
+          return @{ ok = $true; message = "Uygulama baslatildi: $title" }
         }
 
         # 0) Chrome/Edge/Firefox yuklu Web Uygulamasi (PWA .lnk) ise akilli tarayici penceresi takibi uygula
@@ -1369,6 +1573,23 @@ function Invoke-DeckAction($msg) {
       'hotkey' {
         return Invoke-HotkeyString $target
       }
+      'text_snippet' {
+        $snippet = [string]$target
+        if (-not $snippet) { return @{ ok = $false; message = "Yazdirilacak metin bos." } }
+        if ($snippet.Length -le 120 -and $snippet -notmatch "[\r\n]") {
+          [TfrWin32V5]::SendTextUnicode($snippet)
+          return @{ ok = $true; message = "Metin yazdirildi." }
+        }
+        try {
+          Set-Clipboard -Value $snippet
+          Start-Sleep -Milliseconds 40
+          [TfrWin32V5]::SendHotkey(@([byte]0x11), [byte]0x56)
+          return @{ ok = $true; message = "Metin yapistirildi." }
+        } catch {
+          [TfrWin32V5]::SendTextUnicode(($snippet -replace "\r?\n", " "))
+          return @{ ok = $true; message = "Metin yazdirildi." }
+        }
+      }
       'system_control' {
         switch ($target) {
           'lock_screen' {
@@ -1398,6 +1619,10 @@ function Invoke-DeckAction($msg) {
           'screenshot' {
             [TfrWin32V5]::SendHotkey(@([byte]0x5B, [byte]0x10), [byte]0x53)
             return @{ ok = $true; message = "Ekran goruntusu araci (Win+Shift+S) acildi." }
+          }
+          'print_screen' {
+            [TfrWin32V5]::TapKey(0x2C, 1)
+            return @{ ok = $true; message = "PrintScreen (PrtSc) tusu gonderildi." }
           }
           'show_desktop' {
             [TfrWin32V5]::SendHotkey(@([byte]0x5B), [byte]0x44)
@@ -1455,7 +1680,7 @@ while ($true) {
       type         = "hello"
       hostname     = $env:COMPUTERNAME
       agentVersion = "1.7"
-      capabilities = @("browse_path", "window_style", "toggle_minimize", "force_foreground", "safe_workdir", "app_status", "web_app_window", "pwa_discovery", "hotkey", "system_control")
+      capabilities = @("browse_path", "window_style", "toggle_minimize", "force_foreground", "safe_workdir", "app_status", "web_app_window", "pwa_discovery", "hotkey", "system_control", "text_snippet", "print_screen")
       apps         = $apps
     }
     Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $($apps.Count) uygulama sunucuya bildirildi." -ForegroundColor DarkCyan

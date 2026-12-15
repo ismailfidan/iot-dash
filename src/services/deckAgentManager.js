@@ -80,8 +80,19 @@ class DeckAgentManager {
     if (!conn?.ws || conn.ws.readyState !== WebSocket.OPEN) return false;
     const pc = this.stateManager?.getDeckPcRaw(pcId);
     if (!pc) return false;
-    const keys = (Array.isArray(pc.keys) ? pc.keys : [])
-      .filter((k) => k && (k.actionType === 'launch_app' || k.actionType === 'open_url') && k.target)
+    const flatKeys = [];
+    for (const k of Array.isArray(pc.keys) ? pc.keys : []) {
+      if (!k) continue;
+      if (k.actionType === 'folder' && Array.isArray(k.children)) {
+        for (const c of k.children) {
+          if (c) flatKeys.push(c);
+        }
+      } else {
+        flatKeys.push(k);
+      }
+    }
+    const keys = flatKeys
+      .filter((k) => (k.actionType === 'launch_app' || k.actionType === 'open_url') && k.target)
       .map((k) => ({ id: k.id, actionType: k.actionType, target: k.target, title: k.title || '' }));
     const sig = JSON.stringify(keys);
     if (!force && conn.lastWatchSig === sig) return false;
@@ -414,9 +425,106 @@ try {
     return { ok: false, status: 503, error: 'Hedef bilgisayar ajanı çevrimdışı.' };
   }
 
+  executeIotStep(stepType, opts = {}, source = 'deck') {
+    if (!this.stateManager) {
+      return { ok: false, message: 'State yöneticisi hazır değil.' };
+    }
+    if (stepType === 'iot_scene') {
+      const sceneId = String(opts.iotSceneId || opts.target || '').trim();
+      if (!sceneId) return { ok: false, message: 'Senaryo seçilmemiş.' };
+      const res = this.stateManager.applyScene(sceneId, source);
+      if (!res) return { ok: false, message: 'IoT senaryosu bulunamadı.' };
+      return { ok: true, message: 'IoT senaryosu uygulandı.' };
+    }
+
+    if (stepType === 'iot_device') {
+      const spaceId = String(opts.iotSpaceId || '').trim();
+      const deviceId = String(opts.iotDeviceId || '').trim();
+      const space = this.stateManager.spaces?.find((s) => s.id === spaceId);
+      const dev = space?.devices?.find((d) => d.id === deviceId);
+      if (!space || !dev) {
+        return { ok: false, message: 'IoT cihazı bulunamadı.' };
+      }
+      const action = opts.iotAction || 'toggle';
+      const nextOn = action === 'on' ? true : action === 'off' ? false : !Boolean(dev.on);
+      const res = this.stateManager.updateDevice(spaceId, deviceId, { on: nextOn }, source);
+      if (!res) return { ok: false, message: 'IoT cihazı güncellenemedi.' };
+      return { ok: true, message: `${dev.name} ${nextOn ? 'açıldı' : 'kapatıldı'}.` };
+    }
+
+    if (stepType === 'iot_space') {
+      const spaceId = String(opts.iotSpaceId || '').trim();
+      const space = this.stateManager.spaces?.find((s) => s.id === spaceId);
+      if (!space) return { ok: false, message: 'IoT odası bulunamadı.' };
+      const action = opts.iotAction || 'toggle';
+      let nextOn;
+      if (action === 'on') nextOn = true;
+      else if (action === 'off') nextOn = false;
+      else {
+        const anyOn = (space.devices || []).some(
+          (d) => d.type !== 'sensor' && d.type !== 'wol' && Boolean(d.on)
+        );
+        nextOn = !anyOn;
+      }
+      const res = this.stateManager.toggleSpaceDevices(spaceId, nextOn, source);
+      if (!res) return { ok: false, message: 'Oda cihazları güncellenemedi.' };
+      return { ok: true, message: `${space.name} ${nextOn ? 'açıldı' : 'kapatıldı'}.` };
+    }
+
+    return { ok: false, message: 'Desteklenmeyen IoT adımı.' };
+  }
+
+  async dispatchPcAction(pcId, actionType, target, windowStyle = 'normal', title = '') {
+    if (actionType === 'system_control' && target === 'print_screen') {
+      const conn = this.connections.get(pcId);
+      const supportsNative =
+        Array.isArray(conn?.capabilities) && conn.capabilities.includes('print_screen');
+      if (!supportsNative) {
+        // Eski ajanlarla %100 geriye dönük uyumluluk: mevcut hotkey "PrintScreen" (VK_SNAPSHOT 0x2C)
+        return this.sendRawCommand(pcId, {
+          type: 'execute',
+          actionType: 'hotkey',
+          target: 'PrintScreen',
+          title,
+        });
+      }
+    }
+
+    if (actionType === 'text_snippet') {
+      const text = String(target || '');
+      if (!text) return { ok: false, message: 'Yazdırılacak metin boş.' };
+      const conn = this.connections.get(pcId);
+      const supportsNative =
+        Array.isArray(conn?.capabilities) && conn.capabilities.includes('text_snippet');
+      if (supportsNative) {
+        return this.sendRawCommand(pcId, {
+          type: 'execute',
+          actionType: 'text_snippet',
+          target: text,
+          title,
+        });
+      }
+      // Eski ajanlarla %100 geriye dönük uyumluluk: mevcut hotkey "text:" desteği
+      return this.sendRawCommand(pcId, {
+        type: 'execute',
+        actionType: 'hotkey',
+        target: `text:${text.replace(/\r?\n/g, ' ')}`,
+        title,
+      });
+    }
+
+    return this.sendRawCommand(pcId, {
+      type: 'execute',
+      actionType,
+      target,
+      windowStyle: windowStyle || 'normal',
+      title,
+    });
+  }
+
   /**
    * Güvenli Whitelist Aksiyon Tetikleyici:
-   * Sadece stateManager içinde kayıtlı keyId aksiyonlarını çalıştırır.
+   * Sadece stateManager içinde kayıtlı keyId aksiyonlarını çalıştırır (kök veya klasör içi).
    */
   async triggerKey(pcId, keyId) {
     if (!this.stateManager) {
@@ -426,9 +534,116 @@ try {
     if (!pc) {
       return { ok: false, status: 404, error: 'Hedef bilgisayar bulunamadı.' };
     }
-    const key = pc.keys.find((k) => k.id === keyId);
+    const loc = this.stateManager.findDeckKeyLocation(pc, keyId);
+    const key = loc?.key || null;
     if (!key) {
       return { ok: false, status: 404, error: 'Stream Deck tuşu bulunamadı.' };
+    }
+
+    if (key.actionType === 'folder') {
+      return { ok: false, status: 400, error: 'Klasör tuşu doğrudan çalıştırılamaz.' };
+    }
+    if (key.actionType === 'clock') {
+      return { ok: true, status: 200, message: 'Canlı Tarih & Saat widgetı.' };
+    }
+
+    // Tekil IoT tuşları (hedef PC çevrimdışı olsa bile çalışır)
+    if (
+      key.actionType === 'iot_scene' ||
+      key.actionType === 'iot_device' ||
+      key.actionType === 'iot_space'
+    ) {
+      const res = this.executeIotStep(key.actionType, key, `deck:${pcId}`);
+      return {
+        ok: res.ok,
+        status: res.ok ? 200 : 400,
+        message: res.message,
+        error: res.ok ? undefined : res.message,
+      };
+    }
+
+    // Gelişmiş Çok Adımlı Makro (PC + IoT + Delay + Metin; PC çevrimdışıysa IoT adımları yine çalışır)
+    if (key.actionType === 'macro') {
+      const steps = Array.isArray(key.macroSteps) ? key.macroSteps : [];
+      if (steps.length === 0) {
+        return { ok: false, status: 400, error: 'Bu makro içinde henüz adım tanımlanmamış.' };
+      }
+
+      let executedIot = 0;
+      let executedPc = 0;
+      let skippedPc = 0;
+      let failedSteps = 0;
+
+      for (const step of steps) {
+        if (step.type === 'delay') {
+          const ms = Math.max(100, Math.min(30000, Math.round(Number(step.delayMs) || 1000)));
+          await new Promise((r) => setTimeout(r, ms));
+          continue;
+        }
+
+        if (
+          step.type === 'iot_scene' ||
+          step.type === 'iot_device' ||
+          step.type === 'iot_space'
+        ) {
+          const r = this.executeIotStep(step.type, step, `deck-macro:${pcId}`);
+          if (r.ok) executedIot += 1;
+          else failedSteps += 1;
+          continue;
+        }
+
+        // PC adımı
+        const rt = this.getRuntimeInfo(pcId);
+        if (!rt.online) {
+          skippedPc += 1;
+          continue;
+        }
+
+        const r = await this.dispatchPcAction(
+          pcId,
+          step.type,
+          step.target,
+          step.windowStyle || 'normal',
+          key.title
+        );
+        if (r.ok) executedPc += 1;
+        else if (r.offline) skippedPc += 1;
+        else failedSteps += 1;
+      }
+
+      if (skippedPc > 0 && executedIot > 0) {
+        return {
+          ok: true,
+          status: 200,
+          partial: true,
+          executedIot,
+          executedPc,
+          skippedPc,
+          message: `"${key.title}": IoT adımları çalıştırıldı; "${pc.name}" çevrimdışı olduğu için ${skippedPc} PC adımı atlandı.`,
+        };
+      }
+
+      if (skippedPc > 0 && executedIot === 0 && executedPc === 0) {
+        return {
+          ok: false,
+          status: 503,
+          skippedPc,
+          error: `"${pc.name}" çevrimdışı. Bilgisayarda Stream Deck ajanının açık olduğundan emin olun.`,
+        };
+      }
+
+      const totalRan = executedIot + executedPc;
+      return {
+        ok: totalRan > 0 || failedSteps === 0,
+        status: totalRan > 0 || failedSteps === 0 ? 200 : 502,
+        executedIot,
+        executedPc,
+        skippedPc,
+        message:
+          failedSteps > 0
+            ? `"${key.title}" kısmen tamamlandı (${totalRan} başarılı, ${failedSteps} hata).`
+            : `"${key.title}" makrosu tamamlandı.`,
+      };
     }
 
     const runtime = this.getRuntimeInfo(pcId);
@@ -442,7 +657,12 @@ try {
 
     if (key.actionType === 'multi_launch') {
       const subKeys = (key.multiTargets || [])
-        .map((subId) => pc.keys.find((k) => k.id === subId && k.id !== key.id && k.actionType !== 'multi_launch'))
+        .map((subId) => {
+          const found = this.stateManager.findDeckKeyLocation(pc, subId)?.key;
+          return found && found.id !== key.id && found.actionType !== 'multi_launch' && found.actionType !== 'folder'
+            ? found
+            : null;
+        })
         .filter(Boolean);
 
       if (subKeys.length === 0) {
@@ -451,13 +671,13 @@ try {
 
       const results = [];
       for (const sub of subKeys) {
-        const res = await this.sendRawCommand(pcId, {
-          type: 'execute',
-          actionType: sub.actionType,
-          target: sub.target,
-          windowStyle: sub.windowStyle || 'normal',
-          title: sub.title,
-        });
+        const res = await this.dispatchPcAction(
+          pcId,
+          sub.actionType,
+          sub.target,
+          sub.windowStyle || 'normal',
+          sub.title
+        );
         results.push({ id: sub.id, title: sub.title, ...res });
       }
       const okCount = results.filter((r) => r.ok).length;
@@ -473,13 +693,13 @@ try {
       return { ok: false, status: 400, error: 'Bu tuş için hedef yol/adres tanımlanmamış.' };
     }
 
-    const res = await this.sendRawCommand(pcId, {
-      type: 'execute',
-      actionType: key.actionType,
-      target: key.target,
-      windowStyle: key.windowStyle || 'normal',
-      title: key.title,
-    });
+    const res = await this.dispatchPcAction(
+      pcId,
+      key.actionType,
+      key.target,
+      key.windowStyle || 'normal',
+      key.title
+    );
 
     return {
       ok: res.ok,

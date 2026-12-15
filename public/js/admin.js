@@ -38,9 +38,30 @@ const DECK_ACTION_TYPES = [
   { id: 'open_url', label: 'Web Sitesi Aç (Chrome --app)' },
   { id: 'media_key', label: 'Medya / Sistem Sesi Kontrolü' },
   { id: 'hotkey', label: 'Klavye Kısayolu / Metin Yazdır' },
+  { id: 'text_snippet', label: 'Metin / Komut Yapıştır (Şablon)' },
   { id: 'system_control', label: 'PC Cihaz Kontrolü (Ekran / Güç / Sistem)' },
+  { id: 'folder', label: 'Klasör Tuşu (Alt Tuş Grubu — Elgato Tarzı)' },
+  { id: 'iot_scene', label: 'IoT Senaryosu Çalıştır' },
+  { id: 'iot_device', label: 'IoT Cihaz Kontrolü (Aç / Kapa)' },
+  { id: 'iot_space', label: 'IoT Oda Toplu Kontrol (Oda Aç / Kapa)' },
+  { id: 'macro', label: 'Gelişmiş Makro (PC + IoT + Bekleme + Metin)' },
+  { id: 'clock', label: 'Tarih & Saat Widget (Canlı • 2 Sütun)' },
+  { id: 'multi_launch', label: 'Çoklu Aksiyon (Eski — Birden Fazla Tuş)' },
   { id: 'lock_screen', label: 'Ekranı Kilitle (Win + L — Eski)' },
-  { id: 'multi_launch', label: 'Çoklu Aksiyon (Makro — Birden Fazla Tuş)' },
+];
+
+const DECK_MACRO_STEP_TYPES = [
+  { id: 'launch_app', label: 'PC: Uygulama Aç' },
+  { id: 'open_url', label: 'PC: Web URL Aç' },
+  { id: 'open_folder', label: 'PC: Klasör Aç' },
+  { id: 'media_key', label: 'PC: Medya / Ses' },
+  { id: 'hotkey', label: 'PC: Klavye Kısayolu' },
+  { id: 'text_snippet', label: 'PC: Metin Yapıştır' },
+  { id: 'system_control', label: 'PC: Sistem Kontrolü' },
+  { id: 'delay', label: 'Bekleme (Delay)' },
+  { id: 'iot_scene', label: 'IoT: Senaryo Çalıştır' },
+  { id: 'iot_device', label: 'IoT: Cihaz Aç/Kapa' },
+  { id: 'iot_space', label: 'IoT: Oda Toplu Aç/Kapa' },
 ];
 
 const DECK_SYSTEM_CONTROLS = [
@@ -48,6 +69,7 @@ const DECK_SYSTEM_CONTROLS = [
   { id: 'display_off', label: 'Monitörü Kapat / Karart' },
   { id: 'sleep', label: 'Uyku Modu (Sleep)' },
   { id: 'screenshot', label: 'Ekran Görüntüsü Al (Win + Shift + S)' },
+  { id: 'print_screen', label: 'Ekran Görüntüsü (PrintScreen / PrtSc)' },
   { id: 'show_desktop', label: 'Masaüstünü Göster (Win + D)' },
   { id: 'sign_out', label: 'Oturumu Kapat (Onaylı)' },
   { id: 'restart', label: 'Bilgisayarı Yeniden Başlat (Onaylı)' },
@@ -62,6 +84,7 @@ const DECK_HOTKEY_PRESETS = [
   { combo: 'Alt+F4', label: 'Pencere Kapat' },
   { combo: 'Win+D', label: 'Masaüstü' },
   { combo: 'Win+Shift+S', label: 'Ekran Alıntısı' },
+  { combo: 'PrintScreen', label: 'PrintScreen' },
   { combo: 'F5', label: 'Yenile (F5)' },
   { combo: 'Ctrl+Shift+M', label: 'Mikrofon Sustur' },
   { combo: 'Ctrl+W', label: 'Sekme Kapat' },
@@ -71,7 +94,11 @@ const DECK_HOTKEY_PRESETS = [
 const DECK_CATEGORIES = [
   { id: 'app', label: 'Uygulamalar' },
   { id: 'media', label: 'Medya & Ses' },
-  { id: 'shortcut', label: 'Kısayol & Makro' },
+  { id: 'shortcut', label: 'Kısayol & Sistem' },
+  { id: 'iot', label: 'IoT Kontrol' },
+  { id: 'folder', label: 'Klasör' },
+  { id: 'macro', label: 'Makro' },
+  { id: 'widget', label: 'Widget' },
 ];
 
 const DECK_MEDIA_KEYS = [
@@ -211,6 +238,18 @@ const DECK_QUICK_PRESETS = [
     accent: '#38bdf8',
   },
   {
+    id: 'preset-print-screen',
+    group: 'system',
+    title: 'PrintScreen',
+    sub: 'PrtSc Ekran Görüntüsü',
+    kind: 'shortcut',
+    actionType: 'system_control',
+    target: 'print_screen',
+    windowStyle: 'normal',
+    icon: 'camera',
+    accent: '#06b6d4',
+  },
+  {
     id: 'preset-desktop',
     group: 'system',
     title: 'Masaüstü',
@@ -282,6 +321,19 @@ const DECK_QUICK_PRESETS = [
     icon: 'edit',
     accent: '#f59e0b',
   },
+  {
+    id: 'preset-clock',
+    group: 'widget',
+    title: 'Tarih & Saat',
+    sub: 'Canlı Saat ve Tarih (2 Sütun)',
+    kind: 'widget',
+    actionType: 'clock',
+    target: '',
+    colSpan: 2,
+    windowStyle: 'normal',
+    icon: 'clock',
+    accent: '#38bdf8',
+  },
 ];
 
 function getDeckPresetSignature(item) {
@@ -295,6 +347,7 @@ function toDeckKeyPayload(preset) {
     kind: preset.kind,
     actionType: preset.actionType,
     target: preset.target,
+    colSpan: preset.colSpan || (preset.actionType === 'clock' ? 2 : 1),
     windowStyle: preset.windowStyle || 'normal',
     icon: preset.icon,
     accent: preset.accent,
@@ -392,6 +445,8 @@ let activeDeckTab = 'keys'; // 'keys' | 'layout' | 'agent'
 let deckPaletteExpanded = false;
 let deckKeySearchQuery = '';
 let selectedDeckPcId = null;
+let selectedDeckFolderId = null;
+let deckKeyCategoryFilter = 'all';
 let deckAppsCache = new Map(); // pcId -> apps[]
 let highlightedDeviceId = null;
 let subView = null; // null | { type: 'new-space' | 'device-form' | 'scene-form' | 'camera-form' | 'deck-pc-form' | 'deck-key-form', ... }
@@ -515,7 +570,7 @@ function renderAll() {
   } else if (subView?.type === 'deck-pc-form') {
     renderDeckPcFormPage(subView.pcId);
   } else if (subView?.type === 'deck-key-form') {
-    renderDeckKeyFormPage(subView.pcId, subView.keyId);
+    renderDeckKeyFormPage(subView.pcId, subView.keyId, subView.parentFolderId || null);
   } else if (activeView === 'safety') {
     renderSafetyView();
   } else if (activeView === 'scenes') {
@@ -4271,6 +4326,34 @@ function getDeckActionLabel(actionType) {
 
 function getDeckTargetSummary(key, allKeys = []) {
   if (key.actionType === 'lock_screen') return 'Win + L Ekran Kilidi';
+  if (key.actionType === 'clock') return 'Canlı Tarih & Saat Widgetı (2 Sütun)';
+  if (key.actionType === 'folder') {
+    const count = Array.isArray(key.children) ? key.children.length : 0;
+    return `Klasör • ${count} alt tuş${key.autoReturn ? ' • Oto Dönüş' : ''}`;
+  }
+  if (key.actionType === 'text_snippet') {
+    const t = String(key.target || '').replace(/\s+/g, ' ').trim();
+    return t ? `Metin: "${t.slice(0, 44)}${t.length > 44 ? '…' : ''}"` : 'Metin boş';
+  }
+  if (key.actionType === 'iot_scene') {
+    const sc = (configState?.scenes || []).find((s) => s.id === key.target);
+    return sc ? `IoT Senaryo: ${sc.name}` : `IoT Senaryo (${key.target || '—'})`;
+  }
+  if (key.actionType === 'iot_device') {
+    const sp = (configState?.spaces || []).find((s) => s.id === key.iotSpaceId);
+    const dev = sp?.devices?.find((d) => d.id === key.iotDeviceId);
+    const act = key.iotAction === 'on' ? 'Aç' : key.iotAction === 'off' ? 'Kapa' : 'Aç/Kapa';
+    return dev ? `IoT: ${sp.name} / ${dev.name} (${act})` : 'IoT Cihaz seçilmedi';
+  }
+  if (key.actionType === 'iot_space') {
+    const sp = (configState?.spaces || []).find((s) => s.id === key.iotSpaceId);
+    const act = key.iotAction === 'on' ? 'Tümünü Aç' : key.iotAction === 'off' ? 'Tümünü Kapa' : 'Tersle';
+    return sp ? `IoT Oda: ${sp.name} (${act})` : 'IoT Oda seçilmedi';
+  }
+  if (key.actionType === 'macro') {
+    const steps = Array.isArray(key.macroSteps) ? key.macroSteps : [];
+    return steps.length > 0 ? `Gelişmiş Makro • ${steps.length} adım` : 'Makro adımı eklenmedi';
+  }
   if (key.actionType === 'system_control') {
     return DECK_SYSTEM_CONTROLS.find((c) => c.id === key.target)?.label || key.target;
   }
@@ -4302,9 +4385,21 @@ function renderDeckView() {
       : deckPcs[0]?.id || '';
   if (!selectedDeckPcId || !deckPcs.some((p) => p.id === selectedDeckPcId)) {
     selectedDeckPcId = defaultDeckPcId || deckPcs[0]?.id || null;
+    selectedDeckFolderId = null;
   }
   const activePc = deckPcs.find((p) => p.id === selectedDeckPcId) || null;
-  const keys = Array.isArray(activePc?.keys) ? activePc.keys : [];
+  const rootKeys = Array.isArray(activePc?.keys) ? activePc.keys : [];
+  const activeFolder = selectedDeckFolderId
+    ? rootKeys.find((k) => k.id === selectedDeckFolderId && k.actionType === 'folder') || null
+    : null;
+  if (selectedDeckFolderId && !activeFolder) {
+    selectedDeckFolderId = null;
+  }
+  const keys = activeFolder
+    ? Array.isArray(activeFolder.children)
+      ? activeFolder.children
+      : []
+    : rootKeys;
   const deckGrid = {
     landscapeCols: Number(rawDeckGrid.landscapeCols) || 6,
     portraitCols: Number(rawDeckGrid.portraitCols) || 4,
@@ -4330,14 +4425,45 @@ function renderDeckView() {
   const startupCmd = `powershell -ExecutionPolicy Bypass -File .\\tfr-deck-agent-${safePcFileId}.ps1 -InstallStartup`;
 
   const q = deckKeySearchQuery.trim().toLowerCase();
+  const byCatKeys =
+    deckKeyCategoryFilter === 'all'
+      ? keys
+      : keys.filter((k) => {
+          if (deckKeyCategoryFilter === 'iot') return k.actionType?.startsWith('iot_') || k.kind === 'iot';
+          if (deckKeyCategoryFilter === 'folder') return k.actionType === 'folder';
+          if (deckKeyCategoryFilter === 'macro') return k.actionType === 'macro' || k.actionType === 'multi_launch';
+          if (deckKeyCategoryFilter === 'widget') return k.actionType === 'clock' || k.kind === 'widget';
+          return k.kind === deckKeyCategoryFilter;
+        });
   const filteredKeys = q
-    ? keys.filter(
+    ? byCatKeys.filter(
         (k) =>
           (k.title || '').toLowerCase().includes(q) ||
           (k.sub || '').toLowerCase().includes(q) ||
           (k.target || '').toLowerCase().includes(q)
       )
-    : keys;
+    : byCatKeys;
+
+  const deckFilterCounts = {
+    all: keys.length,
+    app: keys.filter((k) => k.kind === 'app').length,
+    media: keys.filter((k) => k.kind === 'media').length,
+    folder: keys.filter((k) => k.actionType === 'folder').length,
+    iot: keys.filter((k) => k.actionType?.startsWith('iot_') || k.kind === 'iot').length,
+    macro: keys.filter((k) => k.actionType === 'macro' || k.actionType === 'multi_launch').length,
+    shortcut: keys.filter((k) => k.kind === 'shortcut').length,
+    widget: keys.filter((k) => k.actionType === 'clock' || k.kind === 'widget').length,
+  };
+  const deckFilterTabs = [
+    { id: 'all', label: 'Tümü' },
+    { id: 'app', label: 'Uygulamalar' },
+    { id: 'media', label: 'Medya' },
+    { id: 'folder', label: 'Klasörler' },
+    { id: 'iot', label: 'IoT' },
+    { id: 'macro', label: 'Makrolar' },
+    { id: 'shortcut', label: 'Sistem / Kısayol' },
+    { id: 'widget', label: 'Widget' },
+  ].filter((t) => t.id === 'all' || deckFilterCounts[t.id] > 0);
 
   const pcStripHTML =
     deckPcs.length === 0
@@ -4384,9 +4510,27 @@ function renderDeckView() {
     ? `<section class="admin-card"><div class="admin-empty-state">Önce yukarıdan bir hedef bilgisayar ekleyin.</div></section>`
     : `
       <section class="admin-card">
+        ${
+          activeFolder
+            ? `
+          <div class="deck-folder-breadcrumb">
+            <button type="button" class="admin-icon-action" id="btn-deck-folder-back">
+              ${getIcon('chevronLeft')} Ana Ekran
+            </button>
+            <div class="deck-folder-breadcrumb-info">
+              <strong>${escapeHtml(activeFolder.title)}</strong>
+              <span>Klasör içi alt tuşlar (${keys.length})${activeFolder.autoReturn ? ' • Tuşa basınca otomatik ana ekrana döner' : ''}</span>
+            </div>
+            <button type="button" class="admin-btn admin-btn-accent" id="btn-add-deck-folder-key">
+              <span>+ Klasöre Tuş Ekle</span>
+            </button>
+          </div>
+        `
+            : ''
+        }
         <div class="admin-card-head deck-keys-head">
           <div>
-            <div class="admin-card-title">${escapeHtml(activePc.name)} — Tuşlar (${keys.length})</div>
+            <div class="admin-card-title">${escapeHtml(activePc.name)} — ${activeFolder ? `${escapeHtml(activeFolder.title)} Alt Tuşları` : 'Tuşlar'} (${keys.length})</div>
             <div class="admin-card-sub">Değişiklikler tüm açık dashboard ekranlarına anında yansır.</div>
           </div>
           <div class="deck-keys-head-controls">
@@ -4431,7 +4575,7 @@ function renderDeckView() {
                       <span class="deck-preset-chip-icon">${getIcon(preset.icon)}</span>
                       <span class="deck-preset-chip-meta">
                         <span class="deck-preset-chip-title">${escapeHtml(preset.title)}</span>
-                        <span class="deck-preset-chip-sub">${escapeHtml(preset.group === 'media' ? 'Medya & Ses' : 'Sistem')}</span>
+                        <span class="deck-preset-chip-sub">${escapeHtml(preset.group === 'media' ? 'Medya & Ses' : preset.group === 'widget' ? 'Widget • 2 Sütun' : 'Sistem')}</span>
                       </span>
                       <span class="deck-preset-chip-state">${exists ? 'Ekli' : '+ Ekle'}</span>
                     </button>
@@ -4445,10 +4589,22 @@ function renderDeckView() {
         }
 
         ${
+          keys.length > 0 && deckFilterTabs.length > 2
+            ? `<div class="deck-keys-filter-bar" role="tablist" aria-label="Tuş Filtresi">
+                ${deckFilterTabs
+                  .map(
+                    (t) => `<button type="button" class="deck-filter-chip ${deckKeyCategoryFilter === t.id ? 'is-active' : ''}" data-deck-cat-filter="${escapeHtml(t.id)}">${escapeHtml(t.label)} <span>${deckFilterCounts[t.id]}</span></button>`
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
+
+        ${
           keys.length === 0
             ? `<div class="admin-empty-state">Bu bilgisayar için henüz tuş eklenmemiş. Sağ üstteki "+ Yeni Tuş Ekle" veya "+ Hızlı Kontrol" ile hemen ekleyin.</div>`
             : filteredKeys.length === 0
-              ? `<div class="admin-empty-state">"${escapeHtml(deckKeySearchQuery)}" ile eşleşen tuş bulunamadı.</div>`
+              ? `<div class="admin-empty-state">Seçili filtre veya arama ("${escapeHtml(deckKeySearchQuery)}") ile eşleşen tuş bulunamadı.</div>`
               : `<div class="deck-keys-compact-grid">
                   ${filteredKeys
                     .map((key) => {
@@ -4456,16 +4612,29 @@ function renderDeckView() {
                       const accent = key.accent || '#a78bfa';
                       const targetSummary = getDeckTargetSummary(key, keys);
                       const catLabel = DECK_CATEGORIES.find((c) => c.id === key.kind)?.label || key.kind;
+                      const pillTypeCls =
+                        key.actionType === 'folder'
+                          ? 'is-type-folder'
+                          : key.actionType === 'macro' || key.actionType === 'multi_launch'
+                            ? 'is-type-macro'
+                            : key.actionType?.startsWith('iot_')
+                              ? 'is-type-iot'
+                              : key.actionType === 'clock'
+                                ? 'is-type-widget'
+                                : '';
+                      const spanCols = Number(key.colSpan) === 2 ? 2 : 1;
                       return `
-                        <div class="deck-key-admin-card">
+                        <div class="deck-key-admin-card" style="--card-accent:${escapeHtml(accent)}">
                           <div class="deck-key-admin-main">
+                            <span class="deck-key-admin-index">#${String(realIdx + 1).padStart(2, '0')}</span>
                             <div class="admin-device-icon-box is-sm ${key.customIcon ? 'has-custom-img' : ''}" style="--space-accent:${escapeHtml(accent)}">
                               ${key.customIcon ? `<img src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" />` : getIcon(key.icon || 'zap')}
                             </div>
                             <div class="deck-key-admin-info">
                               <div class="deck-key-admin-title-row">
                                 <span class="deck-key-admin-name">${escapeHtml(key.title)}</span>
-                                <span class="deck-key-admin-pill">${escapeHtml(catLabel)}</span>
+                                <span class="deck-key-admin-pill ${pillTypeCls}">${escapeHtml(catLabel)}</span>
+                                ${spanCols === 2 ? '<span class="deck-key-admin-pill is-span">2 Sütun</span>' : ''}
                               </div>
                               <span class="deck-key-admin-sub" title="${escapeHtml(targetSummary)}">${escapeHtml(targetSummary)}</span>
                             </div>
@@ -4475,7 +4644,13 @@ function renderDeckView() {
                               <button type="button" class="scene-reorder-btn" data-move-deck-key="${escapeHtml(key.id)}" data-dir="-1" title="Yukarı Taşı" ${realIdx <= 0 ? 'disabled' : ''}>↑</button>
                               <button type="button" class="scene-reorder-btn" data-move-deck-key="${escapeHtml(key.id)}" data-dir="1" title="Aşağı Taşı" ${realIdx >= keys.length - 1 ? 'disabled' : ''}>↓</button>
                             </div>
-                            <button type="button" class="admin-icon-action" data-test-deck-key="${escapeHtml(key.id)}" ${activePc.online ? '' : 'disabled'}>Test</button>
+                            ${
+                              key.actionType === 'folder'
+                                ? `<button type="button" class="admin-icon-action is-active" data-open-deck-folder="${escapeHtml(key.id)}">İçeriği (${Array.isArray(key.children) ? key.children.length : 0})</button>`
+                                : key.actionType === 'clock'
+                                  ? ''
+                                  : `<button type="button" class="admin-icon-action" data-test-deck-key="${escapeHtml(key.id)}" ${activePc.online || key.actionType.startsWith('iot_') || key.actionType === 'macro' ? '' : 'disabled'}>Test</button>`
+                            }
                             <button type="button" class="admin-icon-action" data-edit-deck-key="${escapeHtml(key.id)}">Düzenle</button>
                             <button type="button" class="admin-icon-action is-delete" data-delete-deck-key="${escapeHtml(key.id)}">Sil</button>
                           </div>
@@ -4765,8 +4940,44 @@ function renderDeckView() {
 
   document.getElementById('btn-add-deck-key')?.addEventListener('click', () => {
     if (!activePc) return;
-    subView = { type: 'deck-key-form', pcId: activePc.id, keyId: null };
+    subView = {
+      type: 'deck-key-form',
+      pcId: activePc.id,
+      keyId: null,
+      parentFolderId: activeFolder?.id || null,
+    };
     renderAll();
+  });
+
+  document.getElementById('btn-add-deck-folder-key')?.addEventListener('click', () => {
+    if (!activePc || !activeFolder) return;
+    subView = {
+      type: 'deck-key-form',
+      pcId: activePc.id,
+      keyId: null,
+      parentFolderId: activeFolder.id,
+    };
+    renderAll();
+  });
+
+  document.getElementById('btn-deck-folder-back')?.addEventListener('click', () => {
+    selectedDeckFolderId = null;
+    renderAll();
+  });
+
+  mainEl.querySelectorAll('[data-open-deck-folder]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedDeckFolderId = btn.dataset.openDeckFolder;
+      deckKeyCategoryFilter = 'all';
+      renderAll();
+    });
+  });
+
+  mainEl.querySelectorAll('[data-deck-cat-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      deckKeyCategoryFilter = btn.dataset.deckCatFilter || 'all';
+      renderAll();
+    });
   });
 
   document.getElementById('btn-refresh-deck-status')?.addEventListener('click', async () => {
@@ -4878,6 +5089,7 @@ function renderDeckView() {
     card.addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
       selectedDeckPcId = card.dataset.selectDeckPc;
+      selectedDeckFolderId = null;
       renderAll();
     });
   });
@@ -4967,7 +5179,12 @@ function renderDeckView() {
 
     mainEl.querySelectorAll('[data-edit-deck-key]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        subView = { type: 'deck-key-form', pcId: activePc.id, keyId: btn.dataset.editDeckKey };
+        subView = {
+          type: 'deck-key-form',
+          pcId: activePc.id,
+          keyId: btn.dataset.editDeckKey,
+          parentFolderId: activeFolder?.id || null,
+        };
         renderAll();
       });
     });
@@ -4977,7 +5194,10 @@ function renderDeckView() {
       try {
         const res = await apiRequest(`/api/admin/deck/pcs/${encodeURIComponent(activePc.id)}/keys-batch`, {
           method: 'POST',
-          body: JSON.stringify({ keys: presetList.map(toDeckKeyPayload) }),
+          body: JSON.stringify({
+            keys: presetList.map(toDeckKeyPayload),
+            parentFolderId: activeFolder?.id || '',
+          }),
         });
         configState = res.snapshot;
         renderAll();
@@ -5055,7 +5275,7 @@ function renderDeckView() {
         try {
           const res = await apiRequest(`/api/admin/deck/pcs/${encodeURIComponent(activePc.id)}/keys-order`, {
             method: 'PUT',
-            body: JSON.stringify({ keyIds: ids }),
+            body: JSON.stringify({ keyIds: ids, parentFolderId: activeFolder?.id || '' }),
           });
           configState = res.snapshot;
           renderAll();
@@ -5249,7 +5469,7 @@ function renderDeckPcFormPage(pcId) {
   });
 }
 
-function renderDeckKeyFormPage(pcId, keyId) {
+function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
   const deckPcs = Array.isArray(configState.deckPcs) ? configState.deckPcs : [];
   const pc = deckPcs.find((p) => p.id === pcId) || null;
   if (!pc) {
@@ -5259,28 +5479,78 @@ function renderDeckKeyFormPage(pcId, keyId) {
     return;
   }
 
-  const key = keyId ? pc.keys.find((k) => k.id === keyId) || null : null;
+  const parentFolder = parentFolderId
+    ? (pc.keys || []).find((k) => k.id === parentFolderId && k.actionType === 'folder') || null
+    : null;
+  const searchPool = parentFolder ? parentFolder.children || [] : pc.keys || [];
+  let key = keyId ? searchPool.find((k) => k.id === keyId) || null : null;
+  if (!key && keyId) {
+    // Yedek arama: tüm kök ve klasör içi tuşlarda bul
+    for (const rk of pc.keys || []) {
+      if (rk.id === keyId) {
+        key = rk;
+        break;
+      }
+      if (rk.actionType === 'folder' && Array.isArray(rk.children)) {
+        const found = rk.children.find((c) => c.id === keyId);
+        if (found) {
+          key = found;
+          break;
+        }
+      }
+    }
+  }
+
   const isEdit = Boolean(key);
+  const spaces = Array.isArray(configState?.spaces) ? configState.spaces : [];
+  const scenes = Array.isArray(configState?.scenes) ? configState.scenes : [];
+  const availableActionTypes = parentFolder
+    ? DECK_ACTION_TYPES.filter((a) => a.id !== 'folder')
+    : DECK_ACTION_TYPES;
+
   const currentAccent = key?.accent || '#a78bfa';
   const currentIcon = key?.icon || 'zap';
   const currentCustomIcon = key?.customIcon || '';
   const currentActionType = key?.actionType || 'launch_app';
   const currentKind = key?.kind || 'app';
+  const currentColSpan = Number(key?.colSpan) === 2 ? 2 : currentActionType === 'clock' ? 2 : 1;
   const currentWindowStyle = key?.windowStyle || 'normal';
   const currentMediaKey = currentActionType === 'media_key' ? key?.target || 'play_pause' : 'play_pause';
   const currentSystemControl =
     currentActionType === 'system_control' ? key?.target || 'lock_screen' : 'lock_screen';
+  const currentSnippetText = currentActionType === 'text_snippet' ? String(key?.target || '') : '';
+  const currentAutoReturn = Boolean(key?.autoReturn);
+  const currentIotSceneId =
+    currentActionType === 'iot_scene' ? key?.target || scenes[0]?.id || '' : scenes[0]?.id || '';
+  const currentIotSpaceId =
+    currentActionType === 'iot_device' || currentActionType === 'iot_space'
+      ? key?.iotSpaceId || spaces[0]?.id || ''
+      : spaces[0]?.id || '';
+  const initSpaceObj = spaces.find((s) => s.id === currentIotSpaceId) || spaces[0] || null;
+  const currentIotDeviceId =
+    currentActionType === 'iot_device'
+      ? key?.iotDeviceId || initSpaceObj?.devices?.[0]?.id || ''
+      : initSpaceObj?.devices?.[0]?.id || '';
+  const currentIotAction = key?.iotAction || 'toggle';
+  const initialMacroSteps =
+    currentActionType === 'macro' && Array.isArray(key?.macroSteps)
+      ? key.macroSteps.map((s, idx) => ({ ...s, id: s.id || `ms-${idx}` }))
+      : [];
+
   const rawHotkeyTarget = currentActionType === 'hotkey' ? String(key?.target || '') : '';
   const initialHotkeyMode = rawHotkeyTarget.toLowerCase().startsWith('text:') ? 'text' : 'combo';
   const initialHotkeyValue =
     initialHotkeyMode === 'text' ? rawHotkeyTarget.slice(5) : rawHotkeyTarget;
   const selectedMulti = new Set(key?.multiTargets || []);
-  const candidateMultiKeys = pc.keys.filter((k) => k.id !== key?.id && k.actionType !== 'multi_launch');
+  const candidateMultiKeys = pc.keys.filter(
+    (k) => k.id !== key?.id && k.actionType !== 'multi_launch' && k.actionType !== 'folder'
+  );
 
   const goBack = () => {
     subView = null;
     activeView = 'deck';
     selectedDeckPcId = pc.id;
+    selectedDeckFolderId = parentFolder?.id || null;
     renderAll();
   };
 
@@ -5289,8 +5559,8 @@ function renderDeckKeyFormPage(pcId, keyId) {
       <div class="admin-page-title-group">
         <div class="admin-page-icon" style="--space-accent:${escapeHtml(currentAccent)}">${getIcon(currentIcon)}</div>
         <div>
-          <h2>${isEdit ? 'Stream Deck Tuşunu Düzenle' : 'Yeni Stream Deck Tuşu Ekle'}</h2>
-          <p>Hedef PC: <strong>${escapeHtml(pc.name)}</strong> ${pc.online ? '• Çevrimiçi' : '• Çevrimdışı'}</p>
+          <h2>${isEdit ? 'Stream Deck Tuşunu Düzenle' : parentFolder ? 'Klasöre Yeni Tuş Ekle' : 'Yeni Stream Deck Tuşu Ekle'}</h2>
+          <p>Hedef PC: <strong>${escapeHtml(pc.name)}</strong> ${pc.online ? '• Çevrimiçi' : '• Çevrimdışı'}${parentFolder ? ` • Klasör: <strong>${escapeHtml(parentFolder.title)}</strong>` : ''}</p>
         </div>
       </div>
       <div class="admin-actions-row">
@@ -5325,7 +5595,7 @@ function renderDeckKeyFormPage(pcId, keyId) {
 
           <div class="admin-field">
             <label>Aksiyon Tipi</label>
-            ${buildCustomSelectHTML('dk-action-type', 'actionType', DECK_ACTION_TYPES, currentActionType)}
+            ${buildCustomSelectHTML('dk-action-type', 'actionType', availableActionTypes, currentActionType)}
           </div>
           <div class="admin-field">
             <label>Deck Kategorisi</label>
@@ -5408,6 +5678,92 @@ function renderDeckKeyFormPage(pcId, keyId) {
             </div>
           </div>
 
+          <div class="admin-field is-full ${currentActionType === 'text_snippet' ? '' : 'hidden'}" id="dk-target-snippet-wrap">
+            <label for="dk-snippet-input">Yapıştırılacak Metin / Komut Şablonu</label>
+            <textarea
+              id="dk-snippet-input"
+              class="admin-input deck-snippet-textarea"
+              rows="4"
+              maxlength="1500"
+              placeholder="Örn: Merhaba, talebiniz işleme alınmıştır.&#10;veya çok satırlı terminal komutu..."
+            >${escapeHtml(currentSnippetText)}</textarea>
+          </div>
+
+          <div class="admin-field is-full ${currentActionType === 'folder' ? '' : 'hidden'}" id="dk-target-folder-wrap">
+            <label>Klasör Davranışı</label>
+            <label class="deck-check-tile ${currentAutoReturn ? 'is-checked' : ''}" id="dk-folder-autoreturn-tile">
+              <input type="checkbox" id="dk-folder-autoreturn" ${currentAutoReturn ? 'checked' : ''} />
+              <span class="deck-check-meta">
+                <span class="deck-check-title">Tuşa Basınca Otomatik Ana Ekrana Dön</span>
+                <span class="deck-check-sub">Aktifken klasör içinde bir aksiyon çalıştırdığınızda otomatik ana Deck ekranına dönülür.</span>
+              </span>
+            </label>
+            <div class="admin-guide-bar" style="margin-top:8px">
+              <span><strong>Bilgi:</strong> Klasörü kaydettikten sonra Tuşlar listesinde <em>"İçeriği"</em> butonuna basarak içine alt tuşlar ekleyebilirsiniz.</span>
+            </div>
+          </div>
+
+          <div class="admin-field is-full ${currentActionType === 'iot_scene' ? '' : 'hidden'}" id="dk-target-iot-scene-wrap">
+            <label for="dk-iot-scene-select">Çalıştırılacak IoT Senaryosu</label>
+            ${
+              scenes.length === 0
+                ? `<div class="admin-empty-state">Henüz IoT senaryosu tanımlanmamış.</div>`
+                : `<select id="dk-iot-scene-select" class="admin-input">
+                    ${scenes
+                      .map(
+                        (sc) =>
+                          `<option value="${escapeHtml(sc.id)}" ${sc.id === currentIotSceneId ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`
+                      )
+                      .join('')}
+                  </select>`
+            }
+          </div>
+
+          <div class="admin-field is-full ${currentActionType === 'iot_device' || currentActionType === 'iot_space' ? '' : 'hidden'}" id="dk-target-iot-space-wrap">
+            <div class="deck-iot-picker-grid">
+              <div>
+                <label for="dk-iot-space-select">IoT Oda / Alan</label>
+                <select id="dk-iot-space-select" class="admin-input">
+                  ${spaces
+                    .map(
+                      (sp) =>
+                        `<option value="${escapeHtml(sp.id)}" ${sp.id === currentIotSpaceId ? 'selected' : ''}>${escapeHtml(sp.name)}</option>`
+                    )
+                    .join('')}
+                </select>
+              </div>
+              <div class="${currentActionType === 'iot_device' ? '' : 'hidden'}" id="dk-iot-device-col">
+                <label for="dk-iot-device-select">IoT Cihaz</label>
+                <select id="dk-iot-device-select" class="admin-input"></select>
+              </div>
+            </div>
+            <div style="margin-top:10px">
+              <label>İşlem</label>
+              <div class="segment-group" id="dk-iot-action-group">
+                <button type="button" class="segment-btn ${currentIotAction === 'toggle' ? 'active' : ''}" data-dk-iot-action="toggle">Aç / Kapa (Toggle)</button>
+                <button type="button" class="segment-btn ${currentIotAction === 'on' ? 'active' : ''}" data-dk-iot-action="on">Sadece Aç</button>
+                <button type="button" class="segment-btn ${currentIotAction === 'off' ? 'active' : ''}" data-dk-iot-action="off">Sadece Kapa</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-field is-full ${currentActionType === 'macro' ? '' : 'hidden'}" id="dk-target-macro-wrap">
+            <div class="deck-macro-head">
+              <label style="margin:0">Gelişmiş Makro Adımları (Sıralı Akış)</label>
+              <div class="deck-macro-quick-btns">
+                <button type="button" class="admin-icon-action" data-macro-add="iot_scene">+ IoT Senaryo</button>
+                <button type="button" class="admin-icon-action" data-macro-add="iot_device">+ IoT Cihaz</button>
+                <button type="button" class="admin-icon-action" data-macro-add="launch_app">+ Uygulama</button>
+                <button type="button" class="admin-icon-action" data-macro-add="delay">+ Bekle (1sn)</button>
+                <button type="button" class="admin-icon-action" data-macro-add="text_snippet">+ Metin</button>
+              </div>
+            </div>
+            <div id="dk-macro-steps-list" class="deck-macro-steps-list"></div>
+            <div class="admin-guide-bar" style="margin-top:8px">
+              <span><strong>Çevrimdışı Koruması:</strong> Hedef PC çevrimdışı olsa bile makro içindeki IoT adımları çalışmaya devam eder ve PC adımları için kısa uyarı gösterilir.</span>
+            </div>
+          </div>
+
           <div class="admin-field is-full ${currentActionType === 'multi_launch' ? '' : 'hidden'}" id="dk-target-multi-wrap">
             <label>Birlikte Çalıştırılacak Tuşları Seçin</label>
             ${
@@ -5426,6 +5782,14 @@ function renderDeckKeyFormPage(pcId, keyId) {
                       .join('')}
                   </div>`
             }
+          </div>
+
+          <div class="admin-field is-full">
+            <label>Kart Genişliği (Izgara Sütun Alanı)</label>
+            <div class="segment-group" id="dk-colspan-group">
+              <button type="button" class="segment-btn ${currentColSpan === 1 ? 'active' : ''}" data-dk-colspan="1">1 Sütun (Standart)</button>
+              <button type="button" class="segment-btn ${currentColSpan === 2 ? 'active' : ''}" data-dk-colspan="2">2 Sütun (Geniş)</button>
+            </div>
           </div>
 
           <div class="admin-field is-full">
@@ -5523,12 +5887,259 @@ function renderDeckKeyFormPage(pcId, keyId) {
   const hotkeyWrap = document.getElementById('dk-target-hotkey-wrap');
   const sysCtrlWrap = document.getElementById('dk-target-sysctrl-wrap');
   const lockWrap = document.getElementById('dk-target-lock-wrap');
+  const snippetWrap = document.getElementById('dk-target-snippet-wrap');
+  const snippetInputEl = document.getElementById('dk-snippet-input');
+  const folderWrap = document.getElementById('dk-target-folder-wrap');
+  const folderAutoReturnEl = document.getElementById('dk-folder-autoreturn');
+  const folderAutoReturnTile = document.getElementById('dk-folder-autoreturn-tile');
+  const iotSceneWrap = document.getElementById('dk-target-iot-scene-wrap');
+  const iotSceneSelect = document.getElementById('dk-iot-scene-select');
+  const iotSpaceWrap = document.getElementById('dk-target-iot-space-wrap');
+  const iotSpaceSelect = document.getElementById('dk-iot-space-select');
+  const iotDeviceCol = document.getElementById('dk-iot-device-col');
+  const iotDeviceSelect = document.getElementById('dk-iot-device-select');
+  const macroWrap = document.getElementById('dk-target-macro-wrap');
+  const macroStepsListEl = document.getElementById('dk-macro-steps-list');
   const multiWrap = document.getElementById('dk-target-multi-wrap');
 
   let selectedWindowStyle = currentWindowStyle;
+  let selectedColSpan = currentColSpan;
   let selectedCustomIcon = currentCustomIcon;
+  let selectedIotAction = currentIotAction;
+  let macroSteps = initialMacroSteps.map((s) => ({ ...s }));
   let hotkeyMode = initialHotkeyMode;
   let isRecordingHotkey = false;
+
+  folderAutoReturnEl?.addEventListener('change', () => {
+    folderAutoReturnTile?.classList.toggle('is-checked', Boolean(folderAutoReturnEl.checked));
+  });
+
+  function populateIotDeviceOptions(spaceId, preferDeviceId = '') {
+    if (!iotDeviceSelect) return;
+    const sp = spaces.find((s) => s.id === spaceId) || spaces[0] || null;
+    const devs = Array.isArray(sp?.devices) ? sp.devices : [];
+    if (devs.length === 0) {
+      iotDeviceSelect.innerHTML = '<option value="">Bu odada cihaz yok</option>';
+      return;
+    }
+    const chosenId = devs.some((d) => d.id === preferDeviceId) ? preferDeviceId : devs[0].id;
+    iotDeviceSelect.innerHTML = devs
+      .map(
+        (d) =>
+          `<option value="${escapeHtml(d.id)}" ${d.id === chosenId ? 'selected' : ''}>${escapeHtml(d.name)}</option>`
+      )
+      .join('');
+  }
+
+  populateIotDeviceOptions(currentIotSpaceId, currentIotDeviceId);
+  iotSpaceSelect?.addEventListener('change', () => {
+    populateIotDeviceOptions(iotSpaceSelect.value, '');
+  });
+
+  document.getElementById('dk-iot-action-group')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dk-iot-action]');
+    if (!btn) return;
+    selectedIotAction = btn.dataset.dkIotAction || 'toggle';
+    document.querySelectorAll('#dk-iot-action-group .segment-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+  });
+
+  // --- Gelişmiş Makro Adım Oluşturucu ---
+  function createDefaultMacroStep(type = 'launch_app') {
+    const firstSpace = spaces[0] || null;
+    const firstDev = firstSpace?.devices?.[0] || null;
+    const firstScene = scenes[0] || null;
+    return {
+      id: `ms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      type,
+      target:
+        type === 'media_key'
+          ? 'play_pause'
+          : type === 'system_control'
+            ? 'lock_screen'
+            : type === 'iot_scene'
+              ? firstScene?.id || ''
+              : '',
+      windowStyle: 'normal',
+      delayMs: type === 'delay' ? 1000 : 0,
+      iotSpaceId: type === 'iot_device' || type === 'iot_space' ? firstSpace?.id || '' : '',
+      iotDeviceId: type === 'iot_device' ? firstDev?.id || '' : '',
+      iotSceneId: type === 'iot_scene' ? firstScene?.id || '' : '',
+      iotAction: 'toggle',
+    };
+  }
+
+  function renderMacroStepValueField(step, idx) {
+    if (step.type === 'delay') {
+      return `<div class="deck-macro-inline">
+        <input type="number" class="admin-input" data-macro-field="delayMs" data-macro-idx="${idx}" min="100" max="30000" step="100" value="${Number(step.delayMs) || 1000}" />
+        <span class="deck-macro-unit">ms</span>
+      </div>`;
+    }
+    if (step.type === 'media_key') {
+      return `<select class="admin-input" data-macro-field="target" data-macro-idx="${idx}">
+        ${DECK_MEDIA_KEYS.map((m) => `<option value="${escapeHtml(m.id)}" ${m.id === step.target ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}
+      </select>`;
+    }
+    if (step.type === 'system_control') {
+      return `<select class="admin-input" data-macro-field="target" data-macro-idx="${idx}">
+        ${DECK_SYSTEM_CONTROLS.map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === step.target ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
+      </select>`;
+    }
+    if (step.type === 'iot_scene') {
+      return `<select class="admin-input" data-macro-field="iotSceneId" data-macro-idx="${idx}">
+        ${scenes.map((sc) => `<option value="${escapeHtml(sc.id)}" ${sc.id === (step.iotSceneId || step.target) ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`).join('')}
+      </select>`;
+    }
+    if (step.type === 'iot_space') {
+      return `<div class="deck-macro-inline">
+        <select class="admin-input" data-macro-field="iotSpaceId" data-macro-idx="${idx}">
+          ${spaces.map((sp) => `<option value="${escapeHtml(sp.id)}" ${sp.id === step.iotSpaceId ? 'selected' : ''}>${escapeHtml(sp.name)}</option>`).join('')}
+        </select>
+        <select class="admin-input is-narrow" data-macro-field="iotAction" data-macro-idx="${idx}">
+          <option value="toggle" ${step.iotAction === 'toggle' ? 'selected' : ''}>Aç/Kapa</option>
+          <option value="on" ${step.iotAction === 'on' ? 'selected' : ''}>Aç</option>
+          <option value="off" ${step.iotAction === 'off' ? 'selected' : ''}>Kapa</option>
+        </select>
+      </div>`;
+    }
+    if (step.type === 'iot_device') {
+      const sp = spaces.find((s) => s.id === step.iotSpaceId) || spaces[0] || null;
+      const devs = Array.isArray(sp?.devices) ? sp.devices : [];
+      return `<div class="deck-macro-inline">
+        <select class="admin-input" data-macro-field="iotSpaceId" data-macro-idx="${idx}">
+          ${spaces.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === (sp?.id || '') ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+        </select>
+        <select class="admin-input" data-macro-field="iotDeviceId" data-macro-idx="${idx}">
+          ${devs.map((d) => `<option value="${escapeHtml(d.id)}" ${d.id === step.iotDeviceId ? 'selected' : ''}>${escapeHtml(d.name)}</option>`).join('')}
+        </select>
+        <select class="admin-input is-narrow" data-macro-field="iotAction" data-macro-idx="${idx}">
+          <option value="toggle" ${step.iotAction === 'toggle' ? 'selected' : ''}>Aç/Kapa</option>
+          <option value="on" ${step.iotAction === 'on' ? 'selected' : ''}>Aç</option>
+          <option value="off" ${step.iotAction === 'off' ? 'selected' : ''}>Kapa</option>
+        </select>
+      </div>`;
+    }
+    const placeholders = {
+      launch_app: 'C:\\Program Files\\...\\app.exe',
+      open_url: 'https://...',
+      open_folder: 'C:\\xampp\\htdocs',
+      hotkey: 'Ctrl+Shift+M',
+      text_snippet: 'Yapıştırılacak metin veya komut...',
+    };
+    return `<input type="text" class="admin-input" data-macro-field="target" data-macro-idx="${idx}" value="${escapeHtml(step.target || '')}" placeholder="${escapeHtml(placeholders[step.type] || '')}" />`;
+  }
+
+  function renderMacroSteps() {
+    if (!macroStepsListEl) return;
+    if (macroSteps.length === 0) {
+      macroStepsListEl.innerHTML = `<div class="admin-empty-state">Henüz adım eklenmedi. Yukarıdaki butonlarla PC, IoT, Bekleme veya Metin adımı ekleyin.</div>`;
+      return;
+    }
+    macroStepsListEl.innerHTML = macroSteps
+      .map(
+        (step, idx) => `
+      <div class="deck-macro-step-row" data-macro-row="${idx}">
+        <span class="deck-macro-step-num">${idx + 1}</span>
+        <select class="admin-input deck-macro-type-select" data-macro-field="type" data-macro-idx="${idx}">
+          ${DECK_MACRO_STEP_TYPES.map((t) => `<option value="${escapeHtml(t.id)}" ${t.id === step.type ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
+        </select>
+        <div class="deck-macro-value-col">
+          ${renderMacroStepValueField(step, idx)}
+        </div>
+        <div class="deck-macro-step-btns">
+          <button type="button" class="scene-reorder-btn" data-macro-move="${idx}" data-dir="-1" title="Yukarı" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="scene-reorder-btn" data-macro-move="${idx}" data-dir="1" title="Aşağı" ${idx === macroSteps.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="scene-reorder-btn is-del" data-macro-del="${idx}" title="Adımı Sil">×</button>
+        </div>
+      </div>
+    `
+      )
+      .join('');
+  }
+
+  renderMacroSteps();
+
+  macroWrap?.addEventListener('click', (e) => {
+    const addBtn = e.target.closest('[data-macro-add]');
+    if (addBtn) {
+      if (macroSteps.length >= 20) {
+        showToast('Bir makroda en fazla 20 adım olabilir.');
+        return;
+      }
+      macroSteps.push(createDefaultMacroStep(addBtn.dataset.macroAdd || 'launch_app'));
+      renderMacroSteps();
+      return;
+    }
+    const moveBtn = e.target.closest('[data-macro-move]');
+    if (moveBtn) {
+      const idx = Number(moveBtn.dataset.macroMove);
+      const dir = Number(moveBtn.dataset.dir);
+      const targetIdx = idx + dir;
+      if (targetIdx >= 0 && targetIdx < macroSteps.length) {
+        [macroSteps[idx], macroSteps[targetIdx]] = [macroSteps[targetIdx], macroSteps[idx]];
+        renderMacroSteps();
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-macro-del]');
+    if (delBtn) {
+      const idx = Number(delBtn.dataset.macroDel);
+      if (idx >= 0 && idx < macroSteps.length) {
+        macroSteps.splice(idx, 1);
+        renderMacroSteps();
+      }
+    }
+  });
+
+  macroStepsListEl?.addEventListener('change', (e) => {
+    const el = e.target.closest('[data-macro-field]');
+    if (!el) return;
+    const idx = Number(el.dataset.macroIdx);
+    const field = el.dataset.macroField;
+    const step = macroSteps[idx];
+    if (!step) return;
+
+    if (field === 'type') {
+      macroSteps[idx] = createDefaultMacroStep(el.value);
+      renderMacroSteps();
+      return;
+    }
+    if (field === 'iotSpaceId') {
+      step.iotSpaceId = el.value;
+      if (step.type === 'iot_device') {
+        const sp = spaces.find((s) => s.id === el.value);
+        step.iotDeviceId = sp?.devices?.[0]?.id || '';
+        renderMacroSteps();
+      }
+      return;
+    }
+    if (field === 'iotSceneId') {
+      step.iotSceneId = el.value;
+      step.target = el.value;
+      return;
+    }
+    if (field === 'delayMs') {
+      step.delayMs = Math.max(100, Math.min(30000, Math.round(Number(el.value) || 1000)));
+      return;
+    }
+    step[field] = el.value;
+  });
+
+  macroStepsListEl?.addEventListener('input', (e) => {
+    const el = e.target.closest('[data-macro-field]');
+    if (!el || el.tagName === 'SELECT') return;
+    const idx = Number(el.dataset.macroIdx);
+    const field = el.dataset.macroField;
+    const step = macroSteps[idx];
+    if (!step) return;
+    if (field === 'delayMs') {
+      step.delayMs = Math.max(100, Math.min(30000, Math.round(Number(el.value) || 1000)));
+    } else {
+      step[field] = el.value;
+    }
+  });
 
   function syncActionFields(type) {
     const isText = type === 'launch_app' || type === 'open_folder' || type === 'open_url';
@@ -5541,6 +6152,12 @@ function renderDeckKeyFormPage(pcId, keyId) {
     hotkeyWrap?.classList.toggle('hidden', type !== 'hotkey');
     sysCtrlWrap?.classList.toggle('hidden', type !== 'system_control');
     lockWrap?.classList.toggle('hidden', type !== 'lock_screen');
+    snippetWrap?.classList.toggle('hidden', type !== 'text_snippet');
+    folderWrap?.classList.toggle('hidden', type !== 'folder');
+    iotSceneWrap?.classList.toggle('hidden', type !== 'iot_scene');
+    iotSpaceWrap?.classList.toggle('hidden', type !== 'iot_device' && type !== 'iot_space');
+    iotDeviceCol?.classList.toggle('hidden', type !== 'iot_device');
+    macroWrap?.classList.toggle('hidden', type !== 'macro');
     multiWrap?.classList.toggle('hidden', type !== 'multi_launch');
 
     if (type === 'launch_app') {
@@ -5557,8 +6174,26 @@ function renderDeckKeyFormPage(pcId, keyId) {
     }
   }
 
+  document.getElementById('dk-colspan-group')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dk-colspan]');
+    if (!btn) return;
+    selectedColSpan = Number(btn.dataset.dkColspan) === 2 ? 2 : 1;
+    document.querySelectorAll('#dk-colspan-group .segment-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+  });
+
   syncActionFields(currentActionType);
-  actionInput?.addEventListener('change', () => syncActionFields(actionInput.value));
+  actionInput?.addEventListener('change', () => {
+    const nextType = actionInput.value;
+    syncActionFields(nextType);
+    if (nextType === 'clock' && selectedColSpan !== 2) {
+      selectedColSpan = 2;
+      document.querySelectorAll('#dk-colspan-group .segment-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.dkColspan === '2');
+      });
+    }
+  });
 
   document.getElementById('dk-window-style-group')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-dk-winstyle]');
@@ -5986,6 +6621,11 @@ function renderDeckKeyFormPage(pcId, keyId) {
     const actionType = actionInput?.value || 'launch_app';
     let target = '';
     let multiTargets = [];
+    let iotSpaceId = '';
+    let iotDeviceId = '';
+    let iotAction = selectedIotAction || 'toggle';
+    let autoReturn = false;
+    let submitMacroSteps = [];
 
     if (actionType === 'media_key') {
       target = form.querySelector('input[name="mediaKey"]')?.value || 'play_pause';
@@ -5998,13 +6638,46 @@ function renderDeckKeyFormPage(pcId, keyId) {
         return;
       }
       target = hotkeyMode === 'text' ? `text:${rawHk}` : rawHk;
+    } else if (actionType === 'text_snippet') {
+      target = snippetInputEl?.value || '';
+      if (!target.trim()) {
+        showToast('Lütfen yapıştırılacak metni girin.');
+        return;
+      }
+    } else if (actionType === 'folder') {
+      autoReturn = Boolean(folderAutoReturnEl?.checked);
+    } else if (actionType === 'iot_scene') {
+      target = iotSceneSelect?.value || '';
+      if (!target) {
+        showToast('Lütfen bir IoT senaryosu seçin.');
+        return;
+      }
+    } else if (actionType === 'iot_device') {
+      iotSpaceId = iotSpaceSelect?.value || '';
+      iotDeviceId = iotDeviceSelect?.value || '';
+      if (!iotSpaceId || !iotDeviceId) {
+        showToast('Lütfen bir IoT odası ve cihaz seçin.');
+        return;
+      }
+    } else if (actionType === 'iot_space') {
+      iotSpaceId = iotSpaceSelect?.value || '';
+      if (!iotSpaceId) {
+        showToast('Lütfen bir IoT odası seçin.');
+        return;
+      }
+    } else if (actionType === 'macro') {
+      if (macroSteps.length === 0) {
+        showToast('Gelişmiş makro için en az 1 adım eklemelisiniz.');
+        return;
+      }
+      submitMacroSteps = macroSteps;
     } else if (actionType === 'multi_launch') {
       multiTargets = [...form.querySelectorAll('input[name="multiTargets"]:checked')].map((el) => el.value);
       if (multiTargets.length === 0) {
         showToast('Çoklu aksiyon için en az 1 hedef tuş seçmelisiniz.');
         return;
       }
-    } else if (actionType !== 'lock_screen') {
+    } else if (actionType !== 'lock_screen' && actionType !== 'clock') {
       target = targetInput?.value.trim() || '';
       if (!target) {
         showToast('Lütfen hedef yol veya URL girin.');
@@ -6018,9 +6691,16 @@ function renderDeckKeyFormPage(pcId, keyId) {
       actionType,
       kind: form.querySelector('input[name="kind"]')?.value || 'app',
       target,
+      colSpan: selectedColSpan,
       windowStyle: selectedWindowStyle,
       customIcon: selectedCustomIcon,
       multiTargets,
+      iotSpaceId,
+      iotDeviceId,
+      iotAction,
+      autoReturn,
+      macroSteps: submitMacroSteps,
+      parentFolderId: !isEdit && parentFolder ? parentFolder.id : undefined,
       icon: form.querySelector('input[name="icon"]')?.value || 'zap',
       accent: form.querySelector('[data-color-native]')?.value || '#a78bfa',
     };
@@ -6033,6 +6713,7 @@ function renderDeckKeyFormPage(pcId, keyId) {
       const res = await apiRequest(url, { method, body: JSON.stringify(payload) });
       configState = res.snapshot;
       selectedDeckPcId = pc.id;
+      selectedDeckFolderId = parentFolder?.id || null;
       subView = null;
       activeView = 'deck';
       renderAll();

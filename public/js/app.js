@@ -178,6 +178,7 @@ topbarDeckReorderBtn?.addEventListener('click', () => {
 
 // --- Üst Çubuk (Header) Gizle / Göster Kulakçığı (Cihaz Bazlı Kalıcı Tercih) ---
 const TOPBAR_COLLAPSE_KEY = 'tfr_topbar_collapsed_v1';
+let isDeviceSettingsOpen = false;
 let isTopbarCollapsed = false;
 try {
   isTopbarCollapsed = localStorage.getItem(TOPBAR_COLLAPSE_KEY) === '1';
@@ -310,8 +311,6 @@ sidebarToggleBtn.addEventListener('click', () => {
 });
 
 // --- Cihaza Özgü Görünüm & Izgara Ayarları Paneli ---
-let isDeviceSettingsOpen = false;
-
 function syncSettingsIndicator() {
   if (topbarDeckPcBtn) {
     const pcOpen = Boolean(deckView?.isPcModalOpen?.());
@@ -832,6 +831,7 @@ store.subscribe((event, snapshot) => {
     renderNavigation(spaceNavEl, snapshot, store.activeFilter);
     renderScenes(scenesGridEl, snapshot);
     updateActiveDevicesBadge(snapshot);
+    deckView?.updateIotContext?.({ spaces: snapshot.spaces, activeScene: snapshot.activeScene });
     return;
   }
 
@@ -845,6 +845,7 @@ store.subscribe((event, snapshot) => {
     renderNavigation(spaceNavEl, snapshot, store.activeFilter);
     renderScenes(scenesGridEl, snapshot);
     updateActiveDevicesBadge(snapshot);
+    deckView?.updateIotContext?.({ spaces: snapshot.spaces, activeScene: snapshot.activeScene });
     return;
   }
 
@@ -853,6 +854,7 @@ store.subscribe((event, snapshot) => {
     renderScenes(scenesGridEl, snapshot);
     updateHeaderTitles(snapshot, store.activeFilter);
     updateActiveDevicesBadge(snapshot);
+    deckView?.updateIotContext?.({ spaces: snapshot.spaces, activeScene: snapshot.activeScene });
     const activeSc = snapshot.scenes?.find((s) => s.id === snapshot.activeScene);
     if (activeSc && event.showToast) {
       showToast(`"${activeSc.name}" uygulandı.`);
@@ -861,7 +863,10 @@ store.subscribe((event, snapshot) => {
   }
 
   if (event.type === 'deck:updated') {
-    deckView?.update?.(snapshot.deckPcs, snapshot.settings?.deckGrid);
+    deckView?.update?.(snapshot.deckPcs, snapshot.settings?.deckGrid, {
+      spaces: snapshot.spaces,
+      activeScene: snapshot.activeScene,
+    });
     return;
   }
 
@@ -895,7 +900,10 @@ store.subscribe((event, snapshot) => {
   renderScenes(scenesGridEl, snapshot);
   renderDashboardContent(dashboardContentEl, snapshot, store.activeFilter);
   camerasView?.update?.(snapshot.cameras);
-  deckView?.update?.(snapshot.deckPcs, snapshot.settings?.deckGrid);
+  deckView?.update?.(snapshot.deckPcs, snapshot.settings?.deckGrid, {
+    spaces: snapshot.spaces,
+    activeScene: snapshot.activeScene,
+  });
   updateMountedClockWidgets();
   applyDeviceGridVars();
   updateHeaderTitles(snapshot, store.activeFilter);
@@ -1039,9 +1047,10 @@ checkSession();
 
 // PWA Service Worker Kaydı (Mobil & Masaüstü Uygulama Kurulumu + Güncelleme Otomatik Yenileme)
 if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
   let swRefreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (swRefreshing) return;
+    if (!hadController || swRefreshing) return;
     swRefreshing = true;
     window.location.reload();
   });

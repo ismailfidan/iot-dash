@@ -660,20 +660,22 @@ app.post('/api/admin/deck/pcs/:pcId/keys-batch', requireAdminAuth, (req, res) =>
   const result = stateManager.createDeckKeysBatch(
     req.params.pcId,
     items,
-    `admin:${req.adminUser?.sub || 'sysadmin'}`
+    `admin:${req.adminUser?.sub || 'sysadmin'}`,
+    req.body?.parentFolderId || ''
   );
   if (!result) {
-    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+    return res.status(404).json({ error: 'Bilgisayar veya klasör bulunamadı.' });
   }
   return res.status(201).json(result);
 });
 
 app.put('/api/admin/deck/pcs/:pcId/keys-order', requireAdminAuth, (req, res) => {
-  const { keyIds } = req.body || {};
+  const { keyIds, parentFolderId } = req.body || {};
   const result = stateManager.reorderDeckKeys(
     req.params.pcId,
     keyIds,
-    `admin:${req.adminUser?.sub || 'sysadmin'}`
+    `admin:${req.adminUser?.sub || 'sysadmin'}`,
+    parentFolderId || ''
   );
   if (!result) {
     return res.status(400).json({ error: 'Geçersiz tuş sıralama listesi.' });
@@ -891,11 +893,12 @@ app.post('/api/deck/:pcId/trigger/:keyId', requireAuth, async (req, res) => {
 });
 
 app.post('/api/deck/:pcId/reorder', requireAuth, (req, res) => {
-  const { keyIds } = req.body || {};
+  const { keyIds, parentFolderId } = req.body || {};
   const result = stateManager.reorderDeckKeys(
     req.params.pcId,
     keyIds,
-    `client:${req.user?.sub || 'admin'}`
+    `client:${req.user?.sub || 'admin'}`,
+    parentFolderId || ''
   );
   if (!result) {
     return res.status(400).json({ error: 'Geçersiz tuş sıralama listesi.' });

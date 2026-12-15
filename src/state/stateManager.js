@@ -27,7 +27,7 @@ const ALLOWED_CLOCK_SOURCES = ['server', 'browser'];
 const ALLOWED_HOUR_FORMATS = ['24', '12'];
 const ALLOWED_CAMERA_LENS_MODES = ['dual', 'single'];
 const ALLOWED_CAMERA_STREAM_MODES = ['tas-tech-dual', 'custom-rtsp', 'placeholder'];
-const ALLOWED_DECK_KINDS = ['app', 'media', 'shortcut'];
+const ALLOWED_DECK_KINDS = ['app', 'media', 'shortcut', 'iot', 'folder', 'macro', 'widget'];
 const ALLOWED_DECK_ACTION_TYPES = [
   'launch_app',
   'open_folder',
@@ -37,7 +37,29 @@ const ALLOWED_DECK_ACTION_TYPES = [
   'system_control',
   'lock_screen',
   'multi_launch',
+  'folder',
+  'iot_scene',
+  'iot_device',
+  'iot_space',
+  'text_snippet',
+  'macro',
+  'clock',
 ];
+const ALLOWED_MACRO_STEP_TYPES = [
+  'launch_app',
+  'open_folder',
+  'open_url',
+  'media_key',
+  'hotkey',
+  'system_control',
+  'lock_screen',
+  'text_snippet',
+  'delay',
+  'iot_scene',
+  'iot_device',
+  'iot_space',
+];
+const ALLOWED_IOT_ACTIONS = ['toggle', 'on', 'off'];
 const ALLOWED_MEDIA_KEYS = ['play_pause', 'next', 'prev', 'vol_up', 'vol_down', 'mute'];
 const ALLOWED_SYSTEM_CONTROLS = [
   'lock_screen',
@@ -47,6 +69,7 @@ const ALLOWED_SYSTEM_CONTROLS = [
   'shutdown',
   'sign_out',
   'screenshot',
+  'print_screen',
   'show_desktop',
 ];
 const DESTRUCTIVE_SYSTEM_CONTROLS = ['shutdown', 'restart', 'sign_out'];
@@ -70,6 +93,13 @@ const DECK_ACTION_KIND_LABELS = {
   system_control: 'Sistem',
   lock_screen: 'Sistem',
   multi_launch: 'Makro',
+  folder: 'Klasör',
+  iot_scene: 'Senaryo',
+  iot_device: 'IoT',
+  iot_space: 'Oda',
+  text_snippet: 'Metin',
+  macro: 'Makro',
+  clock: 'Saat',
 };
 
 function generateAgentToken() {
@@ -104,8 +134,25 @@ const DEFAULT_DECK_PCS_CONFIG = [
 ];
 
 function sanitizeDeckTarget(actionType, rawTarget) {
+  if (actionType === 'text_snippet') {
+    return String(rawTarget ?? '').replace(/\0/g, '').slice(0, 1500);
+  }
   const s = String(rawTarget ?? '').trim().slice(0, 420);
-  if (actionType === 'lock_screen' || actionType === 'multi_launch') return '';
+  if (
+    actionType === 'lock_screen' ||
+    actionType === 'multi_launch' ||
+    actionType === 'folder' ||
+    actionType === 'macro' ||
+    actionType === 'iot_device' ||
+    actionType === 'iot_space' ||
+    actionType === 'delay' ||
+    actionType === 'clock'
+  ) {
+    return '';
+  }
+  if (actionType === 'iot_scene') {
+    return s.replace(/[\r\n\0]/g, '').slice(0, 64);
+  }
   if (actionType === 'media_key') {
     return ALLOWED_MEDIA_KEYS.includes(s) ? s : 'play_pause';
   }
@@ -124,7 +171,53 @@ function sanitizeDeckTarget(actionType, rawTarget) {
   return s.replace(/[\r\n\0]/g, '');
 }
 
-function normalizeDeckKey(raw, idx = 0) {
+function sanitizeDeckMacroSteps(rawSteps) {
+  if (!Array.isArray(rawSteps)) return [];
+  const clean = [];
+  for (let i = 0; i < Math.min(rawSteps.length, 20); i++) {
+    const st = rawSteps[i];
+    if (!st || typeof st !== 'object') continue;
+    const type = ALLOWED_MACRO_STEP_TYPES.includes(st.type) ? st.type : null;
+    if (!type) continue;
+    const id =
+      typeof st.id === 'string' && st.id.trim()
+        ? st.id.trim().slice(0, 48)
+        : `ms-${Date.now().toString(36)}-${i}`;
+    const step = {
+      id,
+      type,
+      target: sanitizeDeckTarget(type, st.target),
+      windowStyle: ALLOWED_WINDOW_STYLES.includes(st.windowStyle) ? st.windowStyle : 'normal',
+      delayMs:
+        type === 'delay'
+          ? Math.max(100, Math.min(30000, Math.round(Number(st.delayMs) || 1000)))
+          : 0,
+      iotSpaceId:
+        type === 'iot_device' || type === 'iot_space'
+          ? String(st.iotSpaceId || '').trim().slice(0, 48)
+          : '',
+      iotDeviceId:
+        type === 'iot_device' ? String(st.iotDeviceId || '').trim().slice(0, 64) : '',
+      iotSceneId:
+        type === 'iot_scene'
+          ? String(st.iotSceneId || st.target || '').trim().slice(0, 64)
+          : '',
+      iotAction:
+        type === 'iot_device' || type === 'iot_space'
+          ? ALLOWED_IOT_ACTIONS.includes(st.iotAction)
+            ? st.iotAction
+            : 'toggle'
+          : 'toggle',
+    };
+    if (type === 'iot_scene' && !step.target && step.iotSceneId) {
+      step.target = step.iotSceneId;
+    }
+    clean.push(step);
+  }
+  return clean;
+}
+
+function normalizeDeckKey(raw, idx = 0, { allowFolder = true } = {}) {
   if (!raw || typeof raw !== 'object') return null;
   const title = String(raw.title || '').trim().slice(0, 48);
   if (!title) return null;
@@ -134,16 +227,27 @@ function normalizeDeckKey(raw, idx = 0) {
       ? raw.id.trim().slice(0, 48)
       : `dk-${Date.now().toString(36)}-${idx}`;
 
-  const actionType = ALLOWED_DECK_ACTION_TYPES.includes(raw.actionType)
+  let actionType = ALLOWED_DECK_ACTION_TYPES.includes(raw.actionType)
     ? raw.actionType
     : 'launch_app';
+  if (!allowFolder && actionType === 'folder') {
+    actionType = 'launch_app';
+  }
 
   const defaultKind =
     actionType === 'media_key'
       ? 'media'
       : actionType === 'launch_app'
         ? 'app'
-        : 'shortcut';
+        : actionType === 'folder'
+          ? 'folder'
+          : actionType === 'clock'
+            ? 'widget'
+            : actionType === 'macro' || actionType === 'multi_launch'
+              ? 'macro'
+              : actionType.startsWith('iot_')
+                ? 'iot'
+                : 'shortcut';
   const kind = ALLOWED_DECK_KINDS.includes(raw.kind) ? raw.kind : defaultKind;
 
   const accent =
@@ -154,7 +258,19 @@ function normalizeDeckKey(raw, idx = 0) {
   const icon =
     typeof raw.icon === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(raw.icon.trim())
       ? raw.icon.trim()
-      : 'zap';
+      : actionType === 'folder'
+        ? 'folder'
+        : actionType === 'clock'
+          ? 'clock'
+          : 'zap';
+
+  const rawColSpan = Number(raw.colSpan);
+  const colSpan =
+    rawColSpan === 2 || rawColSpan === 1
+      ? rawColSpan
+      : actionType === 'clock'
+        ? 2
+        : 1;
 
   const target = sanitizeDeckTarget(actionType, raw.target);
   const windowStyle = ALLOWED_WINDOW_STYLES.includes(raw.windowStyle) ? raw.windowStyle : 'normal';
@@ -164,7 +280,30 @@ function normalizeDeckKey(raw, idx = 0) {
       ? [...new Set(raw.multiTargets.map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 10)
       : [];
 
-  return {
+  const iotSpaceId =
+    actionType === 'iot_device' || actionType === 'iot_space'
+      ? String(raw.iotSpaceId || '').trim().slice(0, 48)
+      : '';
+  const iotDeviceId =
+    actionType === 'iot_device' ? String(raw.iotDeviceId || '').trim().slice(0, 64) : '';
+  const iotAction =
+    actionType === 'iot_device' || actionType === 'iot_space'
+      ? ALLOWED_IOT_ACTIONS.includes(raw.iotAction)
+        ? raw.iotAction
+        : 'toggle'
+      : 'toggle';
+
+  const autoReturn = actionType === 'folder' ? Boolean(raw.autoReturn) : false;
+  const children =
+    actionType === 'folder' && Array.isArray(raw.children)
+      ? raw.children
+          .map((c, cIdx) => normalizeDeckKey(c, cIdx, { allowFolder: false }))
+          .filter(Boolean)
+          .slice(0, 48)
+      : [];
+  const macroSteps = actionType === 'macro' ? sanitizeDeckMacroSteps(raw.macroSteps) : [];
+
+  const base = {
     id,
     title,
     sub: String(raw.sub || '').trim().slice(0, 64),
@@ -175,9 +314,25 @@ function normalizeDeckKey(raw, idx = 0) {
     windowStyle,
     customIcon,
     multiTargets,
+    colSpan,
     icon,
     accent,
   };
+
+  if (actionType === 'folder') {
+    base.autoReturn = autoReturn;
+    base.children = children;
+  }
+  if (actionType === 'iot_device' || actionType === 'iot_space') {
+    base.iotSpaceId = iotSpaceId;
+    if (actionType === 'iot_device') base.iotDeviceId = iotDeviceId;
+    base.iotAction = iotAction;
+  }
+  if (actionType === 'macro') {
+    base.macroSteps = macroSteps;
+  }
+
+  return base;
 }
 
 function normalizeDeckPc(raw, idx = 0, existing = null) {
@@ -221,6 +376,65 @@ function normalizeDeckPc(raw, idx = 0, existing = null) {
   };
 }
 
+function isMacroStepIot(stepType) {
+  return stepType === 'iot_scene' || stepType === 'iot_device' || stepType === 'iot_space';
+}
+
+function isMacroStepPc(stepType) {
+  return stepType !== 'delay' && !isMacroStepIot(stepType);
+}
+
+function serializeDeckKeyForClient(k, openSet, focusedId) {
+  const macroSteps = Array.isArray(k.macroSteps) ? k.macroSteps : [];
+  const hasDestructiveMacro =
+    k.actionType === 'macro' &&
+    macroSteps.some(
+      (st) => st.type === 'system_control' && DESTRUCTIVE_SYSTEM_CONTROLS.includes(st.target)
+    );
+  const out = {
+    id: k.id,
+    title: k.title,
+    sub: k.sub,
+    kind: k.kind,
+    kindLabel: k.kindLabel,
+    actionType: k.actionType,
+    windowStyle: k.windowStyle || 'normal',
+    customIcon: k.customIcon || '',
+    colSpan: Number(k.colSpan) === 2 ? 2 : 1,
+    icon: k.icon,
+    accent: k.accent,
+    confirmRequired:
+      (k.actionType === 'system_control' && DESTRUCTIVE_SYSTEM_CONTROLS.includes(k.target)) ||
+      hasDestructiveMacro,
+    repeatable:
+      k.actionType === 'media_key' && (k.target === 'vol_up' || k.target === 'vol_down'),
+    running: openSet.has(k.id),
+    focused: focusedId === k.id,
+  };
+
+  if (k.actionType === 'media_key' || k.actionType === 'iot_scene') {
+    out.target = k.target || '';
+  }
+  if (k.actionType === 'iot_device' || k.actionType === 'iot_space') {
+    out.iotSpaceId = k.iotSpaceId || '';
+    if (k.actionType === 'iot_device') out.iotDeviceId = k.iotDeviceId || '';
+    out.iotAction = k.iotAction || 'toggle';
+  }
+  if (k.actionType === 'macro') {
+    out.macroStepCount = macroSteps.length;
+    out.hasIotSteps = macroSteps.some((st) => isMacroStepIot(st.type));
+    out.hasPcSteps = macroSteps.some((st) => isMacroStepPc(st.type));
+  }
+  if (k.actionType === 'folder') {
+    out.autoReturn = Boolean(k.autoReturn);
+    out.children = Array.isArray(k.children)
+      ? k.children.map((c) => serializeDeckKeyForClient(c, openSet, focusedId))
+      : [];
+  }
+
+  return out;
+}
+
 function serializeDeckPcForClient(pc, runtimeInfo = null) {
   const isOnline = Boolean(runtimeInfo?.online);
   const openSet = new Set(isOnline && Array.isArray(runtimeInfo?.openKeys) ? runtimeInfo.openKeys : []);
@@ -232,22 +446,7 @@ function serializeDeckPcForClient(pc, runtimeInfo = null) {
     accent: pc.accent,
     online: isOnline,
     hostname: runtimeInfo?.hostname || '',
-    keys: pc.keys.map((k) => ({
-      id: k.id,
-      title: k.title,
-      sub: k.sub,
-      kind: k.kind,
-      kindLabel: k.kindLabel,
-      actionType: k.actionType,
-      windowStyle: k.windowStyle || 'normal',
-      customIcon: k.customIcon || '',
-      icon: k.icon,
-      accent: k.accent,
-      confirmRequired:
-        k.actionType === 'system_control' && DESTRUCTIVE_SYSTEM_CONTROLS.includes(k.target),
-      running: openSet.has(k.id),
-      focused: focusedId === k.id,
-    })),
+    keys: pc.keys.map((k) => serializeDeckKeyForClient(k, openSet, focusedId)),
   };
 }
 
@@ -2000,29 +2199,69 @@ class StateManager extends EventEmitter {
     };
   }
 
+  findDeckKeyLocation(pc, keyId) {
+    if (!pc || !Array.isArray(pc.keys) || typeof keyId !== 'string') return null;
+    const rootIdx = pc.keys.findIndex((k) => k.id === keyId);
+    if (rootIdx !== -1) {
+      return { list: pc.keys, index: rootIdx, key: pc.keys[rootIdx], parentFolder: null };
+    }
+    for (const k of pc.keys) {
+      if (k.actionType === 'folder' && Array.isArray(k.children)) {
+        const childIdx = k.children.findIndex((c) => c.id === keyId);
+        if (childIdx !== -1) {
+          return { list: k.children, index: childIdx, key: k.children[childIdx], parentFolder: k };
+        }
+      }
+    }
+    return null;
+  }
+
   createDeckKey(pcId, data, source = 'admin') {
     const pc = this.deckPcs.find((p) => p.id === pcId);
     if (!pc || !data || typeof data !== 'object') return null;
 
+    const parentFolderId = typeof data.parentFolderId === 'string' ? data.parentFolderId.trim() : '';
+    let targetList = pc.keys;
+    let allowFolder = true;
+    if (parentFolderId) {
+      const folder = pc.keys.find((k) => k.id === parentFolderId && k.actionType === 'folder');
+      if (!folder) return null;
+      if (!Array.isArray(folder.children)) folder.children = [];
+      targetList = folder.children;
+      allowFolder = false;
+    }
+
     const id = `dk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
-    const key = normalizeDeckKey({ ...data, id }, pc.keys.length);
+    const key = normalizeDeckKey({ ...data, id }, targetList.length, { allowFolder });
     if (!key) return null;
 
-    pc.keys.push(key);
+    targetList.push(key);
     this.saveAdminConfigToDisk();
     this.broadcastFullSnapshot(source);
     return {
       key: { ...key },
+      parentFolderId: parentFolderId || null,
       snapshot: this.getAdminSnapshot(),
     };
   }
 
-  createDeckKeysBatch(pcId, items, source = 'admin') {
+  createDeckKeysBatch(pcId, items, source = 'admin', parentFolderId = '') {
     const pc = this.deckPcs.find((p) => p.id === pcId);
     if (!pc || !Array.isArray(items) || items.length === 0) return null;
 
+    const folderId = typeof parentFolderId === 'string' ? parentFolderId.trim() : '';
+    let targetList = pc.keys;
+    let allowFolder = true;
+    if (folderId) {
+      const folder = pc.keys.find((k) => k.id === folderId && k.actionType === 'folder');
+      if (!folder) return null;
+      if (!Array.isArray(folder.children)) folder.children = [];
+      targetList = folder.children;
+      allowFolder = false;
+    }
+
     const existingSigs = new Set(
-      pc.keys.map((k) => `${k.actionType}::${String(k.target || '').trim().toLowerCase()}`)
+      targetList.map((k) => `${k.actionType}::${String(k.target || '').trim().toLowerCase()}`)
     );
     const added = [];
     const baseTs = Date.now().toString(36);
@@ -2031,14 +2270,16 @@ class StateManager extends EventEmitter {
       const raw = items[i];
       if (!raw || typeof raw !== 'object') continue;
       const id = `dk-${baseTs}-${i}-${Math.random().toString(36).slice(2, 5)}`;
-      const normalized = normalizeDeckKey({ ...raw, id }, pc.keys.length + added.length);
+      const normalized = normalizeDeckKey({ ...raw, id }, targetList.length + added.length, {
+        allowFolder,
+      });
       if (!normalized) continue;
 
       const sig = `${normalized.actionType}::${String(normalized.target || '').trim().toLowerCase()}`;
       if (existingSigs.has(sig)) continue;
 
       existingSigs.add(sig);
-      pc.keys.push(normalized);
+      targetList.push(normalized);
       added.push({ ...normalized });
     }
 
@@ -2059,18 +2300,30 @@ class StateManager extends EventEmitter {
     const pc = this.deckPcs.find((p) => p.id === pcId);
     if (!pc || !patch || typeof patch !== 'object') return null;
 
-    const idx = pc.keys.findIndex((k) => k.id === keyId);
-    if (idx === -1) return null;
+    const loc = this.findDeckKeyLocation(pc, keyId);
+    if (!loc) return null;
 
-    const current = pc.keys[idx];
-    const merged = normalizeDeckKey({ ...current, ...patch, id: current.id }, idx);
+    const current = loc.key;
+    const allowFolder = !loc.parentFolder;
+    const merged = normalizeDeckKey(
+      {
+        ...current,
+        ...patch,
+        id: current.id,
+        children:
+          patch.children !== undefined ? patch.children : current.children,
+      },
+      loc.index,
+      { allowFolder }
+    );
     if (!merged) return null;
 
-    pc.keys[idx] = merged;
+    loc.list[loc.index] = merged;
     this.saveAdminConfigToDisk();
     this.broadcastFullSnapshot(source);
     return {
       key: { ...merged },
+      parentFolderId: loc.parentFolder?.id || null,
       snapshot: this.getAdminSnapshot(),
     };
   }
@@ -2079,23 +2332,33 @@ class StateManager extends EventEmitter {
     const pc = this.deckPcs.find((p) => p.id === pcId);
     if (!pc) return null;
 
-    const idx = pc.keys.findIndex((k) => k.id === keyId);
-    if (idx === -1) return null;
+    const loc = this.findDeckKeyLocation(pc, keyId);
+    if (!loc) return null;
 
-    pc.keys.splice(idx, 1);
+    loc.list.splice(loc.index, 1);
     this.saveAdminConfigToDisk();
     this.broadcastFullSnapshot(source);
     return {
       deletedId: keyId,
+      parentFolderId: loc.parentFolder?.id || null,
       snapshot: this.getAdminSnapshot(),
     };
   }
 
-  reorderDeckKeys(pcId, keyIds, source = 'admin') {
+  reorderDeckKeys(pcId, keyIds, source = 'admin', parentFolderId = '') {
     const pc = this.deckPcs.find((p) => p.id === pcId);
     if (!pc || !Array.isArray(keyIds)) return null;
 
-    const map = new Map(pc.keys.map((k) => [k.id, k]));
+    const folderId = typeof parentFolderId === 'string' ? parentFolderId.trim() : '';
+    let targetFolder = null;
+    if (folderId) {
+      targetFolder = pc.keys.find((k) => k.id === folderId && k.actionType === 'folder');
+      if (!targetFolder) return null;
+      if (!Array.isArray(targetFolder.children)) targetFolder.children = [];
+    }
+
+    const currentList = targetFolder ? targetFolder.children : pc.keys;
+    const map = new Map(currentList.map((k) => [k.id, k]));
     const next = [];
     for (const id of keyIds) {
       if (typeof id === 'string' && map.has(id)) {
@@ -2104,11 +2367,17 @@ class StateManager extends EventEmitter {
       }
     }
     for (const leftover of map.values()) next.push(leftover);
-    pc.keys = next;
+
+    if (targetFolder) {
+      targetFolder.children = next;
+    } else {
+      pc.keys = next;
+    }
     this.saveAdminConfigToDisk();
     this.broadcastFullSnapshot(source);
     return {
-      keys: pc.keys.map((k) => ({ ...k })),
+      keys: next.map((k) => ({ ...k })),
+      parentFolderId: targetFolder?.id || null,
       snapshot: this.getAdminSnapshot(),
     };
   }

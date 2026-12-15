@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tekfikir-iot-v134';
+const CACHE_NAME = 'tekfikir-iot-v143';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -32,7 +32,17 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then((cache) =>
+        Promise.all(
+          STATIC_ASSETS.map((assetUrl) =>
+            fetch(assetUrl, { cache: 'reload', credentials: 'same-origin' })
+              .then((res) => {
+                if (res && res.ok) return cache.put(assetUrl, res);
+              })
+              .catch(() => {})
+          )
+        )
+      )
       .catch(() => {})
       .then(() => self.skipWaiting())
   );
@@ -66,8 +76,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML, JS ve CSS dosyaları için Network-First: tablette her yenilemede güncel sürüm gelir,
-  // yalnızca ağ ulaşılamazsa önbellekten açılır (eski sürüm / gizli sekme sıkışmasını önler).
+  // HTML, JS ve CSS dosyaları için güvenli Network-First:
+  // Not: new Request(request, { cache: 'no-cache' }) navigate modunda TypeError fırlatır;
+  // bu nedenle her zaman url üzerinden fetch yapılır.
   const isCodeOrDoc =
     request.mode === 'navigate' ||
     url.pathname === '/' ||
@@ -77,15 +88,29 @@ self.addEventListener('fetch', (event) => {
 
   if (isCodeOrDoc) {
     event.respondWith(
-      fetch(new Request(request, { cache: 'no-cache' }))
-        .then((networkResponse) => {
+      (async () => {
+        try {
+          const networkResponse = await fetch(url.href, {
+            cache: 'no-cache',
+            credentials: 'same-origin',
+          });
           if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             const copy = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put(url.href, copy)).catch(() => {});
           }
           return networkResponse;
-        })
-        .catch(() => caches.match(request))
+        } catch {
+          const cached =
+            (await caches.match(url.href)) ||
+            (await caches.match(request)) ||
+            (request.mode === 'navigate' ? await caches.match('/index.html') : null);
+          if (cached) return cached;
+          return new Response('Sunucuya ulaşılamadı.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+        }
+      })()
     );
     return;
   }
@@ -93,11 +118,11 @@ self.addEventListener('fetch', (event) => {
   // Font ve görseller için Stale-While-Revalidate
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.match(request).then((cachedResponse) => {
-        const fetchPromise = fetch(request)
+      cache.match(url.href).then((cachedResponse) => {
+        const fetchPromise = fetch(url.href, { credentials: 'same-origin' })
           .then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-              cache.put(request, networkResponse.clone());
+              cache.put(url.href, networkResponse.clone()).catch(() => {});
             }
             return networkResponse;
           })

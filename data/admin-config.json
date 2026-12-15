@@ -95,7 +95,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "plug",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -106,12 +106,12 @@
           "sliderStyle": "surface",
           "rightControl": "power",
           "icon": "sparkle",
-          "on": true,
-          "value": 93,
+          "on": false,
+          "value": 0,
           "min": 0,
           "max": 100,
           "unit": "%",
-          "lastValue": 80,
+          "lastValue": 93,
           "safetyDelaySec": null
         },
         {
@@ -122,11 +122,11 @@
           "sliderStyle": "surface",
           "rightControl": "metric",
           "icon": "fan",
-          "on": true,
-          "speed": 2,
-          "pwm": 59,
+          "on": false,
+          "speed": 0,
+          "pwm": 0,
           "autoMode": false,
-          "lastPwm": 55,
+          "lastPwm": 59,
           "safetyDelaySec": null
         },
         {
@@ -169,11 +169,11 @@
           "sliderStyle": "surface",
           "rightControl": "power",
           "icon": "fan",
-          "on": true,
-          "speed": 2,
-          "pwm": 42,
+          "on": false,
+          "speed": 0,
+          "pwm": 0,
           "autoMode": false,
-          "lastPwm": 50,
+          "lastPwm": 42,
           "safetyDelaySec": null
         },
         {
@@ -505,7 +505,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "lamp",
-          "on": true,
+          "on": false,
           "safetyDelaySec": null
         },
         {
@@ -610,8 +610,8 @@
           "sliderStyle": "surface",
           "rightControl": "metric",
           "icon": "sparkle",
-          "on": false,
-          "value": 0,
+          "on": true,
+          "value": 20,
           "min": 0,
           "max": 100,
           "unit": "%",
@@ -681,7 +681,7 @@
           "size": "m",
           "rightControl": "power",
           "icon": "shield",
-          "on": false,
+          "on": true,
           "safetyDelaySec": null
         },
         {
@@ -1021,6 +1021,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "play",
           "accent": "#22c55e"
         },
@@ -1035,6 +1036,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "volumeDown",
           "accent": "#14b8a6"
         },
@@ -1049,6 +1051,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "volumeUp",
           "accent": "#14b8a6"
         },
@@ -1063,6 +1066,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "volumeMute",
           "accent": "#fb7185"
         },
@@ -1077,6 +1081,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "folder",
           "accent": "#f59e0b"
         },
@@ -1091,6 +1096,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "lock",
           "accent": "#f97316"
         },
@@ -1105,6 +1111,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxlruryx_138fc1ac.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "zap",
           "accent": "#a78bfa"
         }
@@ -1128,6 +1135,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxlt8zbx_69e301d0.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1142,6 +1150,7 @@
           "windowStyle": "maximized",
           "customIcon": "/deck-icons/icon_mxhnrhb4_830de51e.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "sun",
           "accent": "#a78bfa"
         },
@@ -1156,6 +1165,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxluci59_c6631588.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1170,6 +1180,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxluhcaw_7d862f27.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1184,6 +1195,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxluhlge_c96b8fda.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1198,6 +1210,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxlulbar_f6e35d2f.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1212,6 +1225,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxltza45_11e6c383.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "edit",
           "accent": "#f59e0b"
         },
@@ -1226,6 +1240,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxltz4ah_a531fa1f.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "grid",
           "accent": "#60a5fa"
         },
@@ -1240,6 +1255,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxlrw68k_25cf55a4.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1254,6 +1270,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxlu1kzm_ac9df6fa.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "activity",
           "accent": "#a78bfa"
         },
@@ -1268,6 +1285,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxlxm7kw_16b44949.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "playPause",
           "accent": "#22c55e"
         },
@@ -1282,6 +1300,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxlxrivi_0e9da8ea.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "skipBack",
           "accent": "#38bdf8"
         },
@@ -1296,6 +1315,7 @@
           "windowStyle": "normal",
           "customIcon": "/deck-icons/icon_mxlxr9gr_5f49b5cd.png",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "skipForward",
           "accent": "#38bdf8"
         },
@@ -1310,6 +1330,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "volumeMute",
           "accent": "#fb7185"
         },
@@ -1324,6 +1345,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "volumeUp",
           "accent": "#14b8a6"
         },
@@ -1338,6 +1360,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "volumeDown",
           "accent": "#14b8a6"
         },
@@ -1352,6 +1375,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "wol",
           "accent": "#60a5fa"
         },
@@ -1366,6 +1390,7 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "monitor",
           "accent": "#6366f1"
         },
@@ -1380,11 +1405,440 @@
           "windowStyle": "normal",
           "customIcon": "",
           "multiTargets": [],
+          "colSpan": 1,
           "icon": "home",
           "accent": "#f59e0b"
+        },
+        {
+          "id": "dk-mxoj6ht5-acb",
+          "title": "IoT & Ofis",
+          "sub": "Işıklar ve Senaryolar",
+          "kind": "folder",
+          "kindLabel": "Klasör",
+          "actionType": "folder",
+          "target": "",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "folder",
+          "accent": "#38bdf8",
+          "autoReturn": true,
+          "children": [
+            {
+              "id": "dk-mxoj6ht8-bil",
+              "title": "Çalışma Modu",
+              "sub": "IoT Senaryosu",
+              "kind": "iot",
+              "kindLabel": "Senaryo",
+              "actionType": "iot_scene",
+              "target": "home",
+              "windowStyle": "normal",
+              "customIcon": "",
+              "multiTargets": [],
+              "colSpan": 1,
+              "icon": "sparkle",
+              "accent": "#38bdf8"
+            },
+            {
+              "id": "dk-mxoj6ht9-haj",
+              "title": "Gece Modu",
+              "sub": "IoT Senaryosu",
+              "kind": "iot",
+              "kindLabel": "Senaryo",
+              "actionType": "iot_scene",
+              "target": "night",
+              "windowStyle": "normal",
+              "customIcon": "",
+              "multiTargets": [],
+              "colSpan": 1,
+              "icon": "moon",
+              "accent": "#a78bfa"
+            },
+            {
+              "id": "dk-mxoj6hta-9d9",
+              "title": "Ofis Tavan 1",
+              "sub": "Ofis • Aç / Kapa",
+              "kind": "iot",
+              "kindLabel": "IoT",
+              "actionType": "iot_device",
+              "target": "",
+              "windowStyle": "normal",
+              "customIcon": "",
+              "multiTargets": [],
+              "colSpan": 1,
+              "icon": "lightbulb",
+              "accent": "#f59e0b",
+              "iotSpaceId": "mini-1",
+              "iotDeviceId": "ofis-tavan-led-1",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "dk-mxoj6htb-p9j",
+              "title": "Lazer Fanı",
+              "sub": "Lazer • Pencere Fanı",
+              "kind": "iot",
+              "kindLabel": "IoT",
+              "actionType": "iot_device",
+              "target": "",
+              "windowStyle": "normal",
+              "customIcon": "",
+              "multiTargets": [],
+              "colSpan": 1,
+              "icon": "fan",
+              "accent": "#14b8a6",
+              "iotSpaceId": "mini-2",
+              "iotDeviceId": "lazer-pencere-fani",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "dk-mxoj6htc-ega",
+              "title": "Lazer Odası",
+              "sub": "Oda Toplu Aç / Kapa",
+              "kind": "iot",
+              "kindLabel": "Oda",
+              "actionType": "iot_space",
+              "target": "",
+              "windowStyle": "normal",
+              "customIcon": "",
+              "multiTargets": [],
+              "colSpan": 1,
+              "icon": "power",
+              "accent": "#fb923c",
+              "iotSpaceId": "mini-2",
+              "iotAction": "toggle"
+            }
+          ]
+        },
+        {
+          "id": "dk-mxoj6htd-rke",
+          "title": "Lazer Mesai",
+          "sub": "Işık + Corel + EzCad2 + Müzik",
+          "kind": "macro",
+          "kindLabel": "Makro",
+          "actionType": "macro",
+          "target": "",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "zap",
+          "accent": "#22c55e",
+          "macroSteps": [
+            {
+              "id": "ms-mxoj6htd-0",
+              "type": "iot_device",
+              "target": "",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "mini-2",
+              "iotDeviceId": "lazer-tavan-led-1",
+              "iotSceneId": "",
+              "iotAction": "on"
+            },
+            {
+              "id": "ms-mxoj6htd-1",
+              "type": "iot_device",
+              "target": "",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "mini-2",
+              "iotDeviceId": "lazer-pencere-fani",
+              "iotSceneId": "",
+              "iotAction": "on"
+            },
+            {
+              "id": "ms-mxoj6htd-2",
+              "type": "launch_app",
+              "target": "C:\\Program Files\\Corel\\CorelDRAW Graphics Suite 2019\\Programs64\\CorelDRW.exe",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "ms-mxoj6htd-3",
+              "type": "delay",
+              "target": "",
+              "windowStyle": "normal",
+              "delayMs": 1200,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "ms-mxoj6htd-4",
+              "type": "launch_app",
+              "target": "C:\\Program Files\\Ezcad_30x30\\EzCad2.exe",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "ms-mxoj6htd-5",
+              "type": "delay",
+              "target": "",
+              "windowStyle": "normal",
+              "delayMs": 800,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "ms-mxoj6htd-6",
+              "type": "launch_app",
+              "target": "C:\\Users\\TekFikir_Fiber\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Chrome Uygulamaları\\YouTube Music.lnk",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            }
+          ]
+        },
+        {
+          "id": "dk-mxoj6hte-iyf",
+          "title": "Atölye Çıkış",
+          "sub": "Oda Kapat + Kilitle + Monitör",
+          "kind": "macro",
+          "kindLabel": "Makro",
+          "actionType": "macro",
+          "target": "",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "moon",
+          "accent": "#f43f5e",
+          "macroSteps": [
+            {
+              "id": "ms-mxoj6hte-0",
+              "type": "iot_space",
+              "target": "",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "mini-2",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "off"
+            },
+            {
+              "id": "ms-mxoj6hte-1",
+              "type": "media_key",
+              "target": "mute",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "ms-mxoj6hte-2",
+              "type": "delay",
+              "target": "",
+              "windowStyle": "normal",
+              "delayMs": 500,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "ms-mxoj6hte-3",
+              "type": "system_control",
+              "target": "lock_screen",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "ms-mxoj6hte-4",
+              "type": "delay",
+              "target": "",
+              "windowStyle": "normal",
+              "delayMs": 500,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            },
+            {
+              "id": "ms-mxoj6hte-5",
+              "type": "system_control",
+              "target": "display_off",
+              "windowStyle": "normal",
+              "delayMs": 0,
+              "iotSpaceId": "",
+              "iotDeviceId": "",
+              "iotSceneId": "",
+              "iotAction": "toggle"
+            }
+          ]
+        },
+        {
+          "id": "dk-mxoj6htf-nie",
+          "title": "Hızlı Metin",
+          "sub": "Şablon Yapıştır (Not Defteri)",
+          "kind": "shortcut",
+          "kindLabel": "Metin",
+          "actionType": "text_snippet",
+          "target": "TekFikir IoT — Stream Deck Hızlı Metin Şablonu",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "edit",
+          "accent": "#eab308"
+        },
+        {
+          "id": "dk-mxojbw42-6-7kt",
+          "title": "Ekranı Kilitle",
+          "sub": "Win + L Güvenlik",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "system_control",
+          "target": "lock_screen",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "lock",
+          "accent": "#f97316"
+        },
+        {
+          "id": "dk-mxojbw42-8-q95",
+          "title": "Uyku Modu",
+          "sub": "PC Uyut",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "system_control",
+          "target": "sleep",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "moon",
+          "accent": "#8b5cf6"
+        },
+        {
+          "id": "dk-mxojbw42-9-fyl",
+          "title": "Ekran Görüntüsü",
+          "sub": "Win + Shift + S",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "system_control",
+          "target": "screenshot",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "camera",
+          "accent": "#38bdf8"
+        },
+        {
+          "id": "dk-mxojbw42-11-gs6",
+          "title": "Yeniden Başlat",
+          "sub": "Onaylı PC Yeniden Başlat",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "system_control",
+          "target": "restart",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "refresh",
+          "accent": "#f59e0b"
+        },
+        {
+          "id": "dk-mxojbw42-12-8e6",
+          "title": "PC Kapat",
+          "sub": "Onaylı Bilgisayarı Kapat",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "system_control",
+          "target": "shutdown",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "power",
+          "accent": "#ef4444"
+        },
+        {
+          "id": "dk-mxojpyaq-obh",
+          "title": "WhatsApp",
+          "sub": "",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "D:\\TekFikir_DeckKısayollar\\WhatsApp.lnk",
+          "windowStyle": "maximized",
+          "customIcon": "/deck-icons/icon_mxojpu3b_a32d8936.png",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "zap",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "dk-mxojr0pd-qxs",
+          "title": "Whatsapp Business",
+          "sub": "",
+          "kind": "app",
+          "kindLabel": "Uyg",
+          "actionType": "launch_app",
+          "target": "D:\\TekFikir_DeckKısayollar\\WhatsApp Beta.lnk",
+          "windowStyle": "maximized",
+          "customIcon": "/deck-icons/icon_mxojqzrw_a94265b3.png",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "zap",
+          "accent": "#a78bfa"
+        },
+        {
+          "id": "dk-mxom1mdx-0-qmh",
+          "title": "Tarih & Saat",
+          "sub": "Canlı Saat ve Tarih (2 Sütun)",
+          "kind": "widget",
+          "kindLabel": "Saat",
+          "actionType": "clock",
+          "target": "",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 2,
+          "icon": "clock",
+          "accent": "#38bdf8"
+        },
+        {
+          "id": "dk-mxom1ope-0-xby",
+          "title": "PrintScreen",
+          "sub": "PrtSc Ekran Görüntüsü",
+          "kind": "shortcut",
+          "kindLabel": "Sistem",
+          "actionType": "system_control",
+          "target": "print_screen",
+          "windowStyle": "normal",
+          "customIcon": "",
+          "multiTargets": [],
+          "colSpan": 1,
+          "icon": "camera",
+          "accent": "#06b6d4"
         }
       ]
     }
   ],
-  "updatedAt": 1797255566172
+  "updatedAt": 1797334454852
 }

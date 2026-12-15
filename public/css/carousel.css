@@ -287,7 +287,8 @@
 
 .carousel-slide[data-carousel-slide="deck"] {
   overflow: hidden;
-  touch-action: pan-x;
+  touch-action: pan-y;
+  overscroll-behavior-y: auto;
 }
 
 .carousel-slide[data-carousel-slide="deck"].is-deck-vertical-scroll {
@@ -1855,7 +1856,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-x;
+  touch-action: pan-x pan-y;
   padding-bottom: 10px;
 }
 
@@ -1908,6 +1909,159 @@
 
 .deck-grid[data-deck-layout='column'][data-deck-view='icon-only'] .deck-key {
   justify-content: center;
+}
+
+/* Klasör Tuşu, Klasör Geri Tuşu ve Canlı IoT Aktif Durumu */
+.deck-key.is-folder-key {
+  background: linear-gradient(
+    160deg,
+    rgba(var(--key-accent-rgb, 167, 139, 250), 0.16) 0%,
+    rgba(12, 21, 44, 0.88) 68%
+  );
+  border-style: solid;
+  border-color: rgba(var(--key-accent-rgb, 167, 139, 250), 0.52);
+}
+
+.deck-key.is-folder-back {
+  background: linear-gradient(155deg, rgba(56, 189, 248, 0.18) 0%, rgba(12, 21, 44, 0.9) 70%);
+  border: 1px dashed rgba(56, 189, 248, 0.62);
+}
+
+.deck-key.is-iot-active {
+  background: linear-gradient(
+    160deg,
+    rgba(var(--key-accent-rgb, 34, 197, 94), 0.28) 0%,
+    rgba(14, 27, 56, 0.92) 80%
+  );
+  border-color: rgba(var(--key-accent-rgb, 34, 197, 94), 0.85);
+  box-shadow: 0 0 18px rgba(var(--key-accent-rgb, 34, 197, 94), 0.28);
+}
+
+.deck-key.is-iot-active .deck-key-live-dot {
+  opacity: 1;
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.85);
+}
+
+/* 2 Sütun Geniş Kart & Canlı Tarih/Saat Widget Kartı */
+.deck-grid[data-deck-layout='grid']:not([data-deck-cols='1']) .deck-key[data-col-span='2'],
+.deck-grid[data-deck-layout='row'] .deck-key[data-col-span='2'] {
+  grid-column: span 2;
+}
+
+.deck-key.is-clock-tile {
+  cursor: default;
+  background: linear-gradient(
+    145deg,
+    rgba(var(--key-accent-rgb, 56, 189, 248), 0.2) 0%,
+    rgba(11, 20, 44, 0.9) 72%
+  );
+  border-color: rgba(var(--key-accent-rgb, 56, 189, 248), 0.45);
+  justify-content: center;
+  align-items: center;
+  padding: 8px 10px;
+  padding: clamp(8px, 3cqh, 14px) clamp(8px, 3cqw, 16px);
+}
+
+.deck-clock-tile-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  gap: clamp(4px, 2.5cqh, 9px);
+  width: 100%;
+  min-width: 0;
+}
+
+.deck-clock-time-row {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  font-family: var(--font-clock);
+  font-size: 2.95rem;
+  font-size: clamp(1.85rem, min(19.5cqw, 50cqh), 3.9rem);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+  text-shadow: 0 2px 12px rgba(56, 189, 248, 0.22);
+  white-space: nowrap;
+}
+
+.deck-grid[data-deck-density='ultra'] .deck-clock-time-row {
+  font-size: 2.25rem;
+  font-size: clamp(1.7rem, min(18.5cqw, 48cqh), 2.9rem);
+}
+
+.deck-grid[data-deck-density='ultra'] .deck-clock-date-row {
+  font-size: 0.74rem;
+  font-size: clamp(0.66rem, min(4.2cqw, 12.5cqh), 0.82rem);
+}
+
+.deck-clock-hm {
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+
+.deck-clock-sec-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  margin-left: 4px;
+}
+
+.deck-clock-sec-colon {
+  font-family: var(--font-clock);
+  font-size: 0.56em;
+  font-weight: 400;
+  color: rgba(148, 163, 184, 0.8);
+}
+
+.deck-clock-sec {
+  font-family: var(--font-clock);
+  font-size: 0.56em;
+  font-weight: 400;
+  color: #7dd3fc;
+  opacity: 0.94;
+}
+
+.deck-clock-date-row {
+  font-size: 0.84rem;
+  font-size: clamp(0.7rem, min(4.5cqw, 13.5cqh), 0.92rem);
+  font-weight: 500;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+@media (max-width: 1024px) {
+  .deck-clock-time-row {
+    font-size: 2.65rem;
+    font-size: clamp(1.8rem, min(19cqw, 48cqh), 3.5rem);
+  }
+
+  .deck-clock-date-row {
+    font-size: 0.8rem;
+    font-size: clamp(0.68rem, min(4.3cqw, 13cqh), 0.88rem);
+  }
+}
+
+@media (max-width: 640px) {
+  .deck-clock-time-row {
+    font-size: 2.2rem;
+    font-size: clamp(1.65rem, min(18cqw, 46cqh), 2.9rem);
+  }
+
+  .deck-clock-date-row {
+    font-size: 0.75rem;
+    font-size: clamp(0.66rem, min(4.1cqw, 12.5cqh), 0.84rem);
+  }
 }
 
 .deck-key {
