@@ -1,0 +1,1818 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruida RDC6442G • Canlı Lazer İzleme</title>
+  <style>
+    @font-face {
+      font-family: 'Plus Jakarta Sans';
+      font-style: normal;
+      font-display: swap;
+      font-weight: 200 800;
+      src: url('/fonts/plus-jakarta-sans-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D1, U+02D8-02DF, U+02EC, U+02EE, U+0300-036F, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+    @font-face {
+      font-family: 'Plus Jakarta Sans';
+      font-style: normal;
+      font-display: swap;
+      font-weight: 200 800;
+      src: url('/fonts/plus-jakarta-sans-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: 'Space Grotesk';
+      font-style: normal;
+      font-display: swap;
+      font-weight: 300 700;
+      src: url('/fonts/space-grotesk-latin.woff2') format('woff2');
+    }
+
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-alt: #162032;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+      --display: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+      --mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.48;
+    }
+    h1, .pct-big, .kpi-val {
+      font-family: var(--display);
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .title-group h1 { margin: 0; font-size: 19px; font-weight: 700; }
+    .title-group p { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+    .badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(34, 197, 94, 0.7); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); }
+    .dot.err { background: var(--red); }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--card-alt); }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--accent);
+      border-color: var(--border);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Banner */
+    .banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid #92400e;
+      background: rgba(245, 158, 11, 0.12);
+      color: #fde68a;
+      font-size: 13px;
+    }
+    .banner.show { display: block; }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn.on { border-color: var(--green); color: var(--green); }
+    .btn.warn-btn { border-color: var(--amber); color: var(--amber); }
+
+    /* Makine Kontrol Barı */
+    .control-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .control-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .btn-ctrl-pause { border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; }
+    .btn-ctrl-pause:hover:not(:disabled) { border-color: var(--amber); background: rgba(245, 158, 11, 0.12); color: #fde68a; }
+    .btn-ctrl-pause.armed { background: var(--amber); border-color: var(--amber); color: #0f172a; }
+
+    .btn-ctrl-resume { border-color: rgba(34, 197, 94, 0.55); color: #86efac; }
+    .btn-ctrl-resume:hover:not(:disabled) { border-color: var(--green); background: rgba(34, 197, 94, 0.12); color: #bbf7d0; }
+    .btn-ctrl-resume.armed { background: var(--green); border-color: var(--green); color: #0f172a; }
+
+    .btn-ctrl-stop { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+    .btn-ctrl-stop:hover:not(:disabled) { border-color: var(--red); background: rgba(239, 68, 68, 0.14); color: #fecaca; }
+    .btn-ctrl-stop.armed { background: var(--red); border-color: var(--red); color: #ffffff; }
+
+    .control-msg {
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: auto;
+    }
+
+    input[type="text"], input[type="number"], select {
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-family: var(--sans);
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+    /* Progress Bar */
+    .progress-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .pct-big {
+      font-size: 32px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+    .pct-big.done { color: var(--green); }
+    .pct-sub { font-size: 13.5px; color: var(--muted); }
+    .pct-sub strong { color: var(--text); }
+    .bar-track {
+      width: 100%;
+      height: 20px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-track.sm { height: 12px; }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      transition: width 0.35s ease;
+    }
+    .bar-fill.done { background: linear-gradient(90deg, #16a34a, #22c55e); }
+    .bar-fill.paused { background: linear-gradient(90deg, #d97706, #f59e0b); }
+    .bar-fill.danger { background: linear-gradient(90deg, #dc2626, #ef4444); }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .kpi {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 13px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+    .kpi-val { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .kpi-unit { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .status-running { color: var(--green); }
+    .status-paused { color: var(--amber); }
+    .status-idle { color: var(--muted); }
+    .status-offline { color: var(--red); }
+
+    /* Two-column layout */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 860px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    /* Canvas Map & Preview */
+    .canvas-box {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    canvas {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+      border-radius: 4px;
+    }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: var(--card-alt);
+    }
+    tr.section-row td {
+      background: #131d2f;
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 11.5px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding-top: 10px;
+      padding-bottom: 6px;
+    }
+    tr.active-file-row { background: rgba(56, 189, 248, 0.08); }
+    td.val { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    td.unit { white-space: nowrap; }
+    .unit-tag {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #bae6fd;
+    }
+    td.reg { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+    td.desc { color: var(--muted); font-size: 12px; }
+
+    /* Events */
+    .events { list-style: none; margin: 0; padding: 0; font-size: 12.5px; max-height: 290px; overflow-y: auto; }
+    .events li { padding: 5px 0; border-bottom: 1px dashed #263348; display: flex; gap: 8px; }
+    .events li:last-child { border-bottom: none; }
+    .ev-time { font-family: var(--mono); color: var(--muted); flex-shrink: 0; }
+    .ev-warn { color: #fde68a; }
+    .ev-ok { color: #86efac; }
+
+    /* Files toolbar */
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    pre.json-box {
+      margin: 10px 0 0;
+      padding: 12px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #cbd5e1;
+      overflow-x: auto;
+      max-height: 360px;
+      display: none;
+    }
+    pre.json-box.open { display: block; }
+    .setting-inline {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .setting-inline input { width: 88px; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+    .swatch.dot-sw { width: 9px; height: 9px; border-radius: 50%; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- ÜST SABİT BAŞLIK -->
+    <header>
+      <div class="title-group">
+        <h1>Ruida RDC6442G • Canlı Lazer İzleme</h1>
+        <p id="subHeader">Hedef: 192.168.1.21:50200 • RDWorks uyumlu kısa-açma soket modu</p>
+      </div>
+      <div class="badges">
+        <span class="badge"><span id="connDot" class="dot"></span><span id="connText">Bağlanıyor...</span></span>
+        <span class="badge" id="fwBadge">Firmware: -</span>
+        <span class="badge" id="clockBadge">--:--:--</span>
+        <button id="alertBtn" class="btn" type="button" title="İş bittiğinde veya durakladığında sesli + masaüstü bildirimi">🔔 Bildirim: Kapalı</button>
+        <button id="pauseBtn" class="btn" type="button" title="Yalnızca bu ekranın makineyi sorgulamasını bekletir (makineyi durdurmaz)">İzlemeyi Beklet</button>
+      </div>
+    </header>
+
+    <div id="busyBanner" class="banner">
+      <strong>RDWorks / Başka Yazılım Aktif:</strong> Yerel UDP 40200 portu şu an başka bir programda.
+      Paket çakışmasını önlemek için otomatik bekleniyor; RDWorks işlemi bitirince kendiliğinden devam edecektir.
+    </div>
+
+    <!-- SADE SEKMELER -->
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="live">1. Canlı İzleme</button>
+      <button class="tab-btn" data-tab="files">2. Hafıza &amp; Dosyalar</button>
+      <button class="tab-btn" data-tab="history">3. Üretim Geçmişi</button>
+      <button class="tab-btn" data-tab="machine">4. Tüp &amp; Makine Ayarları</button>
+      <button class="tab-btn" data-tab="alldata">5. Tüm Veriler &amp; JSON</button>
+    </nav>
+
+    <!-- SEKME 1: CANLI İZLEME -->
+    <section id="tab-live" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Aktif İş İlerlemesi (Ruida Ekran Çubuğu)</h2>
+          <div class="badges">
+            <span class="badge" id="activeFileBadge">Aktif Dosya: -</span>
+            <span class="badge" id="stepBadge">Veri Adımı: - / -</span>
+          </div>
+        </div>
+
+        <div class="progress-top">
+          <div id="pctBig" class="pct-big">%0.00</div>
+          <div class="pct-sub" id="pctSub">Kalan: <strong>%-</strong></div>
+        </div>
+
+        <div class="bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+          <div id="barFill" class="bar-fill"></div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Makine Durumu</div>
+            <div id="kpiStatus" class="kpi-val">-</div>
+            <div class="kpi-unit" id="kpiStatusUnit">Birim: Durum / Bitmask (0x0400)</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Aktif İş Geçen Süre</div>
+            <div id="kpiElapsed" class="kpi-val">00:00:00</div>
+            <div class="kpi-unit">Birim: ss:dd:sn (Kaynak: ms • 0x0617)</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Tahmini Kalan Süre</div>
+            <div id="kpiRem" class="kpi-val">-</div>
+            <div class="kpi-unit" id="kpiEta">Tahmini Bitiş Saati: -</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Anlık Kafa Konumu (X / Y)</div>
+            <div id="kpiXY" class="kpi-val">- / -</div>
+            <div class="kpi-unit">Birim: Milimetre (mm • 0x0421/0x0431)</div>
+          </div>
+        </div>
+
+        <div class="control-bar">
+          <span class="control-label">Makine Kontrolü:</span>
+          <button id="ctrlPauseBtn" class="btn btn-ctrl-pause" type="button" disabled>⏸ İşi Duraklat</button>
+          <button id="ctrlResumeBtn" class="btn btn-ctrl-resume" type="button" disabled>▶ Devam Et</button>
+          <button id="ctrlStopBtn" class="btn btn-ctrl-stop" type="button" disabled>⏹ İşi Durdur</button>
+          <span id="controlMsg" class="control-msg">Güvenlik: Komut göndermek için 2 kez tıklayın.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" id="mapTitle">Canlı 2D Tabla &amp; Kafa İzi (1600 × 1000 mm)</h2>
+          <div class="badges">
+            <span class="badge" id="blueprintBadge">Ana Çizim: Bekleniyor</span>
+            <span class="badge" id="mapCoordBadge">X: - mm • Y: - mm</span>
+            <button id="mapZoomBtn" class="btn" type="button" title="Tam tabla veya aktif dosyaya yakınlaştır">Görünüm: Tabla</button>
+          </div>
+        </div>
+        <div class="canvas-box">
+          <canvas id="bedCanvas" width="980" height="560"></canvas>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:rgba(203,213,225,0.45)"></span>Ana Dosya (Kalan)</span>
+          <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Ana Dosya (Tamamlanan)</span>
+          <span class="legend-item"><span class="swatch" style="background:#fb923c"></span>Canlı Kafa İzi</span>
+          <span class="legend-item"><span class="swatch dot-sw" style="background:#22c55e"></span>Anlık Lazer Kafası</span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>Orijin (+)</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Canlı Olay Günlüğü</h2>
+          <span class="badge" id="lastJobBadge">Son İş: -</span>
+        </div>
+        <ul id="eventsList" class="events">
+          <li><span class="ev-time">--:--:--</span><span>İzleme başlatılıyor...</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SEKME 2: HAFIZA & DOSYALAR -->
+    <section id="tab-files" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Anakart Dahili Flash Hafıza Kullanımı</h2>
+          <div class="badges">
+            <span class="badge" id="syncBadge">Önbellek: Bekleniyor</span>
+            <span class="badge" id="flashSummaryBadge">- / - MB</span>
+          </div>
+        </div>
+        <div class="bar-track sm">
+          <div id="flashBarFill" class="bar-fill"></div>
+        </div>
+        <p class="note" id="flashNote">Toplam dosya adedi: - (Birim: Megabayt MB • Register: 0x0405 / 0x0406 / 0x0407)</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Kayıtlı Dosyalar (Slot, Kesim Sayısı, Süre)</h2>
+            <button id="loadFilesBtn" class="btn" type="button">Listeyi Oku / Yenile</button>
+          </div>
+          <div class="toolbar">
+            <input id="fileSearchInput" type="text" placeholder="Dosya adı ara..." style="flex:1;min-width:140px" />
+            <select id="fileSortSelect">
+              <option value="slot-asc">Sırala: Slot (Makine Sırası)</option>
+              <option value="name-asc">Sırala: İsim (A → Z)</option>
+              <option value="name-desc">Sırala: İsim (Z → A)</option>
+              <option value="count-desc">Sırala: En Çok Kesilen</option>
+              <option value="time-desc">Sırala: En Uzun Süre</option>
+              <option value="time-asc">Sırala: En Kısa Süre</option>
+            </select>
+          </div>
+          <div class="table-wrap" style="max-height:420px;overflow-y:auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>Slot</th>
+                  <th>Dosya Adı</th>
+                  <th>Kesim (Adet)</th>
+                  <th>Kayıtlı Süre</th>
+                  <th>Önizleme</th>
+                </tr>
+              </thead>
+              <tbody id="filesTableBody">
+                <tr><td colspan="5" style="color:var(--muted)">Dosyaları görmek için "Listeyi Oku / Yenile" butonuna tıklayın.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note">
+            Bilgi: Buradaki sıralama bu ekran içindir. Ruida anakartının kendi TFT ekranındaki fiziksel sırası slot yazma sırasına bağlıdır (anakartta taşıma/sıralama komutu yoktur).
+          </p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Dosya Çizim Önizlemesi (.rd Vektör)</h2>
+            <span class="badge" id="previewMetaBadge">Seçilmedi</span>
+          </div>
+          <div class="canvas-box">
+            <canvas id="previewCanvas" width="440" height="340"></canvas>
+          </div>
+          <p class="note" id="previewNote">
+            Sol listeden bir dosyanın <strong>Önizle</strong> butonuna tıklayın. (Güvenlik için yeni indirme yalnızca makine boştayken yapılır; indirilenler önbelleğe alınır ve kesim sırasında da anında açılır.)
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKME 3: ÜRETİM GEÇMİŞİ -->
+    <section id="tab-history" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Üretim Özeti</h2>
+          <div class="badges">
+            <select id="historyFilterSelect">
+              <option value="today">Filtre: Sadece Bugün</option>
+              <option value="all">Filtre: Tüm Kayıtlar</option>
+            </select>
+            <a class="btn" href="/api/history.csv" style="text-decoration:none">⬇ Excel / CSV İndir</a>
+          </div>
+        </div>
+        <div class="kpi-grid" style="margin-top:0">
+          <div class="kpi">
+            <div class="kpi-label">Tamamlanan İş</div>
+            <div id="histCount" class="kpi-val">0 adet</div>
+            <div class="kpi-unit">Birim: Adet</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Toplam Kesim Süresi</div>
+            <div id="histTotalTime" class="kpi-val">00:00:00</div>
+            <div class="kpi-unit">Birim: ss:dd:sn</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Ortalama İş Süresi</div>
+            <div id="histAvgTime" class="kpi-val">00:00:00</div>
+            <div class="kpi-unit">Birim: ss:dd:sn</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">En Uzun İş</div>
+            <div id="histMaxTime" class="kpi-val">00:00:00</div>
+            <div class="kpi-unit">Birim: ss:dd:sn</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Tamamlanan İşler Tablosu</h2>
+          <span class="badge">Kayıt: scripts/ruida-history.json</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tarih</th>
+                <th>Dosya (Slot)</th>
+                <th>Başlangıç</th>
+                <th>Bitiş</th>
+                <th>Gerçek Süre</th>
+                <th>Duraklama</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody">
+              <tr><td colspan="6" style="color:var(--muted)">Henüz kayıtlı tamamlanan iş yok. Bir kesim bittiğinde otomatik eklenecektir.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKME 4: TÜP & MAKİNE AYARLARI -->
+    <section id="tab-machine" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Lazer-1 Tüp Ömrü &amp; Optik Bakım Takibi (0x0411)</h2>
+          <span class="badge" id="tubeHoursBadge">- saat</span>
+        </div>
+
+        <div style="margin-bottom:14px">
+          <div class="progress-top" style="margin-bottom:6px">
+            <div style="font-size:14px;font-weight:700" id="tubeLifeText">Tüp Kullanımı: -</div>
+            <div class="pct-sub" id="tubeRemText">Kalan tahmini ömür: -</div>
+          </div>
+          <div class="bar-track sm"><div id="tubeBarFill" class="bar-fill"></div></div>
+        </div>
+
+        <div style="margin-bottom:10px">
+          <div class="progress-top" style="margin-bottom:6px">
+            <div style="font-size:14px;font-weight:700" id="cleanText">Ayna / Lens Temizlik Sayacı: -</div>
+            <button id="resetCleanBtn" class="btn" type="button">✓ Temizlik Yapıldı (Sıfırla)</button>
+          </div>
+          <div class="bar-track sm"><div id="cleanBarFill" class="bar-fill"></div></div>
+        </div>
+
+        <div class="setting-inline">
+          <label>Hedef Tüp Ömrü (saat): <input id="tubeTargetInput" type="number" min="500" max="50000" step="500" /></label>
+          <label>Optik Temizlik Aralığı (saat): <input id="cleanIntervalInput" type="number" min="5" max="500" step="5" /></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Anakarttan Okunan Makine Parametreleri (Salt-Okunur)</h2>
+          <span class="badge">0x00xx Bellek Bloğu</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Parametre</th>
+                <th>Değer</th>
+                <th>Birim / Veri Cinsi</th>
+                <th>Register</th>
+                <th>Açıklama</th>
+              </tr>
+            </thead>
+            <tbody id="machineSettingsBody">
+              <tr><td colspan="5" style="color:var(--muted)">Parametreler okunuyor...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKME 5: TÜM VERİLER & JSON -->
+    <section id="tab-alldata" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Anakarttan Erişilen Tüm Veriler, Birimleri ve Register Kaynakları</h2>
+          <button id="toggleJsonBtn" class="btn" type="button">Ham JSON Göster</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Parametre</th>
+                <th>Anlık Değer</th>
+                <th>Birim / Veri Cinsi</th>
+                <th>Register</th>
+                <th>Açıklama</th>
+              </tr>
+            </thead>
+            <tbody id="dataTableBody">
+              <tr><td colspan="5" style="color:var(--muted)">Veri bekleniyor...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre id="jsonBox" class="json-box"></pre>
+        <p class="note">Bu tablo ve <code>/api/status</code> JSON yapısı, ileride <code>tfr-iot</code> ana paneline entegrasyon için birebir referanstır.</p>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // --- Sekme Yönetimi ---
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        $('tab-' + btn.dataset.tab).classList.add('active');
+        if (btn.dataset.tab === 'history') loadHistory();
+        if (btn.dataset.tab === 'files' && cachedFiles === null) loadFiles();
+      });
+    });
+
+    // --- Formatlayıcılar ---
+    function fmtHMS(totalSec) {
+      if (totalSec === null || totalSec === undefined || totalSec < 0 || !Number.isFinite(totalSec)) return '-';
+      const s = Math.floor(totalSec);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      return [h, m, r].map((n) => String(n).padStart(2, '0')).join(':');
+    }
+
+    function fmtMs(ms) {
+      if (ms === null || ms === undefined || ms < 0) return '-';
+      const s = Math.floor(ms / 1000);
+      const rem = Math.floor(ms % 1000);
+      return fmtHMS(s) + '.' + String(rem).padStart(3, '0');
+    }
+
+    function fmtHoursTr(sec) {
+      if (sec === null || sec === undefined || sec < 0) return '-';
+      const s = Math.floor(sec);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      return h.toLocaleString('tr-TR') + ' sa ' + String(m).padStart(2, '0') + ' dk ' + String(r).padStart(2, '0') + ' sn';
+    }
+
+    function fmtMB(bytes) {
+      if (bytes === null || bytes === undefined) return '-';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '-';
+      return new Date(iso).toLocaleTimeString('tr-TR');
+    }
+
+    const TR_MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    const TR_DAYS = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+
+    function fmtDate(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '-';
+      const day = String(d.getDate()).padStart(2, '0');
+      return day + ' ' + TR_MONTHS[d.getMonth()] + ' ' + d.getFullYear() + ' - ' + TR_DAYS[d.getDay()];
+    }
+
+    // --- Ses & Masaüstü Bildirimleri (Web Audio API) ---
+    let alertsEnabled = localStorage.getItem('ruida_alerts') === '1';
+    let prevRunningState = null;
+    let prevPausedState = false;
+
+    function updateAlertBtn() {
+      const btn = $('alertBtn');
+      btn.textContent = alertsEnabled ? '🔔 Bildirim: Açık' : '🔕 Bildirim: Kapalı';
+      btn.classList.toggle('on', alertsEnabled);
+    }
+    updateAlertBtn();
+
+    function playTone(freqs, dur = 0.16) {
+      if (!alertsEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        freqs.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = f;
+          gain.gain.value = 0.18;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          const start = ctx.currentTime + idx * (dur + 0.06);
+          osc.start(start);
+          osc.stop(start + dur);
+        });
+      } catch {
+        // ignore
+      }
+    }
+
+    function notifyDesktop(title, body) {
+      if (!alertsEnabled) return;
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body });
+      }
+    }
+
+    $('alertBtn').addEventListener('click', async () => {
+      alertsEnabled = !alertsEnabled;
+      localStorage.setItem('ruida_alerts', alertsEnabled ? '1' : '0');
+      if (alertsEnabled) {
+        if ('Notification' in window && Notification.permission === 'default') {
+          await Notification.requestPermission().catch(() => {});
+        }
+        playTone([660, 880], 0.1);
+      }
+      updateAlertBtn();
+    });
+
+    // --- Tüp Ömrü & Temizlik Ayarları (localStorage) ---
+    let tubeTargetHrs = Number(localStorage.getItem('ruida_tube_target') || '8000');
+    let cleanIntervalHrs = Number(localStorage.getItem('ruida_clean_interval') || '40');
+    let lastCleanTubeSec = Number(localStorage.getItem('ruida_last_clean_sec') || '0');
+    let latestLaser1Sec = 0;
+
+    $('tubeTargetInput').value = tubeTargetHrs;
+    $('cleanIntervalInput').value = cleanIntervalHrs;
+
+    $('tubeTargetInput').addEventListener('change', (e) => {
+      tubeTargetHrs = Math.max(500, Number(e.target.value) || 8000);
+      localStorage.setItem('ruida_tube_target', String(tubeTargetHrs));
+      renderTubeCard(latestLaser1Sec);
+    });
+    $('cleanIntervalInput').addEventListener('change', (e) => {
+      cleanIntervalHrs = Math.max(5, Number(e.target.value) || 40);
+      localStorage.setItem('ruida_clean_interval', String(cleanIntervalHrs));
+      renderTubeCard(latestLaser1Sec);
+    });
+    $('resetCleanBtn').addEventListener('click', () => {
+      lastCleanTubeSec = latestLaser1Sec;
+      localStorage.setItem('ruida_last_clean_sec', String(lastCleanTubeSec));
+      renderTubeCard(latestLaser1Sec);
+    });
+
+    function renderTubeCard(laserSec) {
+      if (laserSec === null || laserSec === undefined) return;
+      latestLaser1Sec = laserSec;
+      if (lastCleanTubeSec === 0) {
+        lastCleanTubeSec = laserSec;
+        localStorage.setItem('ruida_last_clean_sec', String(lastCleanTubeSec));
+      }
+      const usedHrs = laserSec / 3600;
+      const pct = Math.min(100, (usedHrs / tubeTargetHrs) * 100);
+      const remHrs = Math.max(0, tubeTargetHrs - usedHrs);
+
+      $('tubeHoursBadge').textContent = usedHrs.toFixed(1) + ' saat';
+      $('tubeLifeText').textContent = 'Tüp Kullanımı: ' + usedHrs.toFixed(1) + ' / ' + tubeTargetHrs.toLocaleString('tr-TR') + ' saat (%' + pct.toFixed(1) + ')';
+      $('tubeRemText').textContent = 'Kalan tahmini ömür: ' + remHrs.toFixed(0) + ' saat';
+      const tb = $('tubeBarFill');
+      tb.style.width = pct + '%';
+      tb.className = 'bar-fill ' + (pct > 85 ? 'danger' : pct > 65 ? 'paused' : 'done');
+
+      const sinceCleanHrs = Math.max(0, (laserSec - lastCleanTubeSec) / 3600);
+      const cleanPct = Math.min(100, (sinceCleanHrs / cleanIntervalHrs) * 100);
+      $('cleanText').textContent =
+        'Son temizlikten beri: ' +
+        sinceCleanHrs.toFixed(1) +
+        ' / ' +
+        cleanIntervalHrs +
+        ' saat' +
+        (cleanPct >= 100 ? ' — ⚠ Temizlik Zamanı Geldi!' : '');
+      const cb = $('cleanBarFill');
+      cb.style.width = cleanPct + '%';
+      cb.className = 'bar-fill ' + (cleanPct >= 100 ? 'danger' : cleanPct >= 75 ? 'paused' : '');
+    }
+
+    // --- Canlı 2D Tabla Haritası (60 FPS Akışkan İnterpolasyon + Ana Dosya Çizimi) ---
+    const mapState = {
+      bedX: 1600,
+      bedY: 1000,
+      trail: [],
+      isRunning: false,
+      isPaused: false,
+      originX: null,
+      originY: null,
+      progressRatio: 0,
+      zoomToFile: false,
+      blueprint: null,
+      blueprintKey: null,
+      blueprintLoading: false,
+      animX: null,
+      animY: null,
+      startX: null,
+      startY: null,
+      targetX: null,
+      targetY: null,
+      lerpStartAt: 0,
+      lerpDurationMs: 600,
+    };
+
+    $('mapZoomBtn').addEventListener('click', () => {
+      mapState.zoomToFile = !mapState.zoomToFile;
+      $('mapZoomBtn').textContent = mapState.zoomToFile ? 'Görünüm: Dosyaya Yakın' : 'Görünüm: Tabla';
+      $('mapZoomBtn').classList.toggle('on', mapState.zoomToFile);
+    });
+
+    function normalizePreviewPath(item) {
+      if (Array.isArray(item)) return { p: 0, pts: item };
+      return item;
+    }
+
+    // Ana dosyanın (.rd) tabla üzerindeki X/Y kaydırmasını (Origin 0x0424/0x0434 + kafa konumuna göre) otomatik hizala
+    function computeBlueprintOffset(bp, originX, originY, headX, headY) {
+      if (!bp || !bp.bounds) return { dx: 0, dy: 0 };
+      const b = bp.bounds;
+      const candidates = [];
+
+      if (originX !== null && originY !== null) {
+        // 1. Varsayılan: Sol-Üst orijin (RDWorks standart)
+        candidates.push({ dx: originX - b.minX, dy: originY - b.minY });
+        // 2. Sağ-Üst orijin
+        candidates.push({ dx: originX - b.maxX, dy: originY - b.minY });
+        // 3. Sol-Alt orijin
+        candidates.push({ dx: originX - b.minX, dy: originY - b.maxY });
+        // 4. Sağ-Alt orijin
+        candidates.push({ dx: originX - b.maxX, dy: originY - b.maxY });
+      }
+      // 5. Mutlak koordinat (ofsetsiz)
+      candidates.push({ dx: 0, dy: 0 });
+
+      if (headX !== null && headY !== null) {
+        const margin = 15;
+        for (const c of candidates) {
+          const x0 = b.minX + c.dx - margin;
+          const x1 = b.maxX + c.dx + margin;
+          const y0 = b.minY + c.dy - margin;
+          const y1 = b.maxY + c.dy + margin;
+          if (headX >= x0 && headX <= x1 && headY >= y0 && headY <= y1) {
+            return c;
+          }
+        }
+      }
+      return candidates[0];
+    }
+
+    async function ensureActiveBlueprint(slot, fileName, isCached, isRunning) {
+      const badge = $('blueprintBadge');
+      if (!slot || !fileName) {
+        badge.textContent = 'Ana Çizim: Dosya yok';
+        return;
+      }
+      const key = slot + ':' + fileName;
+      if (mapState.blueprint && mapState.blueprintKey === key) {
+        const b = mapState.blueprint.bounds;
+        badge.textContent =
+          '✓ Ana Çizim: ' + fileName + (b ? ' (' + b.widthMm.toFixed(0) + '×' + b.heightMm.toFixed(0) + ' mm)' : '');
+        return;
+      }
+
+      // Farklı bir dosyaya geçildiyse önceki dosyanın çizimini temizle
+      if (mapState.blueprintKey !== key) {
+        mapState.blueprint = null;
+        mapState.blueprintKey = null;
+      }
+
+      if (!isCached && isRunning) {
+        badge.textContent = 'Ana Çizim: Kesim bitince otomatik yüklenecek';
+        return;
+      }
+
+      if (mapState.blueprintLoading) return;
+      mapState.blueprintLoading = true;
+      badge.textContent = 'Ana Çizim yükleniyor...';
+      try {
+        const res = await fetch('/api/active-preview', { cache: 'no-store' });
+        const data = await res.json();
+        if (data && data.bounds && Array.isArray(data.paths)) {
+          mapState.blueprint = data;
+          mapState.blueprintKey = key;
+          badge.textContent =
+            '✓ Ana Çizim: ' + fileName + ' (' + data.bounds.widthMm.toFixed(0) + '×' + data.bounds.heightMm.toFixed(0) + ' mm)';
+        } else if (data.blockedByRunning) {
+          badge.textContent = 'Ana Çizim: Kesim bitince otomatik yüklenecek';
+        } else {
+          badge.textContent = 'Ana Çizim: Hazır değil';
+        }
+      } catch {
+        badge.textContent = 'Ana Çizim: Okunamadı';
+      } finally {
+        mapState.blueprintLoading = false;
+      }
+    }
+
+    function updateBedMapTarget(bedX, bedY, posX, posY, trail, isRunning, isPaused, pollMs, originX, originY, pctDone) {
+      mapState.bedX = Math.max(100, bedX || 1600);
+      mapState.bedY = Math.max(100, bedY || 1000);
+      mapState.trail = Array.isArray(trail) ? trail : [];
+      mapState.isRunning = Boolean(isRunning);
+      mapState.isPaused = Boolean(isPaused);
+      mapState.originX = originX;
+      mapState.originY = originY;
+      mapState.progressRatio = pctDone !== null && pctDone !== undefined ? Math.max(0, Math.min(1, pctDone / 100)) : 0;
+
+      if (posX !== null && posY !== null) {
+        if (mapState.animX === null || mapState.animY === null) {
+          mapState.animX = posX;
+          mapState.animY = posY;
+          mapState.startX = posX;
+          mapState.startY = posY;
+          mapState.targetX = posX;
+          mapState.targetY = posY;
+        } else if (posX !== mapState.targetX || posY !== mapState.targetY) {
+          mapState.startX = mapState.animX;
+          mapState.startY = mapState.animY;
+          mapState.targetX = posX;
+          mapState.targetY = posY;
+          mapState.lerpStartAt = performance.now();
+          mapState.lerpDurationMs = Math.max(300, Math.min(1100, (pollMs || 600) * 0.95));
+        }
+      }
+    }
+
+    function renderBedMapFrame(now) {
+      const liveTabActive = $('tab-live').classList.contains('active');
+      if (!document.hidden && liveTabActive) {
+        if (mapState.targetX !== null && mapState.startX !== null) {
+          const t = Math.min(1, Math.max(0, (now - mapState.lerpStartAt) / mapState.lerpDurationMs));
+          const ease = 1 - Math.pow(1 - t, 1.5);
+          mapState.animX = mapState.startX + (mapState.targetX - mapState.startX) * ease;
+          mapState.animY = mapState.startY + (mapState.targetY - mapState.startY) * ease;
+        }
+
+        const canvas = $('bedCanvas');
+        const ctx = canvas.getContext('2d');
+        const W = canvas.width;
+        const H = canvas.height;
+        const padX = 34;
+        const padY = 26;
+        const maxX = mapState.bedX;
+        const maxY = mapState.bedY;
+
+        const bp = mapState.blueprint;
+        const offset = computeBlueprintOffset(bp, mapState.originX, mapState.originY, mapState.targetX, mapState.targetY);
+
+        // Görünüm penceresi: Tam Tabla veya Aktif Dosyaya Yakınlaştır
+        let viewMinX = 0;
+        let viewMinY = 0;
+        let viewW = maxX;
+        let viewH = maxY;
+
+        if (mapState.zoomToFile && bp && bp.bounds) {
+          const margin = Math.max(20, Math.max(bp.bounds.widthMm, bp.bounds.heightMm) * 0.08);
+          viewMinX = bp.bounds.minX + offset.dx - margin;
+          viewMinY = bp.bounds.minY + offset.dy - margin;
+          viewW = Math.max(40, bp.bounds.widthMm + margin * 2);
+          viewH = Math.max(40, bp.bounds.heightMm + margin * 2);
+        }
+
+        const scale = Math.min((W - padX * 2) / viewW, (H - padY * 2) / viewH);
+        const boxW = viewW * scale;
+        const boxH = viewH * scale;
+        const ox = (W - boxW) / 2;
+        const oy = (H - boxH) / 2;
+        const toPxX = (mmX) => ox + (mmX - viewMinX) * scale;
+        const toPxY = (mmY) => oy + (mmY - viewMinY) * scale;
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#0b1220';
+        ctx.fillRect(0, 0, W, H);
+
+        // Izgara
+        const gridStep = viewW <= 450 ? 50 : 100;
+        const startGx = Math.ceil(viewMinX / gridStep) * gridStep;
+        for (let gx = startGx; gx <= viewMinX + viewW; gx += gridStep) {
+          const px = toPxX(gx);
+          ctx.strokeStyle = gx % (gridStep * 2) === 0 ? '#1e293b' : '#141e30';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(px, oy);
+          ctx.lineTo(px, oy + boxH);
+          ctx.stroke();
+        }
+        const startGy = Math.ceil(viewMinY / gridStep) * gridStep;
+        for (let gy = startGy; gy <= viewMinY + viewH; gy += gridStep) {
+          const py = toPxY(gy);
+          ctx.strokeStyle = gy % (gridStep * 2) === 0 ? '#1e293b' : '#141e30';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(ox, py);
+          ctx.lineTo(ox + boxW, py);
+          ctx.stroke();
+        }
+
+        // Çerçeve
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(ox, oy, boxW, boxH);
+
+        // Eksen etiketleri
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px "JetBrains Mono", Consolas, monospace';
+        ctx.fillText(Math.round(viewMinX) + ',' + Math.round(viewMinY), ox + 3, oy - 7);
+        ctx.fillText(Math.round(viewMinX + viewW) + ' mm (X)', ox + boxW - 88, oy - 7);
+        ctx.fillText(Math.round(viewMinY + viewH) + ' mm (Y)', ox + 3, oy + boxH + 15);
+
+        // 1 & 2. KATMAN: Ana Dosyanın Vektör Çizimi (Kalan = soluk gri, Tamamlanan = parlak turkuaz)
+        if (bp && bp.paths && bp.paths.length) {
+          const ratio = mapState.progressRatio;
+
+          // Kalan kısım (tüm dosya silüeti)
+          ctx.strokeStyle = 'rgba(203, 213, 225, 0.34)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          for (const rawItem of bp.paths) {
+            const item = normalizePreviewPath(rawItem);
+            if (item.p <= ratio && ratio > 0) continue;
+            const pts = item.pts;
+            for (let k = 0; k < pts.length; k++) {
+              const px = toPxX(pts[k][0] + offset.dx);
+              const py = toPxY(pts[k][1] + offset.dy);
+              if (k === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+          }
+          ctx.stroke();
+
+          // Tamamlanan kısım (ilerleme oranına kadar parlak mavi/turkuaz)
+          if (ratio > 0) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
+            ctx.lineWidth = 1.45;
+            ctx.beginPath();
+            for (const rawItem of bp.paths) {
+              const item = normalizePreviewPath(rawItem);
+              if (item.p > ratio) continue;
+              const pts = item.pts;
+              for (let k = 0; k < pts.length; k++) {
+                const px = toPxX(pts[k][0] + offset.dx);
+                const py = toPxY(pts[k][1] + offset.dy);
+                if (k === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+            }
+            ctx.stroke();
+          }
+        }
+
+        // Orijin (+) işareti (0x0424 / 0x0434)
+        if (mapState.originX !== null && mapState.originY !== null) {
+          const ux = toPxX(mapState.originX);
+          const uy = toPxY(mapState.originY);
+          if (ux >= ox - 5 && ux <= ox + boxW + 5 && uy >= oy - 5 && uy <= oy + boxH + 5) {
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(ux - 6, uy);
+            ctx.lineTo(ux + 6, uy);
+            ctx.moveTo(ux, uy - 6);
+            ctx.lineTo(ux, uy + 6);
+            ctx.stroke();
+          }
+        }
+
+        // 3. KATMAN: Canlı Lazer Kafa İzi (Turuncu — ana çizimin üstünde net ayrışır)
+        const trail = mapState.trail;
+        if (trail.length > 0) {
+          ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+          ctx.lineWidth = 1.8;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          const lastIdx = trail.length > 1 ? trail.length - 1 : trail.length;
+          for (let idx = 0; idx < lastIdx; idx++) {
+            const px = toPxX(trail[idx][0]);
+            const py = toPxY(trail[idx][1]);
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          if (mapState.animX !== null && mapState.animY !== null) {
+            const hx = toPxX(mapState.animX);
+            const hy = toPxY(mapState.animY);
+            if (lastIdx === 0) ctx.moveTo(hx, hy);
+            else ctx.lineTo(hx, hy);
+          }
+          ctx.stroke();
+        }
+
+        // 4. KATMAN: Akışkan Lazer Kafa İmleci (60 FPS)
+        if (mapState.animX !== null && mapState.animY !== null) {
+          const cx = toPxX(mapState.animX);
+          const cy = toPxY(mapState.animY);
+
+          ctx.strokeStyle = mapState.isRunning && !mapState.isPaused ? 'rgba(34, 197, 94, 0.24)' : 'rgba(245, 158, 11, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(ox, cy);
+          ctx.lineTo(ox + boxW, cy);
+          ctx.moveTo(cx, oy);
+          ctx.lineTo(cx, oy + boxH);
+          ctx.stroke();
+
+          if (mapState.isRunning && !mapState.isPaused) {
+            const pulse = 9 + Math.sin(now / 260) * 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+            ctx.fill();
+          }
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+          ctx.fillStyle = mapState.isRunning && !mapState.isPaused ? '#22c55e' : '#f59e0b';
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          const lbl = mapState.animX.toFixed(1) + ', ' + mapState.animY.toFixed(1) + ' mm';
+          const lx = cx + 12 + 106 > ox + boxW ? cx - 114 : cx + 12;
+          const ly = cy - 10 < oy + 14 ? cy + 18 : cy - 10;
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = 'bold 11.5px "JetBrains Mono", Consolas, monospace';
+          ctx.fillText(lbl, lx, ly);
+        }
+      }
+      requestAnimationFrame(renderBedMapFrame);
+    }
+    requestAnimationFrame(renderBedMapFrame);
+
+    // --- .rd Vektör Önizleme Çizici ---
+    function drawRdPreview(preview) {
+      const canvas = $('previewCanvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#0b1220';
+      ctx.fillRect(0, 0, W, H);
+
+      if (!preview || !preview.bounds || !preview.paths || !preview.paths.length) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '13px sans-serif';
+        ctx.fillText('Vektör çizim verisi bulunamadı.', 24, H / 2);
+        return;
+      }
+
+      const b = preview.bounds;
+      const pad = 24;
+      const bw = Math.max(1, b.widthMm);
+      const bh = Math.max(1, b.heightMm);
+      const scale = Math.min((W - pad * 2) / bw, (H - pad * 2) / bh);
+      const ox = (W - bw * scale) / 2;
+      const oy = (H - bh * scale) / 2;
+
+      // Bounding box
+      ctx.strokeStyle = '#1e293b';
+      ctx.strokeRect(ox, oy, bw * scale, bh * scale);
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (const rawItem of preview.paths) {
+        const pts = normalizePreviewPath(rawItem).pts;
+        for (let k = 0; k < pts.length; k++) {
+          const px = ox + (pts[k][0] - b.minX) * scale;
+          const py = oy + (pts[k][1] - b.minY) * scale;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px monospace';
+      ctx.fillText(b.widthMm.toFixed(1) + ' × ' + b.heightMm.toFixed(1) + ' mm  (' + preview.pathCount + ' yol)', 10, H - 8);
+    }
+
+    // --- Tablo Üreticileri ---
+    function renderMachineSettings(hw) {
+      const rows = [
+        ['Tabla Boyutu (X × Y)', (hw.bedSizeXmm ?? '-') + ' × ' + (hw.bedSizeYmm ?? '-') + ' mm', 'Milimetre (mm) [ham: µm]', '0x0026 / 0x0036', 'Makinenin maksimum kesim alanı genişlik ve yüksekliği'],
+        ['Boşta Hareket Hızı (G0)', hw.g0VelocityMms !== null ? hw.g0VelocityMms + ' mm/s' : '-', 'mm/saniye [ham: µm/s]', '0x0005', 'Lazer ateşlemeden eksenler arası geçiş hızı'],
+        ['Sıfırlama (Home) Hızı', hw.homeVelocityMms !== null ? hw.homeVelocityMms + ' mm/s' : '-', 'mm/saniye [ham: µm/s]', '0x000C', 'Makine açılışta/reset anında orijine dönme hızı'],
+        ['X Ekseni Max Hız / İvme', (hw.maxVelXMms ?? '-') + ' mm/s  •  ' + (hw.maxAccXMms2 ?? '-') + ' mm/s²', 'mm/s ve mm/s²', '0x0023 / 0x0025', 'X ekseni (kafa) hız ve ivmelenme üst sınırları'],
+        ['Y Ekseni Max Hız / İvme', (hw.maxVelYMms ?? '-') + ' mm/s  •  ' + (hw.maxAccYMms2 ?? '-') + ' mm/s²', 'mm/s ve mm/s²', '0x0033 / 0x0035', 'Y ekseni (köprü) hız ve ivmelenme üst sınırları'],
+        ['Lazer-1 PWM Frekansı', hw.pwmFreq1Hz !== null ? (hw.pwmFreq1Hz / 1000).toFixed(1) + ' kHz (' + hw.pwmFreq1Hz + ' Hz)' : '-', 'Hertz (Hz / kHz)', '0x0011', 'Cam tüpler için tipik 20 kHz, RF lazer için 5 kHz'],
+        ['Lazer-1 Güç Limitleri', hw.minPower1Pct !== null ? '%' + hw.minPower1Pct + ' – %' + hw.maxPower1Pct : '-', 'Yüzde (%)', '0x0012 / 0x0013', 'Anakart izin verilen minimum ve maksimum lazer gücü'],
+        ['IO / Koruma Bayrakları', hw.ioEnableHex ? hw.ioEnableHex + ' (dec: ' + hw.ioEnableRaw + ', bin: ' + hw.ioEnableRaw.toString(2).padStart(8, '0') + ')' : '-', 'Bitmask (hex / binary)', '0x0004', 'Su koruma, kapak koruma ve hava (Wind) çıkış ayar bitleri'],
+      ];
+      $('machineSettingsBody').innerHTML = rows
+        .map(
+          ([n, v, u, r, d]) =>
+            '<tr><td><strong>' + n + '</strong></td><td class="val">' + v + '</td><td class="unit"><span class="unit-tag">' + u + '</span></td><td class="reg">' + r + '</td><td class="desc">' + d + '</td></tr>',
+        )
+        .join('');
+    }
+
+    function buildAllDataRows(payload) {
+      const l = payload.live;
+      const hw = payload.hardware;
+      const rows = [
+        { section: '1. Aktif İş ve İlerleme Verileri' },
+        { name: 'Makine Çalışma Durumu', val: l.statusLabel + (l.statusHex ? ' (' + l.statusHex + ')' : ''), unit: 'Durum / Bitmask', reg: '0x0400', desc: 'BIT0=Çalışıyor, BIT1=Duraklatıldı, ikisi de 0 ise Beklemede' },
+        { name: 'Aktif Seçili / Çalışan Dosya', val: (l.activeFileName || '-') + (l.activeSlot ? ' (Slot #' + l.activeSlot + ')' : ''), unit: 'Metin (ASCII) + Slot No', reg: '0x0605 + 0xE8 0x01', desc: 'Makinede seçili veya şu an kesilen dosya adı ve hafıza slotu' },
+        { name: 'Aktif Dosya Kesim Adedi', val: l.activeFileCount !== null ? l.activeFileCount + ' adet' : '-', unit: 'Adet (tam sayı)', reg: '0x0460 + slot', desc: 'Bu dosyanın bugüne kadar kaç kez kesildiği' },
+        { name: 'Tamamlanma Oranı', val: l.progressPercent !== null ? '%' + l.progressPercent.toFixed(2) : '-', unit: 'Yüzde (%)', reg: '0x0621 ÷ 0x0620', desc: 'Ruida TFT ekranındaki loading bar doluluk oranı' },
+        { name: 'Kalan İş Oranı', val: l.remainingPercent !== null ? '%' + l.remainingPercent.toFixed(2) : '-', unit: 'Yüzde (%)', reg: '100 - %', desc: 'İşin tamamlanmasına kalan yüzdelik dilim' },
+        { name: 'İşlenen / Toplam Veri Birimi', val: l.progressTotal > 0 ? l.progressDone.toLocaleString('tr-TR') + ' / ' + l.progressTotal.toLocaleString('tr-TR') : '-', unit: 'Birim / Adım (tam sayı)', reg: '0x0621 / 0x0620', desc: 'Aktif dosyadan işlenen ve toplam ilerleme adımı' },
+        { name: 'Aktif İş Geçen Süre', val: l.activeElapsedMs !== null ? fmtHMS(l.activeElapsedMs / 1000) + ' (' + l.activeElapsedMs.toLocaleString('tr-TR') + ' ms)' : '-', unit: 'Milisaniye (ms) → ss:dd:sn', reg: '0x0617', desc: 'Anakartın tuttuğu gerçek aktif kesim süresi' },
+        { name: 'Tahmini Kalan Süre', val: l.estRemainingMs === null ? '-' : l.estRemainingMs === 0 ? '00:00:00 (Bitti)' : '~' + fmtHMS(l.estRemainingMs / 1000) + ' (' + fmtTime(l.estFinishIso) + ')', unit: 'Saniye (sn) → ss:dd:sn', reg: 'Orantılı Hesap', desc: 'Geçen süre ve anlık ilerleme oranına göre tahmini kalan süre' },
+        { name: 'Son Biten İş Süresi', val: l.lastJobDurationMs !== null ? fmtMs(l.lastJobDurationMs) + (l.lastJobRawZeroWhileRunning ? ' (önceki)' : '') : l.isRunning ? 'İş bitince güncellenir' : '-', unit: 'Milisaniye (ms) → ss:dd:sn.ms', reg: '0x0408', desc: 'Tamamlanan son kesimin 1 ms hassasiyetli kesin süresi' },
+
+        { section: '2. Anlık Kafa Pozisyonu & Tabla' },
+        { name: 'Anlık X Ekseni Konumu', val: l.posXmm !== null ? l.posXmm.toFixed(3) + ' mm' : '-', unit: 'Milimetre (mm) [ham: µm]', reg: '0x0421', desc: 'Lazer kafasının yatay (X) pozisyonu' },
+        { name: 'Anlık Y Ekseni Konumu', val: l.posYmm !== null ? l.posYmm.toFixed(3) + ' mm' : '-', unit: 'Milimetre (mm) [ham: µm]', reg: '0x0431', desc: 'Lazer kafasının dikey (Y) pozisyonu' },
+        { name: 'Kullanıcı Orijini (X / Y)', val: l.originXmm !== null && l.originYmm !== null ? l.originXmm.toFixed(2) + ' / ' + l.originYmm.toFixed(2) + ' mm' : '-', unit: 'Milimetre (mm) [ham: µm]', reg: '0x0424 / 0x0434', desc: 'Paneldeki Origin tuşu ile belirlenen iş başlangıç noktası' },
+        { name: 'Tabla Boyutu (X × Y)', val: hw.bedSizeXmm + ' × ' + hw.bedSizeYmm + ' mm', unit: 'Milimetre (mm) [ham: µm]', reg: '0x0026 / 0x0036', desc: 'Anakartta tanımlı çalışma alanı sınırları' },
+
+        { section: '3. Kümülatif Sayaçlar ve Tüp Ömrü' },
+        { name: 'Toplam Tamamlanan İş', val: l.totalWorkCount !== null ? l.totalWorkCount.toLocaleString('tr-TR') + ' adet' : '-', unit: 'Adet (tam sayı)', reg: '0x0403', desc: 'Makinede bugüne kadar bitirilen toplam iş sayısı' },
+        { name: 'Toplam Çalışma Süresi', val: fmtHoursTr(l.totalWorkTimeSec), unit: 'Saniye (sn) → saat/dk', reg: '0x0402', desc: 'Makinenin kesim/işlem yaptığı toplam süre' },
+        { name: 'Lazer-1 Tüp Ateşleme Süresi', val: fmtHoursTr(l.laser1OnTimeSec), unit: 'Saniye (sn) → saat/dk', reg: '0x0411', desc: '1. lazer tüpünün aktif ışık verdiği toplam süre' },
+        { name: 'Lazer-2 Tüp Ateşleme Süresi', val: fmtHoursTr(l.laser2OnTimeSec), unit: 'Saniye (sn) → saat/dk', reg: '0x0412', desc: '2. lazer tüpünün aktif ışık verdiği toplam süre' },
+        { name: 'Makine Toplam Açık Kalma', val: fmtHoursTr(l.totalOpenTimeSec), unit: 'Saniye (sn) → saat/dk', reg: '0x0401', desc: 'Anakartın güç altında kaldığı toplam süre' },
+
+        { section: '4. Dahili Hafıza, Ağ ve Anakart' },
+        { name: 'Hafızadaki Dosya Sayısı', val: l.memoryFileCount !== null ? l.memoryFileCount + ' dosya' : '-', unit: 'Adet (dosya)', reg: '0x0405', desc: 'Anakart dahili hafızasında kayıtlı dosya adedi' },
+        { name: 'Dahili Hafıza (Boş / Toplam)', val: l.freeFlashBytes !== null && l.totalFlashBytes !== null ? fmtMB(l.freeFlashBytes) + ' / ' + fmtMB(l.totalFlashBytes) : '-', unit: 'Megabayt (MB) [ham: bayt]', reg: '0x0407 / 0x0406', desc: 'Anakart dahili flash depolama boş ve toplam alanı' },
+        { name: 'Anakart Firmware Sürümü', val: hw.firmware || '-', unit: 'Metin (ASCII)', reg: '0x057F', desc: 'RDC6442G anakart yazılım sürümü' },
+        { name: 'Anakart Kimliği (Card ID)', val: hw.cardId || '-', unit: 'Hex Kimlik (5 bayt)', reg: '0x057E', desc: 'Donanım modeli tanımlayıcı kodu' },
+        { name: 'Ağ Gecikmesi / Port Tutma', val: l.latencyMs !== null ? l.latencyMs + ' ms / ' + (l.socketHoldMs ?? 0) + ' ms' : '-', unit: 'Milisaniye (ms)', reg: 'UDP 50200/40200', desc: 'Port 40200 tur başına yalnızca bu süre kadar açık kalır' },
+      ];
+
+      return rows
+        .map((r) =>
+          r.section
+            ? '<tr class="section-row"><td colspan="5">' + r.section + '</td></tr>'
+            : '<tr><td><strong>' + r.name + '</strong></td><td class="val">' + r.val + '</td><td class="unit"><span class="unit-tag">' + r.unit + '</span></td><td class="reg">' + r.reg + '</td><td class="desc">' + r.desc + '</td></tr>',
+        )
+        .join('');
+    }
+
+    // --- Ana Render ---
+    function render(data) {
+      const l = data.live;
+      const hw = data.hardware;
+      const cfg = data.config;
+
+      // Durum geçiş alarmları (İş Bitti / Durakladı)
+      if (prevRunningState === true && l.isRunning === false && l.online && !l.portBusy) {
+        playTone([523, 659, 784], 0.14);
+        notifyDesktop('Ruida Lazer • İş Tamamlandı!', (l.activeFileName || 'Kesim') + ' tamamlandı.');
+        loadHistory();
+      }
+      if (l.isRunning && !prevPausedState && l.isPaused) {
+        playTone([440, 440, 330], 0.18);
+        notifyDesktop('Ruida Lazer • UYARI: Duraklatıldı!', 'Makine kesim sırasında duraklatıldı — kontrol edin.');
+      }
+      if (l.online && !l.portBusy) {
+        prevRunningState = l.isRunning;
+        prevPausedState = l.isPaused;
+      }
+
+      // Dinamik Sekme Başlığı (2. ekranda / arka planda göz ucuyla takip)
+      if (!l.online && !l.portBusy) {
+        document.title = 'Bağlantı Yok • Ruida';
+      } else if (l.isPaused) {
+        document.title = '[DURAKLADI %' + (l.progressPercent ?? 0).toFixed(0) + '] Ruida';
+      } else if (l.isRunning && l.progressPercent !== null) {
+        const rem = l.estRemainingMs > 0 ? fmtHMS(l.estRemainingMs / 1000).replace(/^00:/, '') : '';
+        document.title = '[%' + l.progressPercent.toFixed(1) + '] ' + (rem ? rem + ' • ' : '') + (l.activeFileName || 'Ruida');
+      } else {
+        document.title = 'Hazır • Ruida RDC6442G';
+      }
+
+      $('subHeader').textContent =
+        'Hedef: ' + cfg.host + ':' + cfg.udpPort + ' • Tarama: ' + ((l.currentPollMs || cfg.activePollMs) / 1000).toFixed(1) + ' sn • RDWorks uyumlu kısa-açma soket modu';
+      $('fwBadge').textContent = 'Firmware: ' + (hw.firmware || '-');
+      $('clockBadge').textContent = fmtTime(l.updatedAt);
+
+      $('busyBanner').classList.toggle('show', Boolean(l.portBusy));
+
+      const pauseBtn = $('pauseBtn');
+      pauseBtn.textContent = l.pausedByUser ? 'İzlemeyi Sürdür' : 'İzlemeyi Beklet';
+      pauseBtn.classList.toggle('warn-btn', Boolean(l.pausedByUser));
+
+      // Makine kontrol butonlarını duruma göre etkinleştir / kilitle
+      const canControl = Boolean(l.online && !l.portBusy && !l.pausedByUser);
+      updateControlButtons(canControl, Boolean(l.isRunning), Boolean(l.isPaused));
+
+      const dot = $('connDot');
+      if (l.pausedByUser) {
+        dot.className = 'dot warn';
+        $('connText').textContent = 'Duraklatıldı (Port Boş)';
+      } else if (l.portBusy) {
+        dot.className = 'dot warn';
+        $('connText').textContent = 'RDWorks Aktif • Bekleniyor';
+      } else if (l.online) {
+        dot.className = 'dot ' + (l.isPaused ? 'warn' : 'ok');
+        $('connText').textContent = 'Bağlı (' + (l.socketHoldMs ?? 0) + ' ms/tur)';
+      } else {
+        dot.className = 'dot err';
+        $('connText').textContent = 'Bağlantı Yok';
+      }
+
+      // Aktif dosya rozeti & Progress bar
+      $('activeFileBadge').textContent = l.activeFileName
+        ? 'Aktif Dosya: ' + l.activeFileName + ' (#' + l.activeSlot + (l.activeFileCount !== null ? ' • ' + l.activeFileCount + 'x' : '') + ')'
+        : 'Aktif Dosya: -';
+      $('stepBadge').textContent =
+        l.progressTotal > 0
+          ? 'Veri Adımı: ' + l.progressDone.toLocaleString('tr-TR') + ' / ' + l.progressTotal.toLocaleString('tr-TR')
+          : 'Veri Adımı: -';
+
+      const pct = l.progressPercent ?? 0;
+      $('pctBig').textContent = l.progressPercent !== null ? '%' + pct.toFixed(2) : '%-';
+      $('pctBig').className = 'pct-big' + (pct >= 100 && !l.isRunning ? ' done' : '');
+      $('pctSub').innerHTML =
+        l.remainingPercent !== null
+          ? 'Tamamlanmasına kalan: <strong>%' + l.remainingPercent.toFixed(2) + '</strong>'
+          : 'İlerleme verisi yok';
+
+      const barFill = $('barFill');
+      barFill.style.width = pct + '%';
+      barFill.className = 'bar-fill' + (l.isPaused ? ' paused' : pct >= 100 && !l.isRunning ? ' done' : '');
+
+      // KPI Kartları
+      const kpiStatus = $('kpiStatus');
+      kpiStatus.textContent = l.statusLabel;
+      kpiStatus.className =
+        'kpi-val ' + (!l.online ? 'status-offline' : l.isPaused ? 'status-paused' : l.isRunning ? 'status-running' : 'status-idle');
+      $('kpiStatusUnit').textContent = 'Birim: Durum / Bitmask (' + (l.statusHex || '-') + ')';
+
+      $('kpiElapsed').textContent = l.activeElapsedMs !== null ? fmtHMS(l.activeElapsedMs / 1000) : '-';
+
+      if (l.estRemainingMs === null) {
+        $('kpiRem').textContent = '-';
+        $('kpiEta').textContent = 'Tahmini Bitiş Saati: -';
+      } else if (l.estRemainingMs === 0) {
+        $('kpiRem').textContent = '00:00:00';
+        $('kpiEta').textContent = 'İş tamamlandı';
+      } else {
+        $('kpiRem').textContent = '~' + fmtHMS(l.estRemainingMs / 1000);
+        $('kpiEta').textContent = 'Tahmini Bitiş Saati: ' + fmtTime(l.estFinishIso);
+      }
+
+      $('kpiXY').textContent =
+        l.posXmm !== null && l.posYmm !== null ? l.posXmm.toFixed(1) + ' / ' + l.posYmm.toFixed(1) + ' mm' : '- / -';
+
+      $('lastJobBadge').textContent =
+        'Son İş: ' + (l.lastJobDurationMs ? fmtHMS(l.lastJobDurationMs / 1000) : '-');
+
+      // 2D Harita (60 FPS akışkan hedef güncelleme + ana dosya çizimi)
+      $('mapTitle').textContent = 'Canlı 2D Tabla & Kafa İzi (' + hw.bedSizeXmm + ' × ' + hw.bedSizeYmm + ' mm)';
+      $('mapCoordBadge').textContent =
+        l.posXmm !== null && l.posYmm !== null
+          ? 'X: ' + l.posXmm.toFixed(2) + ' mm • Y: ' + l.posYmm.toFixed(2) + ' mm'
+          : 'X: - mm • Y: - mm';
+      updateBedMapTarget(
+        hw.bedSizeXmm,
+        hw.bedSizeYmm,
+        l.posXmm,
+        l.posYmm,
+        data.trail,
+        l.isRunning,
+        l.isPaused,
+        l.currentPollMs,
+        l.originXmm,
+        l.originYmm,
+        l.progressPercent,
+      );
+      ensureActiveBlueprint(l.activeSlot, l.activeFileName, l.activePreviewCached, l.isRunning);
+
+      // Flash Hafıza Doluluk & Arka Plan Önbellek Senkronizasyon Durumu
+      if (data.sync) {
+        $('syncBadge').textContent = 'Önbellek: ' + (data.sync.statusText || '-');
+      }
+      if (l.totalFlashBytes && l.freeFlashBytes !== null) {
+        const used = Math.max(0, l.totalFlashBytes - l.freeFlashBytes);
+        const usedPct = Math.min(100, (used / l.totalFlashBytes) * 100);
+        $('flashSummaryBadge').textContent = fmtMB(used) + ' / ' + fmtMB(l.totalFlashBytes) + ' (%' + usedPct.toFixed(1) + ' dolu)';
+        const fb = $('flashBarFill');
+        fb.style.width = usedPct + '%';
+        fb.className = 'bar-fill ' + (usedPct > 85 ? 'danger' : usedPct > 65 ? 'paused' : '');
+        $('flashNote').textContent =
+          'Kayıtlı dosya: ' + (l.memoryFileCount ?? '-') + ' adet  •  Boş alan: ' + fmtMB(l.freeFlashBytes) + ' (Birim: Megabayt MB • Register: 0x0405 / 0x0406 / 0x0407)';
+      }
+
+      // Tüp & Makine Ayarları
+      renderTubeCard(l.laser1OnTimeSec);
+      renderMachineSettings(hw);
+
+      // Tüm Veriler Tablosu & JSON
+      $('dataTableBody').innerHTML = buildAllDataRows(data);
+      const jsonBox = $('jsonBox');
+      if (jsonBox.classList.contains('open')) {
+        jsonBox.textContent = JSON.stringify(data, null, 2);
+      }
+
+      // Olaylar
+      if (data.events && data.events.length) {
+        $('eventsList').innerHTML = data.events
+          .map(
+            (e) =>
+              '<li class="' +
+              (e.level === 'warn' ? 'ev-warn' : e.level === 'ok' ? 'ev-ok' : '') +
+              '"><span class="ev-time">' +
+              fmtTime(e.at) +
+              '</span><span>' +
+              e.text +
+              '</span></li>',
+          )
+          .join('');
+      }
+    }
+
+    // --- Hafıza Dosyaları & Önizleme ---
+    let cachedFiles = null;
+
+    function renderFilesTable() {
+      const tbody = $('filesTableBody');
+      if (!cachedFiles) return;
+      const q = ($('fileSearchInput').value || '').trim().toLowerCase();
+      const sort = $('fileSortSelect').value;
+
+      let list = cachedFiles.filter((f) => !q || f.name.toLowerCase().includes(q) || String(f.slot).includes(q));
+      list = [...list].sort((a, b) => {
+        if (sort === 'name-asc') return a.name.localeCompare(b.name, 'tr');
+        if (sort === 'name-desc') return b.name.localeCompare(a.name, 'tr');
+        if (sort === 'count-desc') return (b.cutCount - a.cutCount) || (a.slot - b.slot);
+        if (sort === 'time-desc') return (b.runtimeMs - a.runtimeMs) || (a.slot - b.slot);
+        if (sort === 'time-asc') return (a.runtimeMs - b.runtimeMs) || (a.slot - b.slot);
+        return a.slot - b.slot;
+      });
+
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted)">Eşleşen dosya bulunamadı.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list
+        .map(
+          (f) =>
+            '<tr class="' +
+            (f.isActive ? 'active-file-row' : '') +
+            '">' +
+            '<td class="reg">#' +
+            String(f.slot).padStart(2, '0') +
+            '</td>' +
+            '<td><strong>' +
+            f.name +
+            '</strong>' +
+            (f.isActive ? ' <span class="unit-tag" style="color:#86efac">AKTİF</span>' : '') +
+            '</td>' +
+            '<td class="val">' +
+            f.cutCount +
+            '</td>' +
+            '<td class="val">' +
+            (f.runtimeMs > 0 ? fmtHMS(f.runtimeMs / 1000) : '00:00:00') +
+            '</td>' +
+            '<td><button class="btn preview-btn" data-slot="' +
+            f.slot +
+            '" data-name="' +
+            f.name +
+            '">' +
+            (f.previewCached ? '👁 Önizle (Hızlı)' : '👁 Önizle') +
+            '</button></td>' +
+            '</tr>',
+        )
+        .join('');
+
+      tbody.querySelectorAll('.preview-btn').forEach((btn) => {
+        btn.addEventListener('click', () => loadPreview(Number(btn.dataset.slot), btn.dataset.name, btn));
+      });
+    }
+
+    async function loadFiles() {
+      const btn = $('loadFilesBtn');
+      btn.disabled = true;
+      btn.textContent = 'Okunuyor...';
+      try {
+        const res = await fetch('/api/files', { cache: 'no-store' });
+        const data = await res.json();
+        if (data.portBusy) {
+          $('filesTableBody').innerHTML =
+            '<tr><td colspan="5" style="color:#fde68a">UDP 40200 portu RDWorks tarafından kullanılıyor. İşlem bitince tekrar deneyin.</td></tr>';
+        } else {
+          cachedFiles = data.files || [];
+          renderFilesTable();
+        }
+      } catch (err) {
+        $('filesTableBody').innerHTML = '<tr><td colspan="5" style="color:#fca5a5">Hata: ' + err.message + '</td></tr>';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Listeyi Oku / Yenile';
+      }
+    }
+
+    async function loadPreview(slot, name, btn) {
+      btn.disabled = true;
+      $('previewMetaBadge').textContent = 'İndiriliyor: ' + name + '...';
+      $('previewNote').textContent = 'Anakarttan #' + slot + ' (' + name + ') vektör verisi okunuyor...';
+      try {
+        const res = await fetch('/api/file-preview?slot=' + slot + '&name=' + encodeURIComponent(name), { cache: 'no-store' });
+        const data = await res.json();
+        if (data.blockedByRunning || data.portBusy || data.error) {
+          $('previewMetaBadge').textContent = 'Beklemede';
+          $('previewNote').textContent = data.message || data.error;
+          return;
+        }
+        drawRdPreview(data);
+        const dim = data.bounds ? data.bounds.widthMm.toFixed(1) + ' × ' + data.bounds.heightMm.toFixed(1) + ' mm' : '-';
+        $('previewMetaBadge').textContent = '#' + slot + ' ' + data.name + ' • ' + dim;
+        $('previewNote').textContent =
+          'Boyut: ' +
+          dim +
+          '  •  Yol sayısı: ' +
+          data.pathCount +
+          '  •  Dosya boyutu: ' +
+          (data.rawBytes / 1024).toFixed(1) +
+          ' KB' +
+          (data.fromCache ? ' (önbellekten)' : ' (anakarttan indirildi)');
+        if (cachedFiles) {
+          const item = cachedFiles.find((f) => f.slot === slot);
+          if (item) item.previewCached = true;
+          renderFilesTable();
+        }
+      } catch (err) {
+        $('previewMetaBadge').textContent = 'Hata';
+        $('previewNote').textContent = 'Önizleme alınamadı: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    $('loadFilesBtn').addEventListener('click', loadFiles);
+    $('fileSearchInput').addEventListener('input', renderFilesTable);
+    $('fileSortSelect').addEventListener('change', renderFilesTable);
+
+    // --- Üretim Geçmişi ---
+    let historyItems = [];
+
+    function renderHistory() {
+      const mode = $('historyFilterSelect').value;
+      const todayKey = fmtDate(new Date().toISOString());
+      const filtered = mode === 'today' ? historyItems.filter((j) => fmtDate(j.finishedAt) === todayKey) : historyItems;
+
+      const count = filtered.length;
+      const totalMs = filtered.reduce((acc, j) => acc + (j.durationMs || 0), 0);
+      const maxMs = filtered.reduce((acc, j) => Math.max(acc, j.durationMs || 0), 0);
+      const avgMs = count > 0 ? totalMs / count : 0;
+
+      $('histCount').textContent = count + ' adet';
+      $('histTotalTime').textContent = fmtHMS(totalMs / 1000);
+      $('histAvgTime').textContent = fmtHMS(avgMs / 1000);
+      $('histMaxTime').textContent = fmtHMS(maxMs / 1000);
+
+      const tbody = $('historyTableBody');
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted)">Seçili aralıkta tamamlanan iş kaydı yok.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map(
+          (j) =>
+            '<tr>' +
+            '<td class="reg">' + fmtDate(j.finishedAt) + '</td>' +
+            '<td><strong>' + (j.fileName || '-') + '</strong>' + (j.slot ? ' <span class="reg">(#' + j.slot + ')</span>' : '') + '</td>' +
+            '<td class="val">' + fmtTime(j.startedAt) + '</td>' +
+            '<td class="val">' + fmtTime(j.finishedAt) + '</td>' +
+            '<td class="val">' + fmtMs(j.durationMs) + '</td>' +
+            '<td class="val">' + (j.pauseCount ?? 0) + '</td>' +
+            '</tr>',
+        )
+        .join('');
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch('/api/history', { cache: 'no-store' });
+        const data = await res.json();
+        historyItems = data.items || [];
+        renderHistory();
+      } catch {
+        // ignore
+      }
+    }
+    $('historyFilterSelect').addEventListener('change', renderHistory);
+
+    // --- Makine Kontrolü (2 Adımlı Güvenli Onay: Pause / Resume / Stop) ---
+    const ctrlDefs = {
+      pause: { el: $('ctrlPauseBtn'), idleText: '⏸ İşi Duraklat', armText: '⚠ Duraklat? Tekrar Tıkla' },
+      resume: { el: $('ctrlResumeBtn'), idleText: '▶ Devam Et', armText: '⚠ Devam Et? Tekrar Tıkla' },
+      stop: { el: $('ctrlStopBtn'), idleText: '⏹ İşi Durdur', armText: '⚠ İPTAL ET? Tekrar Tıkla' },
+    };
+    let armedAction = null;
+    let armTimer = null;
+
+    function disarmControl() {
+      if (armTimer) clearTimeout(armTimer);
+      armTimer = null;
+      armedAction = null;
+      Object.values(ctrlDefs).forEach((d) => {
+        d.el.classList.remove('armed');
+        d.el.textContent = d.idleText;
+      });
+    }
+
+    function updateControlButtons(canControl, isRunning, isPaused) {
+      ctrlDefs.pause.el.disabled = !(canControl && isRunning && !isPaused);
+      ctrlDefs.resume.el.disabled = !(canControl && isRunning && isPaused);
+      ctrlDefs.stop.el.disabled = !(canControl && (isRunning || isPaused));
+      if (armedAction && ctrlDefs[armedAction].el.disabled) {
+        disarmControl();
+      }
+    }
+
+    async function handleControlClick(action) {
+      const def = ctrlDefs[action];
+      if (!def || def.el.disabled) return;
+
+      if (armedAction !== action) {
+        disarmControl();
+        armedAction = action;
+        def.el.classList.add('armed');
+        def.el.textContent = def.armText;
+        $('controlMsg').textContent = 'Onaylamak için 4 sn içinde tekrar tıklayın...';
+        armTimer = setTimeout(() => {
+          disarmControl();
+          $('controlMsg').textContent = 'Güvenlik: Komut göndermek için 2 kez tıklayın.';
+        }, 4000);
+        return;
+      }
+
+      disarmControl();
+      $('controlMsg').textContent = 'Komut gönderiliyor...';
+      try {
+        const res = await fetch('/api/control', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          $('controlMsg').textContent = 'Komut gönderildi ✓' + (data.ack ? ' (Makine onayladı)' : '');
+          setTimeout(tick, 250);
+        } else {
+          $('controlMsg').textContent = 'Gönderilemedi: ' + (data.error || 'Bilinmeyen hata');
+        }
+      } catch (err) {
+        $('controlMsg').textContent = 'Bağlantı hatası: ' + err.message;
+      }
+    }
+
+    ctrlDefs.pause.el.addEventListener('click', () => handleControlClick('pause'));
+    ctrlDefs.resume.el.addEventListener('click', () => handleControlClick('resume'));
+    ctrlDefs.stop.el.addEventListener('click', () => handleControlClick('stop'));
+
+    // --- Diğer Butonlar ---
+    $('pauseBtn').addEventListener('click', async () => {
+      await fetch('/api/toggle-pause', { method: 'POST' }).catch(() => {});
+      tick();
+    });
+
+    $('toggleJsonBtn').addEventListener('click', () => {
+      const box = $('jsonBox');
+      const open = box.classList.toggle('open');
+      $('toggleJsonBtn').textContent = open ? 'Ham JSON Gizle' : 'Ham JSON Göster';
+      if (open) tick();
+    });
+
+    // --- Canlı Döngü ---
+    async function tick() {
+      try {
+        const res = await fetch('/api/status', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        render(data);
+      } catch {
+        $('connDot').className = 'dot err';
+        $('connText').textContent = 'Sunucu Kapalı';
+      }
+    }
+
+    tick();
+    loadHistory();
+    setInterval(tick, 600);
+  </script>
+</body>
+</html>
