@@ -1,4 +1,36 @@
 import { getIcon } from './icons.js';
+
+// Eski tablet tarayıcıları (Android 5.0 WebView / Chrome < 43 / eski Safari) için
+// classList.toggle(cls, force) 2. parametre uyumluluk yaması:
+// Bazı eski tarayıcılar force=true/false değerini yok sayıp sınıfı her çağrıda tersine çevirir.
+(function ensureClassListToggleForceSupport() {
+  try {
+    const probe = document.createElement('div');
+    probe.classList.add('tfr-probe');
+    probe.classList.toggle('tfr-probe', true);
+    const keepsOnTrue = probe.classList.contains('tfr-probe');
+    probe.classList.toggle('tfr-probe', false);
+    const removesOnFalse = !probe.classList.contains('tfr-probe');
+    probe.classList.toggle('tfr-probe', false);
+    const staysRemovedOnFalse = !probe.classList.contains('tfr-probe');
+    if (keepsOnTrue && removesOnFalse && staysRemovedOnFalse) return;
+
+    const nativeToggle = DOMTokenList.prototype.toggle;
+    DOMTokenList.prototype.toggle = function patchedToggle(token, force) {
+      if (arguments.length > 1) {
+        if (force) {
+          this.add(token);
+          return true;
+        }
+        this.remove(token);
+        return false;
+      }
+      return nativeToggle.call(this, token);
+    };
+  } catch {
+    // Eski ortam kısıtı
+  }
+})();
 import { store } from './state.js';
 import {
   applyDeviceGridVars,
@@ -6,13 +38,17 @@ import {
   getCurrentOrientation,
   getCustomLayoutSpaceCount,
   getDeckDevicePrefs,
+  getDeviceModuleOrder,
   getDevicePrefs,
   hasCustomCols,
   hasCustomDeckPrefs,
   hasCustomLayouts,
+  hasCustomModuleOrder,
+  moveDeviceModule,
   resetAllDevicePrefs,
   resetDeckDevicePrefs,
   resetDeviceCols,
+  resetDeviceModuleOrder,
   resolveEffectiveDeckGrid,
   resolveSpaceDevices,
   saveDeviceSpaceLayout,
@@ -114,7 +150,8 @@ carouselNavPillsEl?.querySelectorAll('[data-pill-icon]').forEach((el) => {
 });
 
 // Temsili Kameralar, Sunucu Durumu & Stream Deck Modüllerini ve Ana Carousel'i Başlat
-let activeModuleId = 'spaces';
+const initialModuleOrder = getDeviceModuleOrder();
+let activeModuleId = initialModuleOrder[0] || 'spaces';
 const camerasView = mountCamerasView(camerasViewRoot);
 const serverStatusView = mountServerStatusView(serverViewRoot);
 const deckView = mountDeckView(deckViewRoot, {
@@ -139,7 +176,7 @@ const moduleCarousel = createModuleCarousel({
   trackEl: carouselTrackEl,
   navEl: carouselNavPillsEl,
   dotsEl: carouselDotsEl,
-  slides: ['spaces', 'cameras', 'server', 'deck'],
+  slides: initialModuleOrder,
   initialIndex: 0,
   onChange({ id, prevId }) {
     activeModuleId = id;
@@ -178,11 +215,31 @@ topbarDeckReorderBtn?.addEventListener('click', () => {
 
 // --- Üst Çubuk (Header) Gizle / Göster Kulakçığı (Cihaz Bazlı Kalıcı Tercih) ---
 const TOPBAR_COLLAPSE_KEY = 'tfr_topbar_collapsed_v1';
+const topbarEl = appShell?.querySelector('.topbar');
 let isDeviceSettingsOpen = false;
 let isTopbarCollapsed = false;
 try {
   isTopbarCollapsed = localStorage.getItem(TOPBAR_COLLAPSE_KEY) === '1';
 } catch {}
+
+function syncTopbarMetrics() {
+  const rootStyle = document.documentElement.style;
+  if (isTopbarCollapsed || !topbarEl) {
+    rootStyle.setProperty('--topbar-total-height', '0px');
+    return;
+  }
+  const rect = topbarEl.getBoundingClientRect();
+  if (rect.height > 0) {
+    rootStyle.setProperty('--topbar-total-height', `${Math.round(rect.height)}px`);
+  } else {
+    rootStyle.removeProperty('--topbar-total-height');
+  }
+}
+
+if (topbarEl && typeof ResizeObserver === 'function') {
+  const topbarResizeObserver = new ResizeObserver(() => syncTopbarMetrics());
+  topbarResizeObserver.observe(topbarEl);
+}
 
 function applyTopbarCollapsedState(collapsed, persist = false) {
   isTopbarCollapsed = Boolean(collapsed);
@@ -190,6 +247,8 @@ function applyTopbarCollapsedState(collapsed, persist = false) {
     closeDeviceSettings();
   }
   appShell?.classList.toggle('is-topbar-collapsed', isTopbarCollapsed);
+  document.documentElement.classList.toggle('is-topbar-collapsed', isTopbarCollapsed);
+  syncTopbarMetrics();
   if (topbarCollapseBtn) {
     topbarCollapseBtn.classList.toggle('is-collapsed', isTopbarCollapsed);
     topbarCollapseBtn.setAttribute('aria-expanded', isTopbarCollapsed ? 'false' : 'true');
@@ -319,18 +378,79 @@ function syncSettingsIndicator() {
   }
   if (!topbarSettingsBtn) return;
   if (activeModuleId === 'deck') {
-    const hasCustomDeck = hasCustomDeckPrefs();
+    const hasCustomDeck = hasCustomDeckPrefs() || hasCustomModuleOrder();
     topbarSettingsBtn.classList.toggle('has-custom-badge', hasCustomDeck);
     topbarSettingsBtn.classList.toggle('is-selected', isDeviceSettingsOpen);
     topbarSettingsBtn.title = 'Stream Deck Cihaz Görünüm Ayarları';
     topbarSettingsBtn.setAttribute('aria-label', 'Stream Deck Cihaz Görünüm Ayarları');
     return;
   }
-  const hasAny = hasCustomCols() || hasCustomLayouts();
+  const hasAny = hasCustomCols() || hasCustomLayouts() || hasCustomModuleOrder();
   topbarSettingsBtn.classList.toggle('has-custom-badge', hasAny);
   topbarSettingsBtn.classList.toggle('is-selected', isDeviceSettingsOpen);
   topbarSettingsBtn.title = 'Ayarlar';
   topbarSettingsBtn.setAttribute('aria-label', 'Ayarlar');
+}
+
+const MODULE_META = {
+  spaces: { label: 'Alanlar', icon: 'grid', accent: '#38bdf8' },
+  cameras: { label: 'Kameralar', icon: 'camera', accent: '#fb7185' },
+  server: { label: 'Sunucu', icon: 'serverRack', accent: '#34d399' },
+  deck: { label: 'Stream Deck', icon: 'streamDeck', accent: '#a78bfa' },
+};
+
+function buildModuleOrderSectionHTML() {
+  const order = getDeviceModuleOrder();
+  const isCustom = hasCustomModuleOrder();
+  return `
+    <div class="dsp-section">
+      <div class="dsp-section-head">
+        <span>Sekme Sırası (Bu Cihaz)</span>
+        ${
+          isCustom
+            ? '<button type="button" class="dsp-inline-reset" data-dsp-action="reset-module-order">Varsayılan</button>'
+            : '<span class="dsp-active-tag">1. = Açılış</span>'
+        }
+      </div>
+      <div class="dsp-mod-order-list" role="list" aria-label="Cihaza özgü sekme sırası">
+        ${order
+          .map((modId, idx) => {
+            const meta = MODULE_META[modId] || { label: modId, icon: 'grid', accent: '#38bdf8' };
+            return `
+              <div class="dsp-mod-order-row" role="listitem">
+                <span class="dsp-mod-order-left">
+                  <span class="dsp-mod-order-num">${idx + 1}</span>
+                  <span class="dsp-mod-order-icon" style="color:${meta.accent}">${getIcon(meta.icon)}</span>
+                  <span class="dsp-mod-order-label">${meta.label}</span>
+                  ${idx === 0 ? '<span class="dsp-mod-start-pill">Açılış</span>' : ''}
+                </span>
+                <span class="dsp-mod-order-btns">
+                  <button
+                    type="button"
+                    class="dsp-mod-move-btn"
+                    data-dsp-mod-move="${modId}"
+                    data-dsp-mod-dir="-1"
+                    title="Yukarı / Sola Taşı"
+                    aria-label="${meta.label} sekmesini sola taşı"
+                    ${idx === 0 ? 'disabled' : ''}
+                  >${getIcon('chevronUp')}</button>
+                  <button
+                    type="button"
+                    class="dsp-mod-move-btn"
+                    data-dsp-mod-move="${modId}"
+                    data-dsp-mod-dir="1"
+                    title="Aşağı / Sağa Taşı"
+                    aria-label="${meta.label} sekmesini sağa taşı"
+                    ${idx === order.length - 1 ? 'disabled' : ''}
+                  >${getIcon('chevronDown')}</button>
+                </span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
 }
 
 function buildColButtonsHTML(orientation, selectedCols) {
@@ -394,7 +514,7 @@ function renderDeckSettingsPopover() {
   deviceSettingsPopover.innerHTML = `
     <div class="dsp-head">
       <div class="dsp-title-wrap">
-        <div class="dsp-title-icon">${getIcon('layers')}</div>
+        <div class="dsp-title-icon">${getIcon('streamDeck')}</div>
         <div>
           <div class="dsp-title">Deck Cihaz Görünüm Ayarları</div>
           <div class="dsp-sub">Yalnızca bu cihazın tarayıcısında saklanır</div>
@@ -470,6 +590,8 @@ function renderDeckSettingsPopover() {
         : ''
     }
 
+    ${buildModuleOrderSectionHTML()}
+
     <div class="dsp-note">
       <strong>Aktif davranış:</strong> ${scrollDesc} Ayarlar yalnızca bu tablet/telefonda geçerlidir; diğer cihazları etkilemez.
     </div>
@@ -542,6 +664,8 @@ function renderDeviceSettingsPopover() {
       </div>
     </div>
 
+    ${buildModuleOrderSectionHTML()}
+
     <div class="dsp-note">${layoutNoteHTML}</div>
 
     <div class="dsp-actions">
@@ -571,6 +695,7 @@ function renderDeviceSettingsPopover() {
 
 function openDeviceSettings() {
   if (!deviceSettingsPopover || !deviceSettingsBackdrop) return;
+  syncTopbarMetrics();
   isDeviceSettingsOpen = true;
   renderDeviceSettingsPopover();
   deviceSettingsBackdrop.classList.remove('hidden');
@@ -606,6 +731,19 @@ document.addEventListener('keydown', (e) => {
 });
 
 deviceSettingsPopover?.addEventListener('click', (e) => {
+  const modMoveBtn = e.target.closest('[data-dsp-mod-move]');
+  if (modMoveBtn) {
+    const modId = modMoveBtn.dataset.dspModMove;
+    const dir = Number(modMoveBtn.dataset.dspModDir) || 0;
+    if (modId && dir !== 0) {
+      const nextOrder = moveDeviceModule(modId, dir);
+      moduleCarousel.setOrder(nextOrder, { keepActive: true });
+      renderDeviceSettingsPopover();
+      syncSettingsIndicator();
+    }
+    return;
+  }
+
   const deckLayoutBtn = e.target.closest('[data-dsp-deck-layout]');
   if (deckLayoutBtn) {
     const rawMode = deckLayoutBtn.dataset.dspDeckLayout;
@@ -694,6 +832,15 @@ deviceSettingsPopover?.addEventListener('click', (e) => {
 
   if (action === 'close') {
     closeDeviceSettings();
+    return;
+  }
+
+  if (action === 'reset-module-order') {
+    const defOrder = resetDeviceModuleOrder();
+    moduleCarousel.setOrder(defOrder, { keepActive: true });
+    renderDeviceSettingsPopover();
+    syncSettingsIndicator();
+    showToast('Bu cihazın sekme sırası varsayılana döndürüldü.');
     return;
   }
 
@@ -950,6 +1097,7 @@ function syncBrandTextWidth() {
 
 function handleViewportChange() {
   syncBrandTextWidth();
+  syncTopbarMetrics();
   applyDeviceGridVars();
   deckView?.applyGridLayout?.();
   if (isDeviceSettingsOpen) renderDeviceSettingsPopover();
@@ -964,8 +1112,17 @@ async function startAuthenticatedApp() {
   authOverlay.classList.add('hidden');
   appShell.classList.remove('hidden');
   moduleCarousel.goTo(0, { silent: true, animate: false });
+  activeModuleId = moduleCarousel.getActiveId();
+  if (activeModuleId === 'cameras') camerasView?.onActivate?.();
+  if (activeModuleId === 'server') serverStatusView?.onActivate?.();
+  if (activeModuleId === 'deck') deckView?.onActivate?.();
+  syncSettingsIndicator();
   syncBrandTextWidth();
-  document.fonts?.ready?.then(syncBrandTextWidth);
+  syncTopbarMetrics();
+  document.fonts?.ready?.then(() => {
+    syncBrandTextWidth();
+    syncTopbarMetrics();
+  });
   try {
     await store.fetchInitialState();
     store.connectWebSocket();

@@ -207,6 +207,25 @@ const apiLimiter = rateLimit({
   skip: (req) => req.path.startsWith('/cameras/'),
 });
 
+const deckInstallLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Çok fazla ajan kurulum isteği. Lütfen birkaç dakika sonra tekrar deneyin.' },
+});
+
+function resolveRequestBaseUrls(req) {
+  const isHttps = req.headers['x-forwarded-proto'] === 'https' || req.secure;
+  const httpProto = isHttps ? 'https' : 'http';
+  const wsProto = isHttps ? 'wss' : 'ws';
+  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+  return {
+    httpBase: `${httpProto}://${host}`,
+    wsUrl: `${wsProto}://${host}/ws/agent`,
+  };
+}
+
 app.use('/api/', apiLimiter);
 
 // --- Kimlik Doğrulama Rotaları ---
@@ -618,15 +637,65 @@ app.get('/api/admin/deck/pcs/:pcId/agent-script', requireAdminAuth, (req, res) =
   if (!pc) {
     return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
   }
-  const proto = req.headers['x-forwarded-proto'] === 'https' || req.secure ? 'wss' : 'ws';
-  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
-  const wsUrl = `${proto}://${host}/ws/agent`;
+  const { wsUrl } = resolveRequestBaseUrls(req);
   const script = deckAgentManager.buildAgentScriptForPc(pc, wsUrl);
   const safeName = pc.id.replace(/[^a-zA-Z0-9_-]/g, '_');
 
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="tfr-deck-agent-${safeName}.ps1"`);
   return res.send(script);
+});
+
+app.get('/api/admin/deck/pcs/:pcId/installer-cmd', requireAdminAuth, (req, res) => {
+  const pc = stateManager.getDeckPcRaw(req.params.pcId);
+  if (!pc) {
+    return res.status(404).json({ error: 'Bilgisayar bulunamadı.' });
+  }
+  const { httpBase } = resolveRequestBaseUrls(req);
+  const cmdScript = deckAgentManager.buildCmdInstallerForPc(pc, httpBase);
+  const safeName = (pc.name || pc.id)
+    .toLowerCase()
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || pc.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="TFR-Deck-Kur-${safeName}.cmd"`);
+  return res.send(cmdScript);
+});
+
+// Token korumalı uzaktan tek satır hızlı kurulum & .ps1 indirme uçları (yeni PC'de oturum açmadan çalışır)
+app.get('/api/deck/agent-download/:pcId', deckInstallLimiter, (req, res) => {
+  const token = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+  const pc = stateManager.findDeckPcByToken(token);
+  if (!pc || pc.id !== req.params.pcId) {
+    return res.status(401).type('text/plain; charset=utf-8').send('Yetkisiz ajan indirme isteği.');
+  }
+  const { wsUrl } = resolveRequestBaseUrls(req);
+  const script = deckAgentManager.buildAgentScriptForPc(pc, wsUrl);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.type('text/plain; charset=utf-8').send(script);
+});
+
+app.get('/api/deck/install/:pcId', deckInstallLimiter, (req, res) => {
+  const token = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+  const pc = stateManager.findDeckPcByToken(token);
+  if (!pc || pc.id !== req.params.pcId) {
+    return res.status(401).type('text/plain; charset=utf-8').send('Write-Error "Yetkisiz kurulum tokeni."');
+  }
+  const rawMode = String(req.query?.mode || 'install').toLowerCase();
+  const mode = rawMode === 'once' || rawMode === 'uninstall' ? rawMode : 'install';
+  const { httpBase } = resolveRequestBaseUrls(req);
+  const script = deckAgentManager.buildQuickInstallScriptForPc(pc, httpBase, mode);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.type('text/plain; charset=utf-8').send(script);
 });
 
 app.put('/api/admin/deck/grid', requireAdminAuth, (req, res) => {

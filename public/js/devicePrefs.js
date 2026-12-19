@@ -6,8 +6,72 @@
  */
 
 const STORAGE_KEY = 'tfr_device_grid_prefs_v1';
+const MODULE_ORDER_STORAGE_KEY = 'tfr_device_module_order_v1';
+export const DEFAULT_MODULE_ORDER = ['spaces', 'cameras', 'server', 'deck'];
 const ALLOWED_SIZES = new Set(['s', 'm', 'l', 'xl']);
 const ALLOWED_RIGHT_CONTROLS = new Set(['power', 'metric']);
+
+function sanitizeModuleOrder(rawOrder) {
+  const result = [];
+  if (Array.isArray(rawOrder)) {
+    for (const id of rawOrder) {
+      if (typeof id === 'string' && DEFAULT_MODULE_ORDER.includes(id) && !result.includes(id)) {
+        result.push(id);
+      }
+    }
+  }
+  for (const id of DEFAULT_MODULE_ORDER) {
+    if (!result.includes(id)) result.push(id);
+  }
+  return result;
+}
+
+export function getDeviceModuleOrder() {
+  try {
+    const raw = localStorage.getItem(MODULE_ORDER_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_MODULE_ORDER];
+    return sanitizeModuleOrder(JSON.parse(raw));
+  } catch {
+    return [...DEFAULT_MODULE_ORDER];
+  }
+}
+
+export function hasCustomModuleOrder() {
+  const cur = getDeviceModuleOrder();
+  return cur.some((id, idx) => id !== DEFAULT_MODULE_ORDER[idx]);
+}
+
+export function setDeviceModuleOrder(order) {
+  const clean = sanitizeModuleOrder(order);
+  const isDefault = clean.every((id, idx) => id === DEFAULT_MODULE_ORDER[idx]);
+  try {
+    if (isDefault) {
+      localStorage.removeItem(MODULE_ORDER_STORAGE_KEY);
+    } else {
+      localStorage.setItem(MODULE_ORDER_STORAGE_KEY, JSON.stringify(clean));
+    }
+  } catch {
+    // Depolama erişim kısıtı
+  }
+  return clean;
+}
+
+export function moveDeviceModule(moduleId, delta) {
+  const order = getDeviceModuleOrder();
+  const idx = order.indexOf(moduleId);
+  const targetIdx = idx + (delta < 0 ? -1 : 1);
+  if (idx === -1 || targetIdx < 0 || targetIdx >= order.length) return order;
+  const next = [...order];
+  [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+  return setDeviceModuleOrder(next);
+}
+
+export function resetDeviceModuleOrder() {
+  try {
+    localStorage.removeItem(MODULE_ORDER_STORAGE_KEY);
+  } catch {}
+  return [...DEFAULT_MODULE_ORDER];
+}
 
 function createEmptyPrefs() {
   return {

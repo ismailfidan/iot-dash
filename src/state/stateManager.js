@@ -275,6 +275,15 @@ function normalizeDeckKey(raw, idx = 0, { allowFolder = true } = {}) {
   const target = sanitizeDeckTarget(actionType, raw.target);
   const windowStyle = ALLOWED_WINDOW_STYLES.includes(raw.windowStyle) ? raw.windowStyle : 'normal';
   const customIcon = sanitizeCustomIconPath(raw.customIcon);
+  const displayMode = raw.displayMode === 'text' ? 'text' : 'icon';
+  const iconText = String(raw.iconText || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 4)
+    .join('\n')
+    .slice(0, 180);
   const multiTargets =
     actionType === 'multi_launch' && Array.isArray(raw.multiTargets)
       ? [...new Set(raw.multiTargets.map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 10)
@@ -313,6 +322,8 @@ function normalizeDeckKey(raw, idx = 0, { allowFolder = true } = {}) {
     target,
     windowStyle,
     customIcon,
+    displayMode,
+    iconText,
     multiTargets,
     colSpan,
     icon,
@@ -384,7 +395,7 @@ function isMacroStepPc(stepType) {
   return stepType !== 'delay' && !isMacroStepIot(stepType);
 }
 
-function serializeDeckKeyForClient(k, openSet, focusedId) {
+function serializeDeckKeyForClient(k, openSet, focusedId, notifyMap = {}) {
   const macroSteps = Array.isArray(k.macroSteps) ? k.macroSteps : [];
   const hasDestructiveMacro =
     k.actionType === 'macro' &&
@@ -400,6 +411,8 @@ function serializeDeckKeyForClient(k, openSet, focusedId) {
     actionType: k.actionType,
     windowStyle: k.windowStyle || 'normal',
     customIcon: k.customIcon || '',
+    displayMode: k.displayMode === 'text' ? 'text' : 'icon',
+    iconText: k.iconText || '',
     colSpan: Number(k.colSpan) === 2 ? 2 : 1,
     icon: k.icon,
     accent: k.accent,
@@ -410,6 +423,7 @@ function serializeDeckKeyForClient(k, openSet, focusedId) {
       k.actionType === 'media_key' && (k.target === 'vol_up' || k.target === 'vol_down'),
     running: openSet.has(k.id),
     focused: focusedId === k.id,
+    notifyCount: Math.max(0, Math.min(999, Math.floor(Number(notifyMap?.[k.id]) || 0))),
   };
 
   if (k.actionType === 'media_key' || k.actionType === 'iot_scene') {
@@ -428,8 +442,10 @@ function serializeDeckKeyForClient(k, openSet, focusedId) {
   if (k.actionType === 'folder') {
     out.autoReturn = Boolean(k.autoReturn);
     out.children = Array.isArray(k.children)
-      ? k.children.map((c) => serializeDeckKeyForClient(c, openSet, focusedId))
+      ? k.children.map((c) => serializeDeckKeyForClient(c, openSet, focusedId, notifyMap))
       : [];
+    const childNotifSum = out.children.reduce((acc, c) => acc + (Number(c.notifyCount) || 0), 0);
+    out.notifyCount = Math.min(999, childNotifSum);
   }
 
   return out;
@@ -439,6 +455,10 @@ function serializeDeckPcForClient(pc, runtimeInfo = null) {
   const isOnline = Boolean(runtimeInfo?.online);
   const openSet = new Set(isOnline && Array.isArray(runtimeInfo?.openKeys) ? runtimeInfo.openKeys : []);
   const focusedId = isOnline && typeof runtimeInfo?.focusedKeyId === 'string' ? runtimeInfo.focusedKeyId : '';
+  const notifyMap =
+    isOnline && runtimeInfo?.notifications && typeof runtimeInfo.notifications === 'object'
+      ? runtimeInfo.notifications
+      : {};
   return {
     id: pc.id,
     name: pc.name,
@@ -446,7 +466,7 @@ function serializeDeckPcForClient(pc, runtimeInfo = null) {
     accent: pc.accent,
     online: isOnline,
     hostname: runtimeInfo?.hostname || '',
-    keys: pc.keys.map((k) => serializeDeckKeyForClient(k, openSet, focusedId)),
+    keys: pc.keys.map((k) => serializeDeckKeyForClient(k, openSet, focusedId, notifyMap)),
   };
 }
 

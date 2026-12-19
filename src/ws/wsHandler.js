@@ -133,8 +133,10 @@ export function setupWebSockets(server) {
   // İstemci (Dashboard UI) bağlantıları
   clientWss.on('connection', (ws) => {
     ws.isAlive = true;
+    ws.missedPings = 0;
     ws.on('pong', () => {
       ws.isAlive = true;
+      ws.missedPings = 0;
     });
 
     console.log(`[WS-CLIENT] Bağlandı: ${ws.user} (${ws.remoteIp}) | Aktif istemci: ${clientWss.clients.size}`);
@@ -149,6 +151,7 @@ export function setupWebSockets(server) {
 
     ws.on('message', (raw) => {
       ws.isAlive = true;
+      ws.missedPings = 0;
       let msg;
       try {
         msg = JSON.parse(raw.toString('utf8'));
@@ -304,14 +307,17 @@ export function setupWebSockets(server) {
   // Windows PC Stream Deck Ajanı (/ws/agent)
   agentWss.on('connection', (ws) => {
     ws.isAlive = true;
+    ws.missedPings = 0;
     ws.on('pong', () => {
       ws.isAlive = true;
+      ws.missedPings = 0;
     });
 
     deckAgentManager.registerConnection(ws.pcId, ws, ws.remoteIp);
 
     ws.on('message', (raw) => {
       ws.isAlive = true;
+      ws.missedPings = 0;
       deckAgentManager.handleMessage(ws.pcId, raw);
     });
 
@@ -354,16 +360,23 @@ export function setupWebSockets(server) {
     }
   });
 
-  // Ölü bağlantıları temizlemek için 15 saniyede bir heartbeat (mobil/tablet Wi-Fi kopmalarını hızlı yakalar)
+  // Ölü bağlantıları temizlemek için 15 saniyede bir heartbeat (2 kaçırılan ping / 30 sn tolerans — eski tabletler ve .NET ajanları için kararlı)
   const heartbeat = setInterval(() => {
     for (const wss of [clientWss, hubWss, agentWss]) {
       for (const ws of wss.clients) {
         if (!ws.isAlive) {
-          ws.terminate();
-          continue;
+          ws.missedPings = (ws.missedPings || 0) + 1;
+          if (ws.missedPings >= 2) {
+            ws.terminate();
+            continue;
+          }
+        } else {
+          ws.missedPings = 0;
         }
         ws.isAlive = false;
-        ws.ping();
+        try {
+          ws.ping();
+        } catch {}
       }
     }
   }, 15_000);

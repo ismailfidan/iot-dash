@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  TEK FIKIR - IOT Stream Deck Windows PC Ajani v1.7 (Sifir Ek Kurulum - PowerShell 5.1+)
+  TEK FIKIR - IOT Stream Deck Windows PC Ajani v1.8 (Sifir Ek Kurulum - PowerShell 5.1+)
 .DESCRIPTION
   Giden WebSocket (/ws/agent) ile tfr-iot sunucusuna baglanir, Baslat Menusu uygulamalarini
   ve yuklu Chrome/Edge/Firefox Web Uygulamalarini (PWA) bildirir; /admin uzerinden tanimlanan
@@ -52,17 +52,47 @@ function Write-AgentLog([string]$Level, [string]$Text) {
   } catch {}
 }
 
+function Stop-ExistingDeckAgent([string]$TargetSafeId) {
+  try {
+    $needle = "tfr-deck-agent-$TargetSafeId.ps1"
+    $myParentPid = 0
+    try {
+      $selfProc = Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -ErrorAction SilentlyContinue
+      if ($selfProc) { $myParentPid = [int]$selfProc.ParentProcessId }
+    } catch {}
+    $procs = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction SilentlyContinue
+    foreach ($p in $procs) {
+      if ($p.ProcessId -eq $PID -or ($myParentPid -gt 0 -and $p.ProcessId -eq $myParentPid)) { continue }
+      $cmd = [string]$p.CommandLine
+      if (
+        $cmd -and
+        $cmd -match '(?i)-File\s+' -and
+        $cmd -notmatch '(?i)-(Install|Uninstall)Startup' -and
+        $cmd.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+      ) {
+        Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+      }
+    }
+  } catch {}
+}
+
 if ($UninstallStartup) {
+  Stop-ExistingDeckAgent -TargetSafeId $SafeId
   Remove-Item -Path $StartupVbs -Force -ErrorAction SilentlyContinue
   Remove-Item -Path $InstalledScript -Force -ErrorAction SilentlyContinue
-  Write-Host "[TFR-DECK] Otomatik baslangic kaydi kaldirildi." -ForegroundColor Yellow
+  Write-Host "[TFR-DECK] Ajan durduruldu ve otomatik baslangic kaydi kaldirildi." -ForegroundColor Yellow
   exit 0
 }
 
 if ($InstallStartup) {
   New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
+  Stop-ExistingDeckAgent -TargetSafeId $SafeId
   if ($PSCommandPath -and (Test-Path $PSCommandPath)) {
-    Copy-Item -Path $PSCommandPath -Destination $InstalledScript -Force
+    $srcResolved = (Resolve-Path $PSCommandPath).Path
+    $dstResolved = if (Test-Path $InstalledScript) { (Resolve-Path $InstalledScript).Path } else { $InstalledScript }
+    if ($srcResolved.ToLowerInvariant() -ne $dstResolved.ToLowerInvariant()) {
+      Copy-Item -Path $PSCommandPath -Destination $InstalledScript -Force
+    }
   }
   $vbsContent = @(
     'Set WshShell = CreateObject("WScript.Shell")',
@@ -89,6 +119,7 @@ public class TfrWinInfo {
     public uint Pid;
     public string ProcessName;
     public string Title;
+    public string AppId;
 }
 
 public static class TfrWin32V5 {
@@ -162,6 +193,31 @@ public static class TfrWin32V5 {
     [DllImport("user32.dll")]
     public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
+    [DllImport("user32.dll")]
+    public static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_BASIC_INFORMATION {
+        public IntPtr Reserved1;
+        public IntPtr PebBaseAddress;
+        public IntPtr Reserved2_0;
+        public IntPtr Reserved2_1;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetApplicationUserModelId(IntPtr hProcess, ref uint applicationUserModelIdLength, StringBuilder applicationUserModelId);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(IntPtr processHandle, int processInformationClass, ref PROCESS_BASIC_INFORMATION processInformation, int processInformationLength, out int returnLength);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
@@ -223,6 +279,9 @@ public static class TfrWin32V5 {
     public static extern IntPtr GetLastActivePopup(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    public static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
+
+    [DllImport("user32.dll")]
     public static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
     [DllImport("user32.dll")]
@@ -271,9 +330,52 @@ public static class TfrWin32V5 {
         return list;
     }
 
+    private static string QueryPidAumid(uint pid, Dictionary<uint, string> cache) {
+        if (pid == 0) return "";
+        string cached;
+        if (cache.TryGetValue(pid, out cached)) return cached;
+        string result = "";
+        uint cur = pid;
+        for (int depth = 0; depth < 5 && cur != 0; depth++) {
+            if (depth > 0 && cache.TryGetValue(cur, out cached)) {
+                result = cached;
+                break;
+            }
+            IntPtr hProc = IntPtr.Zero;
+            try {
+                hProc = OpenProcess(0x1000, false, cur); // PROCESS_QUERY_LIMITED_INFORMATION
+                if (hProc == IntPtr.Zero) break;
+                uint len = 256;
+                StringBuilder sb = new StringBuilder(256);
+                if (GetApplicationUserModelId(hProc, ref len, sb) == 0 && sb.Length > 0) {
+                    result = sb.ToString();
+                    break;
+                }
+                PROCESS_BASIC_INFORMATION pbi = new PROCESS_BASIC_INFORMATION();
+                int retLen;
+                if (NtQueryInformationProcess(hProc, 0, ref pbi, Marshal.SizeOf(typeof(PROCESS_BASIC_INFORMATION)), out retLen) == 0) {
+                    uint parentPid = (uint)pbi.InheritedFromUniqueProcessId.ToInt64();
+                    if (parentPid == 0 || parentPid == cur) break;
+                    cur = parentPid;
+                } else {
+                    break;
+                }
+            } catch {
+                break;
+            } finally {
+                if (hProc != IntPtr.Zero) {
+                    try { CloseHandle(hProc); } catch {}
+                }
+            }
+        }
+        cache[pid] = result;
+        return result;
+    }
+
     public static List<TfrWinInfo> GetAllAppWindows() {
         List<TfrWinInfo> list = new List<TfrWinInfo>();
         Dictionary<uint, string> pidCache = new Dictionary<uint, string>();
+        Dictionary<uint, string> aumidCache = new Dictionary<uint, string>();
         EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
             if (!IsRealAppWindow(hWnd)) return true;
             uint pid;
@@ -293,10 +395,36 @@ public static class TfrWin32V5 {
             if (string.IsNullOrEmpty(pname)) return true;
             string title = GetWindowTitle(hWnd);
             if (string.IsNullOrWhiteSpace(title)) return true;
-            list.Add(new TfrWinInfo { Hwnd = hWnd, Pid = pid, ProcessName = pname, Title = title });
+            string appId = QueryPidAumid(pid, aumidCache);
+            if (string.IsNullOrEmpty(appId) && pname == "applicationframehost") {
+                uint childPidFound = 0;
+                EnumChildWindows(hWnd, delegate(IntPtr chWnd, IntPtr cParam) {
+                    uint cpid;
+                    GetWindowThreadProcessId(chWnd, out cpid);
+                    if (cpid != 0 && cpid != pid) {
+                        string caid = QueryPidAumid(cpid, aumidCache);
+                        if (!string.IsNullOrEmpty(caid)) {
+                            childPidFound = cpid;
+                            appId = caid;
+                            return false;
+                        }
+                    }
+                    return true;
+                }, IntPtr.Zero);
+                if (childPidFound != 0 && string.IsNullOrEmpty(appId)) {
+                    appId = QueryPidAumid(childPidFound, aumidCache);
+                }
+            }
+            list.Add(new TfrWinInfo { Hwnd = hWnd, Pid = pid, ProcessName = pname, Title = title, AppId = appId });
             return true;
         }, IntPtr.Zero);
         return list;
+    }
+
+    public static IntPtr GetRootOwner(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return IntPtr.Zero;
+        IntPtr root = GetAncestor(hWnd, 3); // GA_ROOTOWNER
+        return root != IntPtr.Zero ? root : hWnd;
     }
 
     public static uint GetForegroundPid() {
@@ -488,6 +616,216 @@ public static class TfrWin32V5 {
         return SetSuspendState(false, false, false);
     }
 }
+
+public class TfrWpnSnapshot {
+    public Dictionary<string, int> Badges = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, List<long>> Toasts = new Dictionary<string, List<long>>(StringComparer.OrdinalIgnoreCase);
+}
+
+public static class TfrNotifV1 {
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern int sqlite3_open_v2(string filename, out IntPtr ppDb, int flags, string zVfs);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sqlite3_close(IntPtr db);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sqlite3_busy_timeout(IntPtr db, int ms);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern int sqlite3_prepare_v2(IntPtr db, string zSql, int nByte, out IntPtr ppStmt, IntPtr pzTail);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sqlite3_step(IntPtr stmt);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sqlite3_finalize(IntPtr stmt);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr sqlite3_column_text(IntPtr stmt, int iCol);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long sqlite3_column_int64(IntPtr stmt, int iCol);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr sqlite3_column_blob(IntPtr stmt, int iCol);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sqlite3_column_bytes(IntPtr stmt, int iCol);
+
+    private static readonly System.Text.RegularExpressions.Regex BadgeRx =
+        new System.Text.RegularExpressions.Regex("value\\s*=\\s*\"(\\d+)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    public static TfrWpnSnapshot ReadWpn(string dbPath) {
+        TfrWpnSnapshot snap = new TfrWpnSnapshot();
+        if (string.IsNullOrEmpty(dbPath)) return snap;
+        IntPtr db = IntPtr.Zero;
+        try {
+            if (sqlite3_open_v2(dbPath, out db, 1, null) != 0 || db == IntPtr.Zero) return snap;
+            sqlite3_busy_timeout(db, 150);
+
+            IntPtr stmt = IntPtr.Zero;
+            if (sqlite3_prepare_v2(db, "SELECT h.PrimaryId, n.Payload FROM Notification n JOIN NotificationHandler h ON n.HandlerId = h.RecordId WHERE n.Type = 'badge';", -1, out stmt, IntPtr.Zero) == 0 && stmt != IntPtr.Zero) {
+                try {
+                    while (sqlite3_step(stmt) == 100) {
+                        IntPtr pId = sqlite3_column_text(stmt, 0);
+                        string appId = pId != IntPtr.Zero ? Marshal.PtrToStringAnsi(pId) : "";
+                        if (string.IsNullOrEmpty(appId)) continue;
+                        IntPtr blob = sqlite3_column_blob(stmt, 1);
+                        int len = sqlite3_column_bytes(stmt, 1);
+                        if (blob == IntPtr.Zero || len <= 0) continue;
+                        byte[] buf = new byte[len];
+                        Marshal.Copy(blob, buf, 0, len);
+                        string xml = Encoding.UTF8.GetString(buf);
+                        var m = BadgeRx.Match(xml);
+                        if (m.Success) {
+                            int val;
+                            if (int.TryParse(m.Groups[1].Value, out val) && val > 0) {
+                                int cur;
+                                if (!snap.Badges.TryGetValue(appId, out cur) || val > cur) {
+                                    snap.Badges[appId] = val;
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    sqlite3_finalize(stmt);
+                }
+            }
+
+            IntPtr stmt2 = IntPtr.Zero;
+            if (sqlite3_prepare_v2(db, "SELECT h.PrimaryId, n.ArrivalTime FROM Notification n JOIN NotificationHandler h ON n.HandlerId = h.RecordId WHERE n.Type = 'toast';", -1, out stmt2, IntPtr.Zero) == 0 && stmt2 != IntPtr.Zero) {
+                try {
+                    while (sqlite3_step(stmt2) == 100) {
+                        IntPtr pId = sqlite3_column_text(stmt2, 0);
+                        string appId = pId != IntPtr.Zero ? Marshal.PtrToStringAnsi(pId) : "";
+                        if (string.IsNullOrEmpty(appId)) continue;
+                        long ts = sqlite3_column_int64(stmt2, 1);
+                        if (ts <= 0) continue;
+                        List<long> list;
+                        if (!snap.Toasts.TryGetValue(appId, out list)) {
+                            list = new List<long>();
+                            snap.Toasts[appId] = list;
+                        }
+                        list.Add(ts);
+                    }
+                } finally {
+                    sqlite3_finalize(stmt2);
+                }
+            }
+        } catch {
+            // winsqlite3.dll veya db erisimi yoksa sessizce atla
+        } finally {
+            if (db != IntPtr.Zero) {
+                try { sqlite3_close(db); } catch {}
+            }
+        }
+        return snap;
+    }
+
+    // --- Gorev Cubugu Yanip Sonme (HSHELL_FLASH) Dinleyicisi ---
+    private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WNDCLASSEX {
+        public uint cbSize;
+        public uint style;
+        public WndProcDelegate lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public IntPtr hInstance;
+        public IntPtr hIcon;
+        public IntPtr hCursor;
+        public IntPtr hbrBackground;
+        public string lpszMenuName;
+        public string lpszClassName;
+        public IntPtr hIconSm;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public int pt_x;
+        public int pt_y;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern ushort RegisterClassEx(ref WNDCLASSEX lpwcx);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWindowEx(uint exStyle, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+    [DllImport("user32.dll")]
+    private static extern IntPtr DefWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    private static extern bool RegisterShellHookWindow(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessage(string lpString);
+    [DllImport("user32.dll")]
+    private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max);
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG lpMsg);
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref MSG lpMsg);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandle(string lpModuleName);
+
+    private static readonly object FlashLock = new object();
+    private static readonly HashSet<long> FlashedHwnds = new HashSet<long>();
+    private static uint ShellHookMsgId = 0;
+    private static WndProcDelegate StaticWndProc = null;
+    private static bool HookStarted = false;
+
+    private static IntPtr HookWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) {
+        if (ShellHookMsgId != 0 && msg == ShellHookMsgId) {
+            int code = wParam.ToInt32() & 0xFFFF;
+            // HSHELL_FLASH (0x8006) veya HSHELL_REDRAW+FLASH
+            if (code == 0x8006 && lParam != IntPtr.Zero) {
+                lock (FlashLock) {
+                    FlashedHwnds.Add(lParam.ToInt64());
+                }
+            } else if ((code == 4 || code == 0x8004) && lParam != IntPtr.Zero) {
+                // HSHELL_WINDOWACTIVATED / HSHELL_RUDEAPPACTIVATED
+                lock (FlashLock) {
+                    FlashedHwnds.Remove(lParam.ToInt64());
+                }
+            }
+        }
+        return DefWindowProc(hWnd, msg, wParam, lParam);
+    }
+
+    public static void StartFlashWatcher() {
+        if (HookStarted) return;
+        HookStarted = true;
+        Thread t = new Thread(delegate() {
+            try {
+                ShellHookMsgId = RegisterWindowMessage("SHELLHOOK");
+                StaticWndProc = new WndProcDelegate(HookWndProc);
+                WNDCLASSEX wc = new WNDCLASSEX();
+                wc.cbSize = (uint)Marshal.SizeOf(typeof(WNDCLASSEX));
+                wc.lpfnWndProc = StaticWndProc;
+                wc.hInstance = GetModuleHandle(null);
+                wc.lpszClassName = "TfrDeckFlashHook_" + Process.GetCurrentProcess().Id;
+                RegisterClassEx(ref wc);
+                IntPtr hw = CreateWindowEx(0x00000080, wc.lpszClassName, "", 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
+                if (hw == IntPtr.Zero) return;
+                RegisterShellHookWindow(hw);
+                MSG m;
+                while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) {
+                    TranslateMessage(ref m);
+                    DispatchMessage(ref m);
+                }
+            } catch {}
+        });
+        t.IsBackground = true;
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+    }
+
+    public static bool IsHwndFlashed(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return false;
+        lock (FlashLock) {
+            return FlashedHwnds.Contains(hWnd.ToInt64());
+        }
+    }
+
+    public static void ClearFlash(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return;
+        lock (FlashLock) {
+            FlashedHwnds.Remove(hWnd.ToInt64());
+        }
+    }
+}
 "@
 
 try {
@@ -496,12 +834,20 @@ try {
   # Zaten yukluyse devam
 }
 
-# Cift tiklama / hizli tekrar acilis korumasi & canli uygulama / web-app durum takibi
+try { [TfrNotifV1]::StartFlashWatcher() } catch {}
+
+# Cift tiklama / hizli tekrar acilis korumasi & canli uygulama / web-app / bildirim durum takibi
 $Script:RecentLaunches = @{}
 $Script:LaunchedUrlWindows = @{}
 $Script:WatchedKeys = @()
 $Script:LastStatusSig = ""
 $Script:NextStatusCheck = Get-Date
+$Script:NextPingAt = (Get-Date).AddSeconds(12)
+$Script:PrevOpenSet = @{}
+$Script:MissCounts = @{}
+$Script:NotifAckTime = @{}
+$Script:StartAppsCache = $null
+$Script:WpnDbPath = Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Notifications\wpndatabase.db"
 
 function Find-ChromiumBrowserExe {
   $candidates = @(
@@ -733,10 +1079,12 @@ function Resolve-UwpWatchRule([string]$rawTarget, [string]$titleHint) {
   }
 
   if ($titleTerms.Count -eq 0 -and $procNames.Count -eq 0) { return $null }
+  $resolvedAppIds = @(Resolve-KeyAppIds $titleHint $rawTarget @($procNames) @($titleTerms))
   return @{
     isUwp      = $true
     titleTerms = @($titleTerms)
     names      = @($procNames)
+    appIds     = $resolvedAppIds
   }
 }
 
@@ -744,21 +1092,37 @@ function Find-MatchingUwpWindows($allAppWindows, $uwpRule) {
   if (-not $uwpRule -or -not $allAppWindows) { return @() }
   $terms = @($uwpRule.titleTerms)
   $names = @($uwpRule.names)
+  $ruleAppIds = @()
+  if ($uwpRule.appIds) {
+    $ruleAppIds = @($uwpRule.appIds | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } | Where-Object { $_ })
+  }
   $wantsBeta = $false
   foreach ($t in $terms) {
-    if ($t -match '(?i)\bbeta\b') { $wantsBeta = $true; break }
+    if ($t -match '(?i)\b(beta|business)\b') { $wantsBeta = $true; break }
   }
 
+  $byAppId = New-Object System.Collections.ArrayList
   $exact = New-Object System.Collections.ArrayList
   $partial = New-Object System.Collections.ArrayList
 
   foreach ($w in $allAppWindows) {
     $pn = ([string]$w.ProcessName).ToLowerInvariant()
     $wt = ([string]$w.Title).Trim()
+    $winAppId = if ($w.AppId) { ([string]$w.AppId).Trim().ToLowerInvariant() } else { "" }
     if (-not $wt) { continue }
     if ($pn -match '^(chrome|msedge|firefox|brave|opera|vivaldi|explorer)$') { continue }
 
-    # WhatsApp vs WhatsApp Beta karismasin
+    # Kesin Windows Store Paket Kimligi (AppUserModelId) ayrimi:
+    # Orn. WhatsApp (5319275A.WhatsAppDesktop_...) ile WhatsApp Beta/Business (5319275A.51895FA4EA97F_...)
+    # ayni pencere basligina ("WhatsApp") ve ayni surec adina ("WhatsApp.Root") sahip olsa bile asla karismaz!
+    if ($ruleAppIds.Count -gt 0 -and $winAppId) {
+      if ($ruleAppIds -contains $winAppId) {
+        [void]$byAppId.Add($w)
+      }
+      continue
+    }
+
+    # WhatsApp vs WhatsApp Beta yedek baslik ayrimi (AppId okunamazsa)
     if (-not $wantsBeta -and $wt -match '(?i)\bbeta\b') { continue }
 
     $hitExact = $false
@@ -788,6 +1152,7 @@ function Find-MatchingUwpWindows($allAppWindows, $uwpRule) {
     }
   }
 
+  if ($byAppId.Count -gt 0) { return @($byAppId) }
   if ($exact.Count -gt 0) { return @($exact) }
   return @($partial)
 }
@@ -932,19 +1297,136 @@ function Invoke-HotkeyString([string]$rawCombo) {
   return @{ ok = $true; message = "Kisayol gonderildi: $s" }
 }
 
+function Get-StartAppsCached {
+  if ($null -ne $Script:StartAppsCache) { return $Script:StartAppsCache }
+  $list = New-Object System.Collections.ArrayList
+  try {
+    $raw = Get-StartApps -ErrorAction SilentlyContinue
+    foreach ($item in $raw) {
+      if (-not $item -or -not $item.AppID) { continue }
+      [void]$list.Add(@{
+        Name  = ([string]$item.Name).Trim()
+        AppID = ([string]$item.AppID).Trim()
+      })
+    }
+  } catch {}
+  $Script:StartAppsCache = @($list)
+  return $Script:StartAppsCache
+}
+
+function Resolve-KeyAppIds([string]$title, [string]$target, $exeNames, $titleTerms) {
+  $apps = Get-StartAppsCached
+  if (-not $apps -or $apps.Count -eq 0) { return @() }
+
+  $cands = New-Object System.Collections.ArrayList
+  $addCand = {
+    param([string]$v)
+    $clean = ([string]$v).Trim()
+    if ($clean.Length -ge 2 -and -not ($cands -contains $clean)) {
+      [void]$cands.Add($clean)
+    }
+  }
+
+  $cleanTarget = ([string]$target).Trim().Trim('"')
+  if ($cleanTarget -match '(?i)\.lnk$') {
+    $lnkBase = [System.IO.Path]::GetFileNameWithoutExtension($cleanTarget).Trim()
+    $lnkBase = ($lnkBase -replace '(?i)\s*[-–]\s*(kısayol|kisayol|shortcut)(\s*\(\d+\))?$', '').Trim()
+    & $addCand $lnkBase
+  } elseif ($cleanTarget -match '(?i)\.exe$') {
+    $exeBase = [System.IO.Path]::GetFileNameWithoutExtension($cleanTarget).Trim()
+    & $addCand $exeBase
+  }
+  & $addCand $title
+  if ($titleTerms) {
+    foreach ($tt in $titleTerms) { & $addCand ([string]$tt) }
+  }
+
+  $joinedAll = (($cands -join ' ') + ' ' + $cleanTarget)
+  $wantsBeta = ($joinedAll -match '(?i)\b(beta|business)\b')
+  $wantsIde = ($joinedAll -match '(?i)\bide\b')
+  $wantsMgr = ($joinedAll -match '(?i)\bmanager\b')
+
+  $found = New-Object System.Collections.ArrayList
+  $addId = {
+    param([string]$aid)
+    $a = ([string]$aid).Trim()
+    if ($a -and -not ($found -contains $a)) { [void]$found.Add($a) }
+  }
+
+  # 1) Birebir StartApps Name eslesmesi (en guvenilir)
+  foreach ($cand in $cands) {
+    foreach ($sa in $apps) {
+      if ($sa.Name -ieq $cand) {
+        & $addId $sa.AppID
+      }
+    }
+  }
+
+  # 2) WhatsApp / WhatsApp Beta ozel ayrimi
+  if ($found.Count -eq 0 -and $joinedAll -match '(?i)whatsapp') {
+    foreach ($sa in $apps) {
+      if ($wantsBeta) {
+        if ($sa.Name -match '(?i)whatsapp.*beta' -or $sa.AppID -match '(?i)51895FA4EA97F') { & $addId $sa.AppID }
+      } else {
+        if ($sa.Name -ieq 'WhatsApp' -or $sa.AppID -match '(?i)WhatsAppDesktop') { & $addId $sa.AppID }
+      }
+    }
+  }
+
+  # 3) Yedek: .exe adi uzerinden AppID eslesmesi (orn. telegram, discord, slack)
+  if ($found.Count -eq 0 -and $exeNames) {
+    foreach ($en in $exeNames) {
+      $n = ([string]$en).Trim().ToLowerInvariant()
+      if ($n.Length -lt 4) { continue }
+      foreach ($sa in $apps) {
+        $saNameLow = $sa.Name.ToLowerInvariant()
+        $saIdLow = $sa.AppID.ToLowerInvariant()
+        if (-not $wantsBeta -and ($saNameLow -match '\bbeta\b' -or $saIdLow -match '\bbeta\b')) { continue }
+        if (-not $wantsIde -and ($saNameLow -match '\bide\b' -or $saIdLow -match 'ide$')) { continue }
+        if (-not $wantsMgr -and ($saNameLow -match '\bmanager\b' -or $saIdLow -match 'manager')) { continue }
+        if ($saNameLow -eq $n -or $saIdLow -match "(^|[.\-_])$([regex]::Escape($n))($|[.\-_!])") {
+          & $addId $sa.AppID
+        }
+      }
+    }
+  }
+
+  return @($found)
+}
+
+function Get-TitleUnreadCount([string]$title) {
+  if ([string]::IsNullOrWhiteSpace($title)) { return 0 }
+  if ($title -match '^\s*[\(\[](\d{1,3})\+?[\)\]]\s+') {
+    return [int]$Matches[1]
+  }
+  if ($title -match '\s[\(\[](\d{1,3})\+?[\)\]]\s*$') {
+    return [int]$Matches[1]
+  }
+  if ($title -match '^\s*[\u2022\u25CF]\s+') {
+    return 1
+  }
+  return 0
+}
+
 function Set-WatchedKeys($rawKeys) {
   $resolved = New-Object System.Collections.ArrayList
+  $nowFt = [DateTime]::UtcNow.AddSeconds(-45).ToFileTimeUtc()
   if ($rawKeys) {
     foreach ($k in $rawKeys) {
       if (-not $k -or -not $k.id -or -not $k.target) { continue }
+      $kid = [string]$k.id
+      if (-not $Script:NotifAckTime.ContainsKey($kid)) {
+        $Script:NotifAckTime[$kid] = $nowFt
+      }
       $aType = if ($k.actionType) { [string]$k.actionType } else { "launch_app" }
       if ($aType -eq "open_url") {
         $rule = Get-UrlMatchRule ([string]$k.target) ([string]$k.title)
         if ($rule) {
           [void]$resolved.Add(@{
-            id         = [string]$k.id
+            id         = $kid
             actionType = "open_url"
             urlRule    = $rule
+            appIds     = @()
           })
         }
       } else {
@@ -952,31 +1434,36 @@ function Set-WatchedKeys($rawKeys) {
         $pwaRule = Resolve-PwaRuleFromShortcut ([string]$k.target) ([string]$k.title)
         if ($pwaRule) {
           [void]$resolved.Add(@{
-            id         = [string]$k.id
+            id         = $kid
             actionType = "open_url"
             urlRule    = $pwaRule
+            appIds     = @()
           })
           continue
         }
         $info = Resolve-WatchExeInfo ([string]$k.target)
         if ($info) {
+          $appIds = Resolve-KeyAppIds ([string]$k.title) ([string]$k.target) $info.names @()
           [void]$resolved.Add(@{
-            id         = [string]$k.id
+            id         = $kid
             actionType = "launch_app"
             isCalc     = [bool]$info.isCalc
             isUwp      = $false
             names      = $info.names
+            appIds     = $appIds
           })
         } else {
           $uwp = Resolve-UwpWatchRule ([string]$k.target) ([string]$k.title)
           if ($uwp) {
+            $appIds = Resolve-KeyAppIds ([string]$k.title) ([string]$k.target) $uwp.names $uwp.titleTerms
             [void]$resolved.Add(@{
-              id         = [string]$k.id
+              id         = $kid
               actionType = "launch_app"
               isCalc     = $false
               isUwp      = $true
               titleTerms = $uwp.titleTerms
               names      = $uwp.names
+              appIds     = $appIds
             })
           }
         }
@@ -992,87 +1479,153 @@ function Send-KeysStatusIfChanged($ws, [bool]$force) {
   if ($Script:WatchedKeys.Count -eq 0) { return }
 
   try {
-    $allProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
+    # Tum gercek ust-duzey pencereleri Win32 EnumWindows ile tek seferde tara
+    # (Electron/Chromium/UWP uygulamalarinda Get-Process.MainWindowHandle=0 titremesini tamamen onler)
+    $allAppWindows = [TfrWin32V5]::GetAllAppWindows()
+    $browserProcSet = @('chrome', 'msedge', 'brave', 'opera', 'vivaldi', 'firefox')
+    $browserWindows = @($allAppWindows | Where-Object { $browserProcSet -contains $_.ProcessName })
+
     $fgWnd = [TfrWin32V5]::GetForegroundWindow()
+    $fgRoot = [TfrWin32V5]::GetRootOwner($fgWnd)
     $fgPid = [TfrWin32V5]::GetForegroundPid()
-    $hasUrlKeys = $false
-    $hasUwpKeys = $false
-    foreach ($wk in $Script:WatchedKeys) {
-      if ($wk.actionType -eq "open_url") { $hasUrlKeys = $true }
-      if ($wk.isUwp) { $hasUwpKeys = $true }
+    if ($fgWnd -ne [IntPtr]::Zero) { [TfrNotifV1]::ClearFlash($fgWnd) }
+    if ($fgRoot -ne [IntPtr]::Zero) { [TfrNotifV1]::ClearFlash($fgRoot) }
+
+    $wpnSnap = $null
+    if (Test-Path -LiteralPath $Script:WpnDbPath) {
+      $wpnSnap = [TfrNotifV1]::ReadWpn($Script:WpnDbPath)
     }
-    $browserWindows = if ($hasUrlKeys) { [TfrWin32V5]::GetBrowserWindows() } else { @() }
-    $allAppWindows = if ($hasUwpKeys) { [TfrWin32V5]::GetAllAppWindows() } else { @() }
 
     $openKeys = New-Object System.Collections.ArrayList
     $focusedKeyId = ""
+    $matchedWinsByKey = @{}
+    $nextPrevOpen = @{}
 
     foreach ($wk in $Script:WatchedKeys) {
+      $kid = $wk.id
+      $matchedWins = @()
+
       if ($wk.actionType -eq "open_url") {
         $matchWin = Find-MatchingBrowserWindow $wk.urlRule $browserWindows
         if ($matchWin) {
-          [void]$openKeys.Add($wk.id)
-          if (-not $focusedKeyId -and $matchWin.Hwnd -eq $fgWnd) {
-            $focusedKeyId = $wk.id
-          }
+          $matchedWins = @($matchWin)
         }
-        continue
-      }
-
-      $matched = @()
-      if ($wk.isCalc) {
-        $matched = @(
-          $allProcs | Where-Object {
-            $_.ProcessName -ieq 'ApplicationFrameHost' -and
-            $_.MainWindowTitle -match '(?i)(Hesap Makinesi|Calculator)' -and
-            [TfrWin32V5]::IsRealAppWindow($_.MainWindowHandle)
+      } elseif ($wk.isCalc) {
+        $matchedWins = @(
+          $allAppWindows | Where-Object {
+            $_.ProcessName -eq 'applicationframehost' -and
+            $_.Title -match '(?i)(Hesap Makinesi|Calculator)'
           }
         )
       } elseif ($wk.isUwp) {
-        $uwpWins = @(Find-MatchingUwpWindows $allAppWindows $wk)
-        if ($uwpWins.Count -gt 0) {
-          [void]$openKeys.Add($wk.id)
-          if (-not $focusedKeyId) {
-            foreach ($uw in $uwpWins) {
-              if ($uw.Hwnd -eq $fgWnd -or $uw.Pid -eq $fgPid) {
-                $focusedKeyId = $wk.id
-                break
-              }
-            }
-          }
-        }
-        continue
+        $matchedWins = @(Find-MatchingUwpWindows $allAppWindows $wk)
       } else {
         $nameSet = $wk.names
-        $matched = @(
-          $allProcs | Where-Object {
-            ($nameSet -contains $_.ProcessName.ToLowerInvariant()) -and
-            [TfrWin32V5]::IsRealAppWindow($_.MainWindowHandle)
-          }
+        $matchedWins = @(
+          $allAppWindows | Where-Object { $nameSet -contains $_.ProcessName }
         )
       }
 
-      if ($matched.Count -gt 0) {
-        [void]$openKeys.Add($wk.id)
+      if ($matchedWins.Count -gt 0) {
+        $Script:MissCounts[$kid] = 0
+        [void]$openKeys.Add($kid)
+        $nextPrevOpen[$kid] = $true
+        $matchedWinsByKey[$kid] = $matchedWins
+
         if (-not $focusedKeyId) {
-          foreach ($m in $matched) {
-            if ($m.Id -eq $fgPid -or $m.MainWindowHandle -eq $fgWnd) {
-              $focusedKeyId = $wk.id
+          foreach ($mw in $matchedWins) {
+            if ($mw.Hwnd -eq $fgWnd -or $mw.Hwnd -eq $fgRoot -or ($wk.actionType -ne "open_url" -and $mw.Pid -eq $fgPid)) {
+              $focusedKeyId = $kid
               break
             }
           }
         }
+      } elseif ($Script:PrevOpenSet.ContainsKey($kid)) {
+        # 2 ardisik tarama gecikmesi (histerezis): anlik pencere gecislerinde aktif/pasif titremesini onler
+        $misses = 1
+        if ($Script:MissCounts.ContainsKey($kid)) { $misses = [int]$Script:MissCounts[$kid] + 1 }
+        $Script:MissCounts[$kid] = $misses
+        if ($misses -lt 2) {
+          [void]$openKeys.Add($kid)
+          $nextPrevOpen[$kid] = $true
+        }
+      } else {
+        $Script:MissCounts[$kid] = 0
+      }
+    }
+
+    $Script:PrevOpenSet = $nextPrevOpen
+
+    # Uygulama Bildirimlerini Hesapla (WPN Badge + Yeni Toast + Pencere Basligi + Gorev Cubugu Flash)
+    $notifications = @{}
+    $nowUtcFt = [DateTime]::UtcNow.ToFileTimeUtc()
+
+    foreach ($wk in $Script:WatchedKeys) {
+      $kid = $wk.id
+      $isFocused = ($focusedKeyId -and $kid -eq $focusedKeyId)
+      $mWins = if ($matchedWinsByKey.ContainsKey($kid)) { @($matchedWinsByKey[$kid]) } else { @() }
+
+      $badgeCount = 0
+      $toastCount = 0
+      $maxToastTs = [long]0
+      $ackTs = if ($Script:NotifAckTime.ContainsKey($kid)) { [long]$Script:NotifAckTime[$kid] } else { $nowUtcFt }
+
+      if ($wpnSnap -and $wk.appIds -and $wk.appIds.Count -gt 0) {
+        foreach ($aid in $wk.appIds) {
+          $bVal = 0
+          if ($wpnSnap.Badges.TryGetValue($aid, [ref]$bVal) -and $bVal -gt $badgeCount) {
+            $badgeCount = $bVal
+          }
+          $tList = $null
+          if ($wpnSnap.Toasts.TryGetValue($aid, [ref]$tList) -and $tList) {
+            foreach ($ts in $tList) {
+              if ($ts -gt $maxToastTs) { $maxToastTs = $ts }
+              if ($ts -gt $ackTs) { $toastCount++ }
+            }
+          }
+        }
+      }
+
+      if ($isFocused) {
+        # Kullanici uygulamaya gectiginde toast/flash bildirimleri aninda okundu sayilir
+        $nextAck = if ($maxToastTs -gt $nowUtcFt) { $maxToastTs } else { $nowUtcFt }
+        $Script:NotifAckTime[$kid] = $nextAck
+        foreach ($mw in $mWins) { [TfrNotifV1]::ClearFlash($mw.Hwnd) }
+        $toastCount = 0
+      }
+
+      $titleCount = 0
+      $flashed = $false
+      foreach ($mw in $mWins) {
+        $tc = Get-TitleUnreadCount ([string]$mw.Title)
+        if ($tc -gt $titleCount) { $titleCount = $tc }
+        if (-not $isFocused -and [TfrNotifV1]::IsHwndFlashed($mw.Hwnd)) {
+          $flashed = $true
+        }
+      }
+
+      $finalCount = [Math]::Max($badgeCount, $titleCount)
+      if (-not $isFocused) {
+        if ($toastCount -gt $finalCount) { $finalCount = $toastCount }
+        if ($flashed -and $finalCount -lt 1) { $finalCount = 1 }
+      }
+
+      if ($finalCount -gt 0) {
+        if ($finalCount -gt 999) { $finalCount = 999 }
+        $notifications[$kid] = $finalCount
       }
     }
 
     $openArr = @($openKeys)
-    $sig = ($openArr -join ',') + '|' + $focusedKeyId
+    $notifParts = @($notifications.Keys | Sort-Object | ForEach-Object { "$_=$($notifications[$_])" })
+    $sig = ($openArr -join ',') + '|' + $focusedKeyId + '|' + ($notifParts -join ',')
     if ($force -or ($sig -ne $Script:LastStatusSig)) {
       $Script:LastStatusSig = $sig
       Send-WsJson $ws @{
-        type         = "keys_status"
-        openKeys     = $openArr
-        focusedKeyId = $focusedKeyId
+        type          = "keys_status"
+        openKeys      = $openArr
+        focusedKeyId  = $focusedKeyId
+        notifications = $notifications
       }
     }
   } catch {}
@@ -1581,9 +2134,11 @@ function Invoke-DeckAction($msg) {
           return @{ ok = $true; message = "Metin yazdirildi." }
         }
         try {
-          Set-Clipboard -Value $snippet
-          Start-Sleep -Milliseconds 40
+          $clipText = ($snippet -replace "\r\n", "`n" -replace "\r", "`n") -replace "`n", "`r`n"
+          Set-Clipboard -Value $clipText
+          Start-Sleep -Milliseconds 50
           [TfrWin32V5]::SendHotkey(@([byte]0x11), [byte]0x56)
+          Start-Sleep -Milliseconds 70
           return @{ ok = $true; message = "Metin yapistirildi." }
         } catch {
           [TfrWin32V5]::SendTextUnicode(($snippet -replace "\r?\n", " "))
@@ -1657,7 +2212,7 @@ function Send-WsJson($ws, $obj) {
 
 # --- Ana Baglanti Dongusu ---
 Write-Host "====================================================" -ForegroundColor Cyan
-Write-Host " TEK FIKIR - IOT STREAM DECK PC AJANI v1.7 ($PcName)" -ForegroundColor Cyan
+Write-Host " TEK FIKIR - IOT STREAM DECK PC AJANI v1.8 ($PcName)" -ForegroundColor Cyan
 Write-Host " Sunucu: $ServerUrl" -ForegroundColor Gray
 Write-Host " Log   : $LogFile" -ForegroundColor DarkGray
 Write-Host "====================================================" -ForegroundColor Cyan
@@ -1679,14 +2234,15 @@ while ($true) {
     Send-WsJson $ws @{
       type         = "hello"
       hostname     = $env:COMPUTERNAME
-      agentVersion = "1.7"
-      capabilities = @("browse_path", "window_style", "toggle_minimize", "force_foreground", "safe_workdir", "app_status", "web_app_window", "pwa_discovery", "hotkey", "system_control", "text_snippet", "print_screen")
+      agentVersion = "1.8"
+      capabilities = @("browse_path", "window_style", "toggle_minimize", "force_foreground", "safe_workdir", "app_status", "app_notifications", "web_app_window", "pwa_discovery", "hotkey", "system_control", "text_snippet", "print_screen")
       apps         = $apps
     }
     Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $($apps.Count) uygulama sunucuya bildirildi." -ForegroundColor DarkCyan
 
     $Script:LastStatusSig = ""
     $Script:NextStatusCheck = (Get-Date).AddMilliseconds(500)
+    $Script:NextPingAt = (Get-Date).AddSeconds(12)
     $recvBuf = New-Object byte[] 65536
     while ($ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
       $ms = New-Object System.IO.MemoryStream
@@ -1696,14 +2252,30 @@ while ($true) {
         while (-not $recvTask.IsCompleted) {
           if ($recvTask.Wait(200)) { break }
           if ($ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { break }
-          if ($Script:WatchedKeys.Count -gt 0 -and (Get-Date) -ge $Script:NextStatusCheck) {
+          $nowLoop = Get-Date
+          if ($nowLoop -ge $Script:NextPingAt) {
+            try { Send-WsJson $ws @{ type = "ping" } } catch {}
+            $Script:NextPingAt = $nowLoop.AddSeconds(12)
+          }
+          if ($Script:WatchedKeys.Count -gt 0 -and $nowLoop -ge $Script:NextStatusCheck) {
             Send-KeysStatusIfChanged $ws $false
             $Script:NextStatusCheck = (Get-Date).AddMilliseconds(1000)
           }
         }
         $res = $recvTask.GetAwaiter().GetResult()
         if ($res.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
-          throw "Sunucu baglantiyi kapatti."
+          $closeCode = 0
+          try { if ($null -ne $ws.CloseStatus) { $closeCode = [int]$ws.CloseStatus } } catch {}
+          $closeDesc = [string]$ws.CloseStatusDescription
+          if ($closeCode -eq 4000 -or $closeDesc -eq "replaced") {
+            Write-AgentLog "INFO" "Yeni ajan ornegi devraldi (4000/replaced); eski ornek kapatiliyor."
+            exit 0
+          }
+          if ($closeCode -eq 4001 -or $closeDesc -eq "revoked") {
+            Write-AgentLog "WARN" "Ajan token iptal edildi (4001/revoked); cikiliyor."
+            exit 0
+          }
+          throw "Sunucu baglantiyi kapatti ($closeCode $closeDesc)."
         }
         $ms.Write($recvBuf, 0, $res.Count)
       } while (-not $res.EndOfMessage)

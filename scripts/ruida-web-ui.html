@@ -57,7 +57,7 @@
     h1, .pct-big, .kpi-val {
       font-family: var(--display);
     }
-    .wrap { max-width: 1120px; margin: 0 auto; }
+    .wrap { width: 100%; max-width: 1120px; margin: 0 auto; }
 
     /* Header */
     header {
@@ -294,8 +294,9 @@
       background: #0b1220;
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 10px;
+      padding: 6px;
       text-align: center;
+      width: 100%;
     }
     canvas {
       max-width: 100%;
@@ -303,6 +304,9 @@
       display: block;
       margin: 0 auto;
       border-radius: 4px;
+    }
+    #bedCanvas {
+      width: 100%;
     }
 
     /* Tables */
@@ -494,15 +498,15 @@
             <button id="mapZoomBtn" class="btn" type="button" title="Tam tabla veya aktif dosyaya yakınlaştır">Görünüm: Tabla</button>
           </div>
         </div>
-        <div class="canvas-box">
-          <canvas id="bedCanvas" width="980" height="560"></canvas>
+        <div class="canvas-box" id="bedCanvasWrap">
+          <canvas id="bedCanvas"></canvas>
         </div>
         <div class="legend">
           <span class="legend-item"><span class="swatch" style="background:rgba(203,213,225,0.45)"></span>Ana Dosya (Kalan)</span>
           <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Ana Dosya (Tamamlanan)</span>
-          <span class="legend-item"><span class="swatch" style="background:#fb923c"></span>Canlı Kafa İzi</span>
+          <span class="legend-item"><span class="swatch" style="background:#fb923c"></span>Anlık Kafa Kuyruğu</span>
           <span class="legend-item"><span class="swatch dot-sw" style="background:#22c55e"></span>Anlık Lazer Kafası</span>
-          <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>Orijin (+)</span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>İş Orijini (+)</span>
         </div>
       </div>
 
@@ -676,6 +680,28 @@
           <label>Hedef Tüp Ömrü (saat): <input id="tubeTargetInput" type="number" min="500" max="50000" step="500" /></label>
           <label>Optik Temizlik Aralığı (saat): <input id="cleanIntervalInput" type="number" min="5" max="500" step="5" /></label>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">2D Tabla &amp; Makine Orijin Ayarı (Tek Seferlik)</h2>
+          <span class="badge" id="originSavedBadge">Kayıtlı: Sol Üst</span>
+        </div>
+        <div class="setting-inline" style="margin-top:0">
+          <label>Makine Fiziksel Orijin (0,0 / Home) Köşesi:
+            <select id="originCornerSelect">
+              <option value="tl">Sol Üst (0,0 solda)</option>
+              <option value="tr">Sağ Üst (0,0 sağda)</option>
+              <option value="bl">Sol Alt (0,0 sol altta)</option>
+              <option value="br">Sağ Alt (0,0 sağ altta)</option>
+            </select>
+          </label>
+          <button id="saveOriginBtn" class="btn" type="button">Kaydet</button>
+          <span id="originSaveMsg" style="color:var(--green);font-weight:600"></span>
+        </div>
+        <p class="note">
+          Makineniz <code>Reset / Home</code> yaptığında lazer kafasının gidip <code>X=0, Y=0</code> olduğu fiziksel köşeyi bir kez seçip kaydedin.
+        </p>
       </div>
 
       <div class="card">
@@ -902,7 +928,7 @@
       cb.className = 'bar-fill ' + (cleanPct >= 100 ? 'danger' : cleanPct >= 75 ? 'paused' : '');
     }
 
-    // --- Canlı 2D Tabla Haritası (60 FPS Akışkan İnterpolasyon + Ana Dosya Çizimi) ---
+    // --- Canlı 2D Tabla Haritası (Full-Width HiDPI, 60 FPS Akışkan, Seçilebilir Orijin, Gerçek Uzunluk İlerlemesi) ---
     const mapState = {
       bedX: 1600,
       bedY: 1000,
@@ -911,6 +937,7 @@
       isPaused: false,
       originX: null,
       originY: null,
+      originCorner: localStorage.getItem('ruida_origin_corner') || 'tl',
       progressRatio: 0,
       zoomToFile: false,
       blueprint: null,
@@ -924,17 +951,105 @@
       targetY: null,
       lerpStartAt: 0,
       lerpDurationMs: 600,
+      cssW: 1100,
+      cssH: 680,
+      dpr: 1,
     };
+
+    const ORIGIN_LABELS = { tl: 'Sol Üst', tr: 'Sağ Üst', bl: 'Sol Alt', br: 'Sağ Alt' };
+    const originSelectEl = $('originCornerSelect');
+    if (['tl', 'tr', 'bl', 'br'].includes(mapState.originCorner)) {
+      originSelectEl.value = mapState.originCorner;
+    } else {
+      mapState.originCorner = 'tl';
+      originSelectEl.value = 'tl';
+    }
+    $('originSavedBadge').textContent = 'Kayıtlı: ' + ORIGIN_LABELS[mapState.originCorner];
+
+    $('saveOriginBtn').addEventListener('click', () => {
+      mapState.originCorner = originSelectEl.value;
+      localStorage.setItem('ruida_origin_corner', mapState.originCorner);
+      $('originSavedBadge').textContent = 'Kayıtlı: ' + ORIGIN_LABELS[mapState.originCorner];
+      $('originSaveMsg').textContent = 'Kaydedildi ✓';
+      setTimeout(() => {
+        $('originSaveMsg').textContent = '';
+      }, 2500);
+    });
 
     $('mapZoomBtn').addEventListener('click', () => {
       mapState.zoomToFile = !mapState.zoomToFile;
       $('mapZoomBtn').textContent = mapState.zoomToFile ? 'Görünüm: Dosyaya Yakın' : 'Görünüm: Tabla';
       $('mapZoomBtn').classList.toggle('on', mapState.zoomToFile);
+      syncBedCanvasSize();
     });
+
+    function syncBedCanvasSize() {
+      const wrap = $('bedCanvasWrap');
+      const canvas = $('bedCanvas');
+      if (!wrap || !canvas) return;
+      const innerW = Math.max(320, Math.floor(wrap.clientWidth - 12));
+      const aspect = mapState.bedY / Math.max(100, mapState.bedX);
+      const maxH = Math.max(440, Math.floor(window.innerHeight * 0.76));
+      const desiredH = Math.min(maxH, Math.max(360, Math.round(innerW * aspect + 40)));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+      if (mapState.cssW !== innerW || mapState.cssH !== desiredH || mapState.dpr !== dpr) {
+        mapState.cssW = innerW;
+        mapState.cssH = desiredH;
+        mapState.dpr = dpr;
+        canvas.style.width = innerW + 'px';
+        canvas.style.height = desiredH + 'px';
+        canvas.width = Math.round(innerW * dpr);
+        canvas.height = Math.round(desiredH * dpr);
+      }
+    }
+    window.addEventListener('resize', syncBedCanvasSize);
 
     function normalizePreviewPath(item) {
       if (Array.isArray(item)) return { p: 0, pts: item };
       return item;
+    }
+
+    // Ruida 0x0621/0x0620 sayacı ham dosya baytına değil gerçek kesim+hareket uzunluğuna (mm) orantılı ilerler.
+    // Her çizgi parçası için kümülatif uzunluk oranını (pStart..pEnd) önceden hesapla.
+    function prepareBlueprintMetrics(bp) {
+      if (!bp || !Array.isArray(bp.paths)) return bp;
+      const prepared = [];
+      let totalWeight = 0;
+      let prevX = bp.bounds ? bp.bounds.minX : 0;
+      let prevY = bp.bounds ? bp.bounds.minY : 0;
+      const RAPID_WEIGHT = 0.58;
+
+      for (const rawItem of bp.paths) {
+        const pts = normalizePreviewPath(rawItem).pts;
+        if (!pts || pts.length < 2) continue;
+        const rapidDist = Math.hypot(pts[0][0] - prevX, pts[0][1] - prevY);
+        totalWeight += rapidDist * RAPID_WEIGHT;
+        const startWeight = totalWeight;
+
+        const segLens = [];
+        let pathLen = 0;
+        for (let k = 1; k < pts.length; k++) {
+          const d = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+          segLens.push(d);
+          pathLen += d;
+        }
+        totalWeight += pathLen;
+        const endWeight = totalWeight;
+        const lastPt = pts[pts.length - 1];
+        prevX = lastPt[0];
+        prevY = lastPt[1];
+        prepared.push({ pts, segLens, pathLen, startWeight, endWeight });
+      }
+
+      const denom = totalWeight > 0 ? totalWeight : 1;
+      for (const item of prepared) {
+        item.pStart = item.startWeight / denom;
+        item.pEnd = item.endWeight / denom;
+      }
+      bp._prepared = prepared;
+      bp._totalWeight = denom;
+      return bp;
     }
 
     // Ana dosyanın (.rd) tabla üzerindeki X/Y kaydırmasını (Origin 0x0424/0x0434 + kafa konumuna göre) otomatik hizala
@@ -944,16 +1059,11 @@
       const candidates = [];
 
       if (originX !== null && originY !== null) {
-        // 1. Varsayılan: Sol-Üst orijin (RDWorks standart)
         candidates.push({ dx: originX - b.minX, dy: originY - b.minY });
-        // 2. Sağ-Üst orijin
         candidates.push({ dx: originX - b.maxX, dy: originY - b.minY });
-        // 3. Sol-Alt orijin
         candidates.push({ dx: originX - b.minX, dy: originY - b.maxY });
-        // 4. Sağ-Alt orijin
         candidates.push({ dx: originX - b.maxX, dy: originY - b.maxY });
       }
-      // 5. Mutlak koordinat (ofsetsiz)
       candidates.push({ dx: 0, dy: 0 });
 
       if (headX !== null && headY !== null) {
@@ -985,7 +1095,6 @@
         return;
       }
 
-      // Farklı bir dosyaya geçildiyse önceki dosyanın çizimini temizle
       if (mapState.blueprintKey !== key) {
         mapState.blueprint = null;
         mapState.blueprintKey = null;
@@ -1003,7 +1112,7 @@
         const res = await fetch('/api/active-preview', { cache: 'no-store' });
         const data = await res.json();
         if (data && data.bounds && Array.isArray(data.paths)) {
-          mapState.blueprint = data;
+          mapState.blueprint = prepareBlueprintMetrics(data);
           mapState.blueprintKey = key;
           badge.textContent =
             '✓ Ana Çizim: ' + fileName + ' (' + data.bounds.widthMm.toFixed(0) + '×' + data.bounds.heightMm.toFixed(0) + ' mm)';
@@ -1020,8 +1129,13 @@
     }
 
     function updateBedMapTarget(bedX, bedY, posX, posY, trail, isRunning, isPaused, pollMs, originX, originY, pctDone) {
-      mapState.bedX = Math.max(100, bedX || 1600);
-      mapState.bedY = Math.max(100, bedY || 1000);
+      const nextBedX = Math.max(100, bedX || 1600);
+      const nextBedY = Math.max(100, bedY || 1000);
+      const bedChanged = nextBedX !== mapState.bedX || nextBedY !== mapState.bedY;
+      mapState.bedX = nextBedX;
+      mapState.bedY = nextBedY;
+      if (bedChanged) syncBedCanvasSize();
+
       mapState.trail = Array.isArray(trail) ? trail : [];
       mapState.isRunning = Boolean(isRunning);
       mapState.isPaused = Boolean(isPaused);
@@ -1051,6 +1165,8 @@
     function renderBedMapFrame(now) {
       const liveTabActive = $('tab-live').classList.contains('active');
       if (!document.hidden && liveTabActive) {
+        syncBedCanvasSize();
+
         if (mapState.targetX !== null && mapState.startX !== null) {
           const t = Math.min(1, Math.max(0, (now - mapState.lerpStartAt) / mapState.lerpDurationMs));
           const ease = 1 - Math.pow(1 - t, 1.5);
@@ -1060,24 +1176,25 @@
 
         const canvas = $('bedCanvas');
         const ctx = canvas.getContext('2d');
-        const W = canvas.width;
-        const H = canvas.height;
-        const padX = 34;
-        const padY = 26;
+        const W = mapState.cssW;
+        const H = mapState.cssH;
+        ctx.setTransform(mapState.dpr, 0, 0, mapState.dpr, 0, 0);
+
+        const padX = 16;
+        const padY = 22;
         const maxX = mapState.bedX;
         const maxY = mapState.bedY;
 
         const bp = mapState.blueprint;
         const offset = computeBlueprintOffset(bp, mapState.originX, mapState.originY, mapState.targetX, mapState.targetY);
 
-        // Görünüm penceresi: Tam Tabla veya Aktif Dosyaya Yakınlaştır
         let viewMinX = 0;
         let viewMinY = 0;
         let viewW = maxX;
         let viewH = maxY;
 
         if (mapState.zoomToFile && bp && bp.bounds) {
-          const margin = Math.max(20, Math.max(bp.bounds.widthMm, bp.bounds.heightMm) * 0.08);
+          const margin = Math.max(16, Math.max(bp.bounds.widthMm, bp.bounds.heightMm) * 0.06);
           viewMinX = bp.bounds.minX + offset.dx - margin;
           viewMinY = bp.bounds.minY + offset.dy - margin;
           viewW = Math.max(40, bp.bounds.widthMm + margin * 2);
@@ -1089,8 +1206,12 @@
         const boxH = viewH * scale;
         const ox = (W - boxW) / 2;
         const oy = (H - boxH) / 2;
-        const toPxX = (mmX) => ox + (mmX - viewMinX) * scale;
-        const toPxY = (mmY) => oy + (mmY - viewMinY) * scale;
+
+        // Kullanıcının seçtiği Orijin köşesine göre X / Y aynalama (Sol Üst / Sağ Üst / Sol Alt / Sağ Alt)
+        const flipX = mapState.originCorner === 'tr' || mapState.originCorner === 'br';
+        const flipY = mapState.originCorner === 'bl' || mapState.originCorner === 'br';
+        const toPxX = (mmX) => (flipX ? ox + boxW - (mmX - viewMinX) * scale : ox + (mmX - viewMinX) * scale);
+        const toPxY = (mmY) => (flipY ? oy + boxH - (mmY - viewMinY) * scale : oy + (mmY - viewMinY) * scale);
 
         ctx.clearRect(0, 0, W, H);
         ctx.fillStyle = '#0b1220';
@@ -1101,8 +1222,8 @@
         const startGx = Math.ceil(viewMinX / gridStep) * gridStep;
         for (let gx = startGx; gx <= viewMinX + viewW; gx += gridStep) {
           const px = toPxX(gx);
-          ctx.strokeStyle = gx % (gridStep * 2) === 0 ? '#1e293b' : '#141e30';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = gx % (gridStep * 2) === 0 ? '#1e293b' : '#131d2f';
+          ctx.lineWidth = 0.75;
           ctx.beginPath();
           ctx.moveTo(px, oy);
           ctx.lineTo(px, oy + boxH);
@@ -1111,8 +1232,8 @@
         const startGy = Math.ceil(viewMinY / gridStep) * gridStep;
         for (let gy = startGy; gy <= viewMinY + viewH; gy += gridStep) {
           const py = toPxY(gy);
-          ctx.strokeStyle = gy % (gridStep * 2) === 0 ? '#1e293b' : '#141e30';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = gy % (gridStep * 2) === 0 ? '#1e293b' : '#131d2f';
+          ctx.lineWidth = 0.75;
           ctx.beginPath();
           ctx.moveTo(ox, py);
           ctx.lineTo(ox + boxW, py);
@@ -1121,46 +1242,58 @@
 
         // Çerçeve
         ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.1;
         ctx.strokeRect(ox, oy, boxW, boxH);
 
-        // Eksen etiketleri
+        // Eksen etiketleri (seçilen orijin köşesine göre otomatik konumlanır)
         ctx.fillStyle = '#64748b';
         ctx.font = '11px "JetBrains Mono", Consolas, monospace';
-        ctx.fillText(Math.round(viewMinX) + ',' + Math.round(viewMinY), ox + 3, oy - 7);
-        ctx.fillText(Math.round(viewMinX + viewW) + ' mm (X)', ox + boxW - 88, oy - 7);
-        ctx.fillText(Math.round(viewMinY + viewH) + ' mm (Y)', ox + 3, oy + boxH + 15);
+        const originLbl = Math.round(viewMinX) + ',' + Math.round(viewMinY);
+        const xEndLbl = Math.round(viewMinX + viewW) + ' mm (X)';
+        const yEndLbl = Math.round(viewMinY + viewH) + ' mm (Y)';
 
-        // 1 & 2. KATMAN: Ana Dosyanın Vektör Çizimi (Kalan = soluk gri, Tamamlanan = parlak turkuaz)
-        if (bp && bp.paths && bp.paths.length) {
+        const topY = oy - 6;
+        const botY = oy + boxH + 14;
+        ctx.textAlign = flipX ? 'right' : 'left';
+        ctx.fillText(originLbl, flipX ? ox + boxW - 2 : ox + 2, flipY ? botY : topY);
+        ctx.textAlign = flipX ? 'left' : 'right';
+        ctx.fillText(xEndLbl, flipX ? ox + 2 : ox + boxW - 2, flipY ? botY : topY);
+        ctx.textAlign = flipX ? 'right' : 'left';
+        ctx.fillText(yEndLbl, flipX ? ox + boxW - 2 : ox + 2, flipY ? topY : botY);
+        ctx.textAlign = 'left';
+
+        // 1 & 2. KATMAN: Ana Dosya Vektör Çizimi (İnce 0.6px/0.85px, gerçek mm uzunluğuna göre segment bazlı dolum)
+        if (bp && bp._prepared && bp._prepared.length) {
           const ratio = mapState.progressRatio;
+          const targetW = ratio * bp._totalWeight;
 
-          // Kalan kısım (tüm dosya silüeti)
+          // Kalan kısım (ince soluk gri)
           ctx.strokeStyle = 'rgba(203, 213, 225, 0.34)';
-          ctx.lineWidth = 1.1;
+          ctx.lineWidth = 0.6;
           ctx.beginPath();
-          for (const rawItem of bp.paths) {
-            const item = normalizePreviewPath(rawItem);
-            if (item.p <= ratio && ratio > 0) continue;
+          for (const item of bp._prepared) {
+            if (ratio > 0 && item.endWeight <= targetW) continue;
             const pts = item.pts;
-            for (let k = 0; k < pts.length; k++) {
-              const px = toPxX(pts[k][0] + offset.dx);
-              const py = toPxY(pts[k][1] + offset.dy);
-              if (k === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            }
-          }
-          ctx.stroke();
-
-          // Tamamlanan kısım (ilerleme oranına kadar parlak mavi/turkuaz)
-          if (ratio > 0) {
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
-            ctx.lineWidth = 1.45;
-            ctx.beginPath();
-            for (const rawItem of bp.paths) {
-              const item = normalizePreviewPath(rawItem);
-              if (item.p > ratio) continue;
-              const pts = item.pts;
+            if (ratio > 0 && item.startWeight < targetW && targetW < item.endWeight) {
+              // Kısmi tamamlanan yolun yalnızca kalan kısmını çiz
+              let acc = item.startWeight;
+              let started = false;
+              for (let k = 1; k < pts.length; k++) {
+                const seg = item.segLens[k - 1];
+                const nextAcc = acc + seg;
+                if (nextAcc > targetW) {
+                  if (!started) {
+                    const frac = seg > 0 ? Math.max(0, (targetW - acc) / seg) : 0;
+                    const sx = pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * frac;
+                    const sy = pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * frac;
+                    ctx.moveTo(toPxX(sx + offset.dx), toPxY(sy + offset.dy));
+                    started = true;
+                  }
+                  ctx.lineTo(toPxX(pts[k][0] + offset.dx), toPxY(pts[k][1] + offset.dy));
+                }
+                acc = nextAcc;
+              }
+            } else {
               for (let k = 0; k < pts.length; k++) {
                 const px = toPxX(pts[k][0] + offset.dx);
                 const py = toPxY(pts[k][1] + offset.dy);
@@ -1168,17 +1301,54 @@
                 else ctx.lineTo(px, py);
               }
             }
+          }
+          ctx.stroke();
+
+          // Tamamlanan kısım (ince, keskin turkuaz-mavi)
+          if (ratio > 0) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.92)';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            for (const item of bp._prepared) {
+              if (item.startWeight >= targetW) break;
+              const pts = item.pts;
+              if (item.endWeight <= targetW) {
+                for (let k = 0; k < pts.length; k++) {
+                  const px = toPxX(pts[k][0] + offset.dx);
+                  const py = toPxY(pts[k][1] + offset.dy);
+                  if (k === 0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
+              } else {
+                // Segment içi hassas ilerleme
+                let acc = item.startWeight;
+                ctx.moveTo(toPxX(pts[0][0] + offset.dx), toPxY(pts[0][1] + offset.dy));
+                for (let k = 1; k < pts.length; k++) {
+                  const seg = item.segLens[k - 1];
+                  if (acc + seg <= targetW) {
+                    ctx.lineTo(toPxX(pts[k][0] + offset.dx), toPxY(pts[k][1] + offset.dy));
+                  } else {
+                    const frac = seg > 0 ? Math.max(0, Math.min(1, (targetW - acc) / seg)) : 0;
+                    const ex = pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * frac;
+                    const ey = pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * frac;
+                    ctx.lineTo(toPxX(ex + offset.dx), toPxY(ey + offset.dy));
+                    break;
+                  }
+                  acc += seg;
+                }
+              }
+            }
             ctx.stroke();
           }
         }
 
-        // Orijin (+) işareti (0x0424 / 0x0434)
+        // İş Orijini (+) işareti (0x0424 / 0x0434)
         if (mapState.originX !== null && mapState.originY !== null) {
           const ux = toPxX(mapState.originX);
           const uy = toPxY(mapState.originY);
           if (ux >= ox - 5 && ux <= ox + boxW + 5 && uy >= oy - 5 && uy <= oy + boxH + 5) {
             ctx.strokeStyle = '#f59e0b';
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 1.4;
             ctx.beginPath();
             ctx.moveTo(ux - 6, uy);
             ctx.lineTo(ux + 6, uy);
@@ -1188,28 +1358,54 @@
           }
         }
 
-        // 3. KATMAN: Canlı Lazer Kafa İzi (Turuncu — ana çizimin üstünde net ayrışır)
+        // 3. KATMAN: Anlık Kafa Kuyruğu (Hızlı G0 sıçramalarında >40 mm kırılır -> çapraz hayalet çizgi oluşmaz!)
+        // Ana çizim yüklüyse yalnızca son ~28 örneği soluklaşan ince kuyruk olarak göster; yüklü değilse tüm temiz izi göster.
         const trail = mapState.trail;
-        if (trail.length > 0) {
-          ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
-          ctx.lineWidth = 1.8;
+        if (trail.length > 0 && mapState.isRunning) {
+          const hasBp = Boolean(bp && bp._prepared && bp._prepared.length);
+          const slice = hasBp ? trail.slice(-28) : trail;
+          const maxJumpMm = hasBp ? 38 : 65;
+
+          ctx.lineWidth = hasBp ? 1.05 : 1.25;
           ctx.lineJoin = 'round';
           ctx.lineCap = 'round';
-          ctx.beginPath();
-          const lastIdx = trail.length > 1 ? trail.length - 1 : trail.length;
-          for (let idx = 0; idx < lastIdx; idx++) {
-            const px = toPxX(trail[idx][0]);
-            const py = toPxY(trail[idx][1]);
-            if (idx === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
+
+          const ptsToDraw = slice.slice();
           if (mapState.animX !== null && mapState.animY !== null) {
-            const hx = toPxX(mapState.animX);
-            const hy = toPxY(mapState.animY);
-            if (lastIdx === 0) ctx.moveTo(hx, hy);
-            else ctx.lineTo(hx, hy);
+            if (ptsToDraw.length > 0) ptsToDraw[ptsToDraw.length - 1] = [mapState.animX, mapState.animY];
+            else ptsToDraw.push([mapState.animX, mapState.animY]);
           }
-          ctx.stroke();
+
+          if (hasBp) {
+            // Soluktan parlağa yumuşak turuncu kuyruk (tamamlanan mavi çizgilerin üstünü kirletmez)
+            for (let idx = 1; idx < ptsToDraw.length; idx++) {
+              const [x1, y1] = ptsToDraw[idx - 1];
+              const [x2, y2] = ptsToDraw[idx];
+              if (Math.hypot(x2 - x1, y2 - y1) > maxJumpMm) continue; // Hızlı boş sıçramayı çizme
+              const alpha = 0.12 + 0.78 * (idx / ptsToDraw.length);
+              ctx.strokeStyle = 'rgba(251, 146, 60, ' + alpha.toFixed(2) + ')';
+              ctx.beginPath();
+              ctx.moveTo(toPxX(x1), toPxY(y1));
+              ctx.lineTo(toPxX(x2), toPxY(y2));
+              ctx.stroke();
+            }
+          } else {
+            ctx.strokeStyle = 'rgba(251, 146, 60, 0.80)';
+            ctx.beginPath();
+            for (let idx = 0; idx < ptsToDraw.length; idx++) {
+              const [cxp, cyp] = ptsToDraw[idx];
+              const px = toPxX(cxp);
+              const py = toPxY(cyp);
+              if (idx === 0) {
+                ctx.moveTo(px, py);
+              } else {
+                const [pxp, pyp] = ptsToDraw[idx - 1];
+                if (Math.hypot(cxp - pxp, cyp - pyp) > maxJumpMm) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+            }
+            ctx.stroke();
+          }
         }
 
         // 4. KATMAN: Akışkan Lazer Kafa İmleci (60 FPS)
@@ -1217,8 +1413,8 @@
           const cx = toPxX(mapState.animX);
           const cy = toPxY(mapState.animY);
 
-          ctx.strokeStyle = mapState.isRunning && !mapState.isPaused ? 'rgba(34, 197, 94, 0.24)' : 'rgba(245, 158, 11, 0.22)';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = mapState.isRunning && !mapState.isPaused ? 'rgba(34, 197, 94, 0.22)' : 'rgba(245, 158, 11, 0.20)';
+          ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.moveTo(ox, cy);
           ctx.lineTo(ox + boxW, cy);
@@ -1227,7 +1423,7 @@
           ctx.stroke();
 
           if (mapState.isRunning && !mapState.isPaused) {
-            const pulse = 9 + Math.sin(now / 260) * 3;
+            const pulse = 7.5 + Math.sin(now / 260) * 2.5;
             ctx.beginPath();
             ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
@@ -1235,18 +1431,18 @@
           }
 
           ctx.beginPath();
-          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+          ctx.arc(cx, cy, 4.6, 0, Math.PI * 2);
           ctx.fillStyle = mapState.isRunning && !mapState.isPaused ? '#22c55e' : '#f59e0b';
           ctx.fill();
           ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 1.4;
           ctx.stroke();
 
           const lbl = mapState.animX.toFixed(1) + ', ' + mapState.animY.toFixed(1) + ' mm';
-          const lx = cx + 12 + 106 > ox + boxW ? cx - 114 : cx + 12;
-          const ly = cy - 10 < oy + 14 ? cy + 18 : cy - 10;
+          const lx = cx + 10 + 106 > ox + boxW ? cx - 112 : cx + 10;
+          const ly = cy - 9 < oy + 14 ? cy + 17 : cy - 9;
           ctx.fillStyle = '#e2e8f0';
-          ctx.font = 'bold 11.5px "JetBrains Mono", Consolas, monospace';
+          ctx.font = 'bold 11px "JetBrains Mono", Consolas, monospace';
           ctx.fillText(lbl, lx, ly);
         }
       }
@@ -1284,7 +1480,7 @@
       ctx.strokeRect(ox, oy, bw * scale, bh * scale);
 
       ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 0.75;
       ctx.beginPath();
       for (const rawItem of preview.paths) {
         const pts = normalizePreviewPath(rawItem).pts;

@@ -63,7 +63,7 @@
         </div>
       </div>
 
-      <!-- Ana Modül Carousel Geçiş Hapları -->
+      <!-- Ana Modül Carousel Geçiş Butonları (1:1 Kare İkon) -->
       <nav id="carousel-nav-pills" class="carousel-nav-pills" role="tablist" aria-label="Ana Modüller">
         <button
           type="button"
@@ -72,10 +72,11 @@
           aria-selected="true"
           data-carousel-go="0"
           data-module-id="spaces"
+          title="Alanlar"
+          aria-label="Alanlar"
           style="--module-accent: #38bdf8; --module-accent-rgb: 56, 189, 248"
         >
           <span class="carousel-pill-icon" data-pill-icon="grid"></span>
-          <span class="carousel-pill-label">Alanlar</span>
         </button>
         <button
           type="button"
@@ -84,10 +85,11 @@
           aria-selected="false"
           data-carousel-go="1"
           data-module-id="cameras"
+          title="Kameralar"
+          aria-label="Kameralar"
           style="--module-accent: #fb7185; --module-accent-rgb: 251, 113, 133"
         >
           <span class="carousel-pill-icon" data-pill-icon="camera"></span>
-          <span class="carousel-pill-label">Kameralar</span>
         </button>
         <button
           type="button"
@@ -96,10 +98,11 @@
           aria-selected="false"
           data-carousel-go="2"
           data-module-id="server"
+          title="Sunucu Durumu"
+          aria-label="Sunucu Durumu"
           style="--module-accent: #34d399; --module-accent-rgb: 52, 211, 153"
         >
-          <span class="carousel-pill-icon" data-pill-icon="hub"></span>
-          <span class="carousel-pill-label">Sunucu</span>
+          <span class="carousel-pill-icon" data-pill-icon="serverRack"></span>
         </button>
         <button
           type="button"
@@ -108,10 +111,11 @@
           aria-selected="false"
           data-carousel-go="3"
           data-module-id="deck"
+          title="Stream Deck"
+          aria-label="Stream Deck"
           style="--module-accent: #a78bfa; --module-accent-rgb: 167, 139, 250"
         >
-          <span class="carousel-pill-icon" data-pill-icon="layers"></span>
-          <span class="carousel-pill-label">Deck</span>
+          <span class="carousel-pill-icon" data-pill-icon="streamDeck"></span>
         </button>
       </nav>
 
@@ -309,10 +313,10 @@
 
       <!-- Alt Kiosk Sayfa Göstergesi (Noktalar) -->
       <div id="carousel-dots" class="carousel-dots" aria-label="Sayfa Göstergesi">
-        <button type="button" class="carousel-dot is-active" data-carousel-dot="0" aria-label="Akıllı Alanlar" title="Akıllı Alanlar"></button>
-        <button type="button" class="carousel-dot" data-carousel-dot="1" aria-label="Güvenlik Kameraları" title="Güvenlik Kameraları"></button>
-        <button type="button" class="carousel-dot" data-carousel-dot="2" aria-label="Sunucu Durumu" title="Sunucu Durumu"></button>
-        <button type="button" class="carousel-dot" data-carousel-dot="3" aria-label="Stream Deck" title="Stream Deck"></button>
+        <button type="button" class="carousel-dot is-active" data-carousel-dot="0" data-module-id="spaces" aria-label="Akıllı Alanlar" title="Akıllı Alanlar"></button>
+        <button type="button" class="carousel-dot" data-carousel-dot="1" data-module-id="cameras" aria-label="Güvenlik Kameraları" title="Güvenlik Kameraları"></button>
+        <button type="button" class="carousel-dot" data-carousel-dot="2" data-module-id="server" aria-label="Sunucu Durumu" title="Sunucu Durumu"></button>
+        <button type="button" class="carousel-dot" data-carousel-dot="3" data-module-id="deck" aria-label="Stream Deck" title="Stream Deck"></button>
       </div>
     </div>
   </div>

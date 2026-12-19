@@ -55,7 +55,9 @@ class DeckAgentManager {
 
   getRuntimeInfo(pcId) {
     const conn = this.connections.get(pcId);
-    if (!conn || !conn.ws || conn.ws.readyState !== WebSocket.OPEN) {
+    const hasLiveSocket = Boolean(conn && conn.ws && conn.ws.readyState === WebSocket.OPEN);
+    const inReconnectGrace = Boolean(conn && conn.offlineTimer);
+    if (!hasLiveSocket && !inReconnectGrace) {
       return {
         online: false,
         hostname: conn?.hostname || '',
@@ -63,6 +65,7 @@ class DeckAgentManager {
         discoveredApps: conn?.discoveredApps || [],
         openKeys: [],
         focusedKeyId: '',
+        notifications: {},
       };
     }
     return {
@@ -72,6 +75,7 @@ class DeckAgentManager {
       discoveredApps: conn.discoveredApps || [],
       openKeys: Array.isArray(conn.openKeys) ? conn.openKeys : [],
       focusedKeyId: conn.focusedKeyId || '',
+      notifications: conn.notifications && typeof conn.notifications === 'object' ? conn.notifications : {},
     };
   }
 
@@ -111,6 +115,13 @@ class DeckAgentManager {
 
   registerConnection(pcId, ws, remoteIp = '') {
     const prev = this.connections.get(pcId);
+    const wasOnline = Boolean(
+      prev && ((prev.ws && prev.ws.readyState === WebSocket.OPEN) || prev.offlineTimer)
+    );
+    if (prev?.offlineTimer) {
+      clearTimeout(prev.offlineTimer);
+      prev.offlineTimer = null;
+    }
     if (prev?.ws && prev.ws !== ws && prev.ws.readyState === WebSocket.OPEN) {
       try {
         prev.ws.close(4000, 'replaced');
@@ -124,30 +135,51 @@ class DeckAgentManager {
       remoteIp,
       capabilities: [],
       discoveredApps: prev?.discoveredApps || [],
-      openKeys: [],
-      focusedKeyId: '',
+      openKeys: wasOnline && Array.isArray(prev?.openKeys) ? prev.openKeys : [],
+      focusedKeyId: wasOnline && typeof prev?.focusedKeyId === 'string' ? prev.focusedKeyId : '',
+      notifications:
+        wasOnline && prev?.notifications && typeof prev.notifications === 'object'
+          ? { ...prev.notifications }
+          : {},
       lastWatchSig: '',
+      offlineTimer: null,
     });
 
     console.log(`[DECK-AGENT] Bağlandı: ${pcId} (${remoteIp})`);
-    this.stateManager?.broadcastFullSnapshot('deck-agent');
+    if (!wasOnline) {
+      this.stateManager?.broadcastFullSnapshot('deck-agent');
+    }
   }
 
   unregisterConnection(pcId, ws) {
     const conn = this.connections.get(pcId);
     if (!conn || conn.ws !== ws) return;
     conn.ws = null;
-    conn.connectedAt = null;
-    conn.openKeys = [];
-    conn.focusedKeyId = '';
     conn.lastWatchSig = '';
-    console.log(`[DECK-AGENT] Ayrıldı: ${pcId}`);
-    this.stateManager?.broadcastFullSnapshot('deck-agent');
+    if (conn.offlineTimer) {
+      clearTimeout(conn.offlineTimer);
+    }
+    // Kısa ağ/yeniden bağlanma anlarında Stream Deck butonlarının pasife düşüp titremesini önle (2.5 sn bekleme)
+    conn.offlineTimer = setTimeout(() => {
+      const latest = this.connections.get(pcId);
+      if (!latest || latest.ws) return;
+      latest.offlineTimer = null;
+      latest.connectedAt = null;
+      latest.openKeys = [];
+      latest.focusedKeyId = '';
+      latest.notifications = {};
+      console.log(`[DECK-AGENT] Ayrıldı: ${pcId}`);
+      this.stateManager?.broadcastFullSnapshot('deck-agent');
+    }, 2500);
   }
 
   disconnectPc(pcId) {
     const conn = this.connections.get(pcId);
     if (!conn) return;
+    if (conn.offlineTimer) {
+      clearTimeout(conn.offlineTimer);
+      conn.offlineTimer = null;
+    }
     if (conn.ws && (conn.ws.readyState === WebSocket.OPEN || conn.ws.readyState === WebSocket.CONNECTING)) {
       try {
         conn.ws.close(4001, 'revoked');
@@ -183,16 +215,41 @@ class DeckAgentManager {
       return;
     }
 
+    if (msg.type === 'ping') {
+      if (conn.ws && conn.ws.readyState === WebSocket.OPEN) {
+        try {
+          conn.ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+        } catch {}
+      }
+      return;
+    }
+
     if (msg.type === 'keys_status') {
       const nextOpen = Array.isArray(msg.openKeys)
         ? [...new Set(msg.openKeys.map((id) => String(id || '').trim()).filter(Boolean))].slice(0, 100)
         : [];
       const nextFocused = typeof msg.focusedKeyId === 'string' ? msg.focusedKeyId.trim().slice(0, 64) : '';
-      const prevSig = `${(conn.openKeys || []).join(',')}|${conn.focusedKeyId || ''}`;
-      const nextSig = `${nextOpen.join(',')}|${nextFocused}`;
+      const nextNotifications = {};
+      if (msg.notifications && typeof msg.notifications === 'object' && !Array.isArray(msg.notifications)) {
+        for (const [rawId, rawCount] of Object.entries(msg.notifications).slice(0, 100)) {
+          const id = String(rawId || '').trim().slice(0, 64);
+          const count = Math.floor(Number(rawCount) || 0);
+          if (id && count > 0) {
+            nextNotifications[id] = Math.min(999, count);
+          }
+        }
+      }
+      const serializeNotifs = (map) =>
+        Object.keys(map || {})
+          .sort()
+          .map((k) => `${k}=${map[k]}`)
+          .join(',');
+      const prevSig = `${(conn.openKeys || []).join(',')}|${conn.focusedKeyId || ''}|${serializeNotifs(conn.notifications)}`;
+      const nextSig = `${nextOpen.join(',')}|${nextFocused}|${serializeNotifs(nextNotifications)}`;
       if (prevSig !== nextSig) {
         conn.openKeys = nextOpen;
         conn.focusedKeyId = nextFocused;
+        conn.notifications = nextNotifications;
         this.stateManager?.broadcastFullSnapshot('deck-status');
       }
       return;
@@ -713,7 +770,7 @@ try {
    * Hedef PC'ye özel token ve sunucu adresi gömülü hazır PowerShell ajan betiği üretir.
    */
   buildAgentScriptForPc(pc, wsUrl) {
-    const template = fs.readFileSync(AGENT_TEMPLATE_PATH, 'utf8');
+    const template = fs.readFileSync(AGENT_TEMPLATE_PATH, 'utf8').replace(/^\uFEFF/, '');
     const safeUrl = String(wsUrl || '').replace(/"/g, '');
     const safeToken = String(pc.agentToken || '').replace(/"/g, '');
     const safePcId = String(pc.id || '').replace(/"/g, '');
@@ -724,6 +781,122 @@ try {
       .replace(/\{\{AGENT_TOKEN\}\}/g, safeToken)
       .replace(/\{\{PC_ID\}\}/g, safePcId)
       .replace(/\{\{PC_NAME\}\}/g, safePcName);
+  }
+
+  /**
+   * Hedef PC'de tek satır (irm ... | iex) ile çalıştırılabilen hızlı kurulum / test / kaldırma PowerShell betiği üretir.
+   */
+  buildQuickInstallScriptForPc(pc, httpBase, mode = 'install') {
+    const safeId = String(pc.id || 'pc').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safePcName = String(pc.name || 'PC').replace(/["'`$]/g, '');
+    const cleanBase = String(httpBase || '').replace(/\/+$/, '');
+    const downloadUrl = `${cleanBase}/api/deck/agent-download/${encodeURIComponent(pc.id)}?token=${encodeURIComponent(pc.agentToken)}`;
+
+    if (mode === 'uninstall') {
+      return [
+        '$ErrorActionPreference = "Continue"',
+        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+        `$safeId = "${safeId}"`,
+        '$appDir = Join-Path $env:APPDATA "TEKFIKIR-IOT"',
+        '$scriptPath = Join-Path $appDir ("tfr-deck-agent-" + $safeId + ".ps1")',
+        '$startupVbs = Join-Path ([Environment]::GetFolderPath("Startup")) ("TEKFIKIR-Deck-" + $safeId + ".vbs")',
+        '$needle = "tfr-deck-agent-" + $safeId + ".ps1"',
+        'Get-CimInstance Win32_Process -Filter "Name=\'powershell.exe\' OR Name=\'pwsh.exe\'" -ErrorAction SilentlyContinue | ForEach-Object {',
+        '  if ($_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {',
+        '    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue',
+        '  }',
+        '}',
+        'Remove-Item -Path $startupVbs -Force -ErrorAction SilentlyContinue',
+        'Remove-Item -Path $scriptPath -Force -ErrorAction SilentlyContinue',
+        `Write-Host "[TFR-DECK] ${safePcName} ajani durduruldu ve Windows baslangicindan kaldirildi." -ForegroundColor Yellow`,
+        '',
+      ].join('\r\n');
+    }
+
+    const commonDownload = [
+      '$ErrorActionPreference = "Stop"',
+      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+      'try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch {}',
+      `$safeId = "${safeId}"`,
+      '$appDir = Join-Path $env:APPDATA "TEKFIKIR-IOT"',
+      'New-Item -ItemType Directory -Force -Path $appDir | Out-Null',
+      '$scriptPath = Join-Path $appDir ("tfr-deck-agent-" + $safeId + ".ps1")',
+      `$downloadUrl = "${downloadUrl}"`,
+      `Write-Host "[TFR-DECK] ${safePcName} ajani indiriliyor..." -ForegroundColor Cyan`,
+      'Invoke-WebRequest -Uri $downloadUrl -UseBasicParsing -TimeoutSec 20 -OutFile $scriptPath',
+    ];
+
+    if (mode === 'once') {
+      return [
+        ...commonDownload,
+        '$needle = "tfr-deck-agent-" + $safeId + ".ps1"',
+        'Get-CimInstance Win32_Process -Filter "Name=\'powershell.exe\' OR Name=\'pwsh.exe\'" -ErrorAction SilentlyContinue | ForEach-Object {',
+        '  if ($_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {',
+        '    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue',
+        '  }',
+        '}',
+        `Write-Host "[TFR-DECK] ${safePcName} ajani tek seferlik test modunda baslatiliyor (Kapatmak icin Ctrl+C)..." -ForegroundColor Green`,
+        '& $scriptPath',
+        '',
+      ].join('\r\n');
+    }
+
+    return [
+      ...commonDownload,
+      '& $scriptPath -InstallStartup',
+      `Write-Host "[TFR-DECK] Hazir! ${safePcName} Stream Deck ajani arka planda calisiyor." -ForegroundColor Green`,
+      '',
+    ].join('\r\n');
+  }
+
+  /**
+   * Hedef PC'de çift tıklanarak çalıştırılabilen tek dosya .cmd kurucu üretir.
+   * Antivirüs / Defender engeline takılmaması için Invoke-Expression (iex) kullanmaz;
+   * .ps1 dosyasını doğrudan %APPDATA%\TEKFIKIR-IOT içine indirip -File ile çalıştırır.
+   */
+  buildCmdInstallerForPc(pc, httpBase) {
+    const safeId = String(pc.id || 'pc').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safePcName = String(pc.name || 'PC').replace(/[&|<>^%"\r\n]/g, '');
+    const cleanBase = String(httpBase || '').replace(/\/+$/, '');
+    const downloadUrl = `${cleanBase}/api/deck/agent-download/${encodeURIComponent(pc.id)}?token=${encodeURIComponent(pc.agentToken)}`;
+
+    return [
+      '@echo off',
+      'chcp 65001 >nul',
+      `title TEK FIKIR - IOT ^| Stream Deck Kurulumu (${safePcName})`,
+      'echo ============================================================',
+      `echo   TEK FIKIR - IOT Stream Deck Hizli Kurulum (${safePcName})`,
+      'echo ============================================================',
+      'echo.',
+      'set "APPDIR=%APPDATA%\\TEKFIKIR-IOT"',
+      `set "SCRIPT=%APPDIR%\\tfr-deck-agent-${safeId}.ps1"`,
+      'if not exist "%APPDIR%" mkdir "%APPDIR%"',
+      'echo [1/2] Ajan indiriliyor...',
+      'where curl.exe >nul 2>&1',
+      'if %errorlevel%==0 (',
+      `  curl.exe -fsSL "${downloadUrl}" -o "%SCRIPT%"`,
+      ') else (',
+      `  powershell.exe -NoProfile -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch {}; Invoke-WebRequest -Uri '${downloadUrl}' -UseBasicParsing -TimeoutSec 20 -OutFile '%SCRIPT%'"`,
+      ')',
+      'if errorlevel 1 (',
+      '  echo.',
+      '  echo [HATA] Ajan indirilemedi. Sunucu adresine erisilebildigini kontrol edin.',
+      '  pause',
+      '  exit /b 1',
+      ')',
+      'echo [2/2] Windows baslangicina ekleniyor ve ajan baslatiliyor...',
+      'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%" -InstallStartup',
+      'if errorlevel 1 (',
+      '  echo.',
+      '  echo [HATA] Ajan kurulumu basarisiz oldu.',
+      '  pause',
+      '  exit /b 1',
+      ')',
+      'echo.',
+      'echo Kurulum basariyla tamamlandi! Bu pencere 4 saniye icinde kapanacak...',
+      'timeout /t 4 /nobreak >nul',
+      '',
+    ].join('\r\n');
   }
 }
 

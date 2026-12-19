@@ -96,6 +96,10 @@ export function mountDeckView(
   let suppressClickUntil = 0;
   let clockTicker = null;
   const inflightKeyLocks = new Map(); // keyId -> expiryMs (çift tıklama / çakışma koruması)
+  let notifyBaselinePcId = null;
+  const lastNotifyCounts = new Map(); // keyId -> son görülen bildirim sayısı
+  const pendingRootFlashIds = new Set(); // klasör içindeyken ana ekranda yeni bildirim alan tuşlar
+  const activeFlashTimers = new Map(); // keyId -> temizleme zamanlayıcısı
 
   const TR_DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
   const TR_MONTHS = [
@@ -216,6 +220,197 @@ export function mountDeckView(
     );
   }
 
+  function setElClass(el, cls, active) {
+    if (!el || !el.classList) return;
+    if (active) el.classList.add(cls);
+    else el.classList.remove(cls);
+  }
+
+  function formatNotifyCount(n) {
+    const num = Math.floor(Number(n) || 0);
+    if (num <= 0) return '';
+    return num > 99 ? '99+' : String(num);
+  }
+
+  function findSlotButtonEl(keyId) {
+    if (!keyId) return null;
+    const buttons = rootEl.querySelectorAll('.deck-key[data-deck-slot]');
+    for (let i = 0; i < buttons.length; i += 1) {
+      if (buttons[i].dataset.deckSlot === keyId) return buttons[i];
+    }
+    return null;
+  }
+
+  function triggerKeyNotifyFlash(keyId) {
+    const btn = findSlotButtonEl(keyId);
+    if (!btn) return;
+    const prevTimer = activeFlashTimers.get(keyId);
+    if (prevTimer) clearTimeout(prevTimer);
+    btn.classList.remove('is-notify-flash');
+    void btn.offsetWidth;
+    btn.classList.add('is-notify-flash');
+    const timer = setTimeout(() => {
+      activeFlashTimers.delete(keyId);
+      const liveBtn = findSlotButtonEl(keyId);
+      if (liveBtn) liveBtn.classList.remove('is-notify-flash');
+    }, 2050);
+    activeFlashTimers.set(keyId, timer);
+  }
+
+  function syncBackButtonNotifyDot() {
+    const backBtn = rootEl.querySelector('[data-deck-folder-back]');
+    if (!backBtn) return;
+    setElClass(backBtn, 'has-root-notification', pendingRootFlashIds.size > 0);
+  }
+
+  function collectNotifyChanges(pc) {
+    if (!pc || !pc.online) {
+      return { flashNowIds: [] };
+    }
+    const currentCounts = new Map();
+    const rootKeyIds = new Set();
+    for (const k of pc.keys || []) {
+      rootKeyIds.add(k.id);
+      currentCounts.set(k.id, Math.max(0, Math.floor(Number(k.notifyCount) || 0)));
+      if (Array.isArray(k.children)) {
+        for (const c of k.children) {
+          currentCounts.set(c.id, Math.max(0, Math.floor(Number(c.notifyCount) || 0)));
+        }
+      }
+    }
+
+    if (notifyBaselinePcId !== pc.id) {
+      lastNotifyCounts.clear();
+      currentCounts.forEach((cnt, id) => lastNotifyCounts.set(id, cnt));
+      pendingRootFlashIds.clear();
+      notifyBaselinePcId = pc.id;
+      return { flashNowIds: [] };
+    }
+
+    const visibleIds = new Set(getVisibleKeys(pc).map((k) => k.id));
+    const flashNowIds = [];
+
+    currentCounts.forEach((nextCount, keyId) => {
+      const prevCount = lastNotifyCounts.get(keyId) || 0;
+      if (nextCount > prevCount) {
+        if (visibleIds.has(keyId)) {
+          flashNowIds.push(keyId);
+        } else if (activeFolderId && rootKeyIds.has(keyId) && keyId !== activeFolderId) {
+          pendingRootFlashIds.add(keyId);
+        }
+      } else if (nextCount === 0) {
+        pendingRootFlashIds.delete(keyId);
+      }
+    });
+
+    for (const pendingId of [...pendingRootFlashIds]) {
+      if (!currentCounts.has(pendingId) || (currentCounts.get(pendingId) || 0) <= 0) {
+        pendingRootFlashIds.delete(pendingId);
+      }
+    }
+
+    lastNotifyCounts.clear();
+    currentCounts.forEach((cnt, id) => lastNotifyCounts.set(id, cnt));
+    return { flashNowIds };
+  }
+
+  function exitFolderToRoot() {
+    const pc = getActivePc();
+    const toFlash = [...pendingRootFlashIds];
+    pendingRootFlashIds.clear();
+    activeFolderId = null;
+    lastStructSig = buildStructureSignature(pcs, deckGrid);
+    render();
+    if (pc && pc.online && toFlash.length > 0) {
+      const rootCountMap = new Map(
+        (pc.keys || []).map((k) => [k.id, Math.max(0, Math.floor(Number(k.notifyCount) || 0))])
+      );
+      const validIds = toFlash.filter((id) => (rootCountMap.get(id) || 0) > 0);
+      if (validIds.length > 0) {
+        requestAnimationFrame(() => {
+          validIds.forEach((id) => triggerKeyNotifyFlash(id));
+        });
+      }
+    }
+  }
+
+  function getDeckTextDisplayTier(text) {
+    const clean = String(text || '')
+      .replace(/<\/?(?:b|i|u)>/gi, '')
+      .replace(/\*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const lines = String(text || '').split('\n').filter((l) => l.trim()).length;
+    if (lines >= 4 || clean.length > 26) return 'long';
+    if (clean.length <= 11 && lines <= 2) return 'short';
+    return 'medium';
+  }
+
+  function renderSafeDeckInlineHTML(text) {
+    const escaped = escapeHtml(String(text || ''));
+    const openStack = [];
+    const out = escaped.replace(/&lt;(\/?)(b|i|u)&gt;/gi, (_, slash, rawTag) => {
+      const tag = rawTag.toLowerCase();
+      if (!slash) {
+        openStack.push(tag);
+        return `<${tag}>`;
+      }
+      const idx = openStack.lastIndexOf(tag);
+      if (idx === -1) return '';
+      let closing = '';
+      while (openStack.length > idx) {
+        closing += `</${openStack.pop()}>`;
+      }
+      return closing;
+    });
+    let tail = '';
+    while (openStack.length > 0) {
+      tail += `</${openStack.pop()}>`;
+    }
+    return out + tail;
+  }
+
+  function formatDeckTextFaceHTML(rawText) {
+    const rawLines = String(rawText || '')
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+
+    const badges = [];
+    const bodyLines = [];
+    for (const line of rawLines) {
+      const cleaned = line
+        .replace(/\*([^*\n]+)\*/g, (_, inner) => {
+          const t = inner.trim();
+          if (t) badges.push(t);
+          return ' ';
+        })
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleaned) bodyLines.push(cleaned);
+    }
+
+    if (bodyLines.length === 0 && badges.length > 0) {
+      return `<span class="deck-text-body">${badges
+        .map((b) => `<span class="deck-text-badge">${renderSafeDeckInlineHTML(b)}</span>`)
+        .join('')}</span>`;
+    }
+
+    const topBadgesHTML =
+      badges.length > 0
+        ? `<span class="deck-text-top-badges">${badges
+            .map((b) => `<span class="deck-text-badge">${renderSafeDeckInlineHTML(b)}</span>`)
+            .join('')}</span>`
+        : '';
+    const bodyHTML = `<span class="deck-text-body"><span class="deck-text-lines">${bodyLines
+      .map((line) => renderSafeDeckInlineHTML(line))
+      .join('<br />')}</span></span>`;
+
+    return `${topBadgesHTML}${bodyHTML}`;
+  }
+
   function stopHoldRepeat() {
     if (!holdRepeat) return;
     clearTimeout(holdRepeat.timer);
@@ -277,9 +472,9 @@ export function mountDeckView(
     const slideEl = rootEl.closest('.carousel-slide[data-carousel-slide="deck"]');
     const shellEl = rootEl.querySelector('.deck-shell');
     const verticalScroll = !isRow && isScroll;
-    rootEl.classList.toggle('is-deck-scrollable', isScroll);
-    shellEl?.classList.toggle('is-deck-scrollable', isScroll);
-    slideEl?.classList.toggle('is-deck-vertical-scroll', verticalScroll);
+    setElClass(rootEl, 'is-deck-scrollable', isScroll);
+    setElClass(shellEl, 'is-deck-scrollable', isScroll);
+    setElClass(slideEl, 'is-deck-vertical-scroll', verticalScroll);
 
     // Android 5.0 dahil tüm cihazlarda piksel bazlı kesin 1:1 kare ikon ölçüsü hesapla
     requestAnimationFrame(() => {
@@ -312,7 +507,7 @@ export function mountDeckView(
     if (!isReorderMode) {
       cleanupDrag(false);
     }
-    document.body.classList.toggle('is-deck-edit-mode', isReorderMode);
+    setElClass(document.body, 'is-deck-edit-mode', isReorderMode);
     onReorderChange(isReorderMode);
     render();
     if (notify) {
@@ -341,7 +536,7 @@ export function mountDeckView(
       <div class="deck-pc-modal" role="dialog" aria-modal="true" aria-label="Stream Deck Bilgisayar Seçimi">
         <div class="deck-pc-modal-head">
           <div class="deck-pc-modal-title-wrap">
-            <span class="deck-pc-modal-head-icon">${getIcon('layers')}</span>
+            <span class="deck-pc-modal-head-icon">${getIcon('streamDeck')}</span>
             <div>
               <div class="deck-pc-modal-title">Kayıtlı Bilgisayarlar</div>
               <div class="deck-pc-modal-sub">Stream Deck tuşlarını yönlendirmek istediğiniz bilgisayarı seçin</div>
@@ -439,11 +634,12 @@ export function mountDeckView(
             activeFolder
               ? `<button
                   type="button"
-                  class="deck-key is-folder-back"
+                  class="deck-key is-folder-back ${pendingRootFlashIds.size > 0 ? 'has-root-notification' : ''}"
                   data-deck-folder-back="true"
                   style="--key-accent: #38bdf8; --key-accent-rgb: 56, 189, 248"
-                  title="Ana Deck Ekranına Dön"
+                  title="Ana Deck Ekranına Dön${pendingRootFlashIds.size > 0 ? ' • Ana ekranda yeni bildirim var' : ''}"
                 >
+                  <span class="deck-back-notify-dot" aria-hidden="true"></span>
                   ${deckGrid.showBadge ? `<span class="deck-key-kind">Geri</span>` : ''}
                   ${deckGrid.showIcon ? `<span class="deck-key-icon">${getIcon('chevronLeft')}</span>` : ''}
                   ${
@@ -487,8 +683,14 @@ export function mountDeckView(
           `;
               }
               const isIotActive = isDeckKeyIotActive(key);
+              const isTrackableApp = key.actionType === 'launch_app' || key.actionType === 'open_url';
+              const isTextDisplay = key.displayMode === 'text';
+              const faceText = isTextDisplay ? (key.iconText || key.title || '').trim() : '';
+              const textTier = isTextDisplay ? getDeckTextDisplayTier(faceText) : '';
               const isRunning = Boolean(pc?.online && key.running);
               const isFocused = Boolean(pc?.online && key.focused);
+              const notifyCount = pc?.online ? Math.max(0, Math.floor(Number(key.notifyCount) || 0)) : 0;
+              const notifyText = formatNotifyCount(notifyCount);
               const folderCount = isFolder && Array.isArray(key.children) ? key.children.length : 0;
               const badgeText = isFolder
                 ? `${folderCount} Tuş`
@@ -496,40 +698,44 @@ export function mountDeckView(
                   ? `${key.macroStepCount} Adım`
                   : key.kindLabel || 'Tuş';
               const statusTitle = isFolder
-                ? ` • Klasör (${folderCount} tuş)`
+                ? ` • Klasör (${folderCount} tuş)${notifyCount > 0 ? ` • ${notifyCount} Bildirim` : ''}`
                 : isIotActive
                   ? ' • Aktif'
-                  : isFocused
-                    ? ' • Açık (Önde)'
-                    : isRunning
-                      ? ' • Açık'
-                      : '';
+                  : (isFocused ? ' • Açık (Önde)' : isRunning ? ' • Açık' : '') +
+                    (notifyCount > 0 ? ` • ${notifyCount} Bildirim` : '');
               return `
             <button
               type="button"
-              class="deck-key ${isFolder ? 'is-folder-key' : ''} ${isIotActive ? 'is-iot-active' : ''} ${isRunning ? 'is-app-open' : ''} ${isFocused ? 'is-app-focused' : ''}"
+              class="deck-key ${isFolder ? 'is-folder-key' : ''} ${isTrackableApp ? 'is-trackable-app' : ''} ${isTextDisplay ? 'is-text-display' : ''} ${isIotActive ? 'is-iot-active' : ''} ${isRunning ? 'is-app-open' : ''} ${isFocused ? 'is-app-focused' : ''} ${notifyCount > 0 ? 'has-notification' : ''}"
               data-deck-slot="${escapeHtml(key.id)}"
               data-col-span="${colSpan}"
               style="--key-accent: ${escapeHtml(accent)}; --key-accent-rgb: ${accentRgb}"
               title="${escapeHtml(key.title)}${key.sub ? ` — ${escapeHtml(key.sub)}` : ''}${statusTitle}"
             >
+              <span class="deck-key-notify-flash" aria-hidden="true"></span>
               <span class="deck-key-grip" aria-hidden="true">${getIcon('grip')}</span>
               <span class="deck-key-live-dot" aria-hidden="true"></span>
+              <span class="deck-key-notify-badge" data-deck-notify aria-hidden="true">${escapeHtml(notifyText)}</span>
               ${deckGrid.showBadge ? `<span class="deck-key-kind">${escapeHtml(badgeText)}</span>` : ''}
               ${
-                deckGrid.showIcon
-                  ? `<span class="deck-key-icon ${key.customIcon ? 'has-custom-img' : ''}">
-                      ${key.customIcon ? `<img class="deck-key-custom-img" src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" loading="lazy" />` : getIcon(key.icon || (isFolder ? 'folder' : 'zap'))}
-                    </span>`
-                  : ''
-              }
-              ${
-                showMeta
-                  ? `<span class="deck-key-meta">
-                      ${deckGrid.showTitle ? `<span class="deck-key-title">${escapeHtml(key.title)}</span>` : ''}
-                      ${deckGrid.showSub && key.sub ? `<span class="deck-key-sub">${escapeHtml(key.sub)}</span>` : ''}
-                    </span>`
-                  : ''
+                isTextDisplay
+                  ? `<span class="deck-key-text-face is-tier-${textTier}">${formatDeckTextFaceHTML(faceText)}</span>
+                     ${deckGrid.showSub && key.sub ? `<span class="deck-key-meta"><span class="deck-key-sub">${escapeHtml(key.sub)}</span></span>` : ''}`
+                  : `${
+                      deckGrid.showIcon
+                        ? `<span class="deck-key-icon ${key.customIcon ? 'has-custom-img' : ''}">
+                            ${key.customIcon ? `<img class="deck-key-custom-img" src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" loading="lazy" />` : getIcon(key.icon || (isFolder ? 'folder' : 'zap'))}
+                          </span>`
+                        : ''
+                    }
+                    ${
+                      showMeta
+                        ? `<span class="deck-key-meta">
+                            ${deckGrid.showTitle ? `<span class="deck-key-title">${escapeHtml(key.title)}</span>` : ''}
+                            ${deckGrid.showSub && key.sub ? `<span class="deck-key-sub">${escapeHtml(key.sub)}</span>` : ''}
+                          </span>`
+                        : ''
+                    }`
               }
             </button>
           `;
@@ -797,6 +1003,9 @@ export function mountDeckView(
       if (nextId && nextId !== activePcId) {
         activePcId = nextId;
         activeFolderId = null;
+        notifyBaselinePcId = null;
+        lastNotifyCounts.clear();
+        pendingRootFlashIds.clear();
         savePreferredPcId(activePcId);
       }
       closePcModal();
@@ -820,8 +1029,7 @@ export function mountDeckView(
     const backBtn = e.target.closest('[data-deck-folder-back]');
     if (backBtn) {
       backBtn.blur();
-      activeFolderId = null;
-      render();
+      exitFolderToRoot();
       return;
     }
 
@@ -838,6 +1046,7 @@ export function mountDeckView(
     if (key.actionType === 'folder') {
       pulseKeyFired(keyBtn, 120);
       activeFolderId = key.id;
+      lastStructSig = buildStructureSignature(pcs, deckGrid);
       render();
       return;
     }
@@ -916,8 +1125,7 @@ export function mountDeckView(
     if (activeFolder?.autoReturn && activeFolderId === activeFolder.id) {
       setTimeout(() => {
         if (activeFolderId === activeFolder.id) {
-          activeFolderId = null;
-          render();
+          exitFolderToRoot();
         }
       }, 160);
     }
@@ -949,7 +1157,7 @@ export function mountDeckView(
 
   function buildKeySignature(k) {
     const kids = Array.isArray(k.children) ? k.children.map(buildKeySignature).join(',') : '';
-    return `${k.id}|${k.actionType}|${k.colSpan || 1}|${k.title}|${k.sub || ''}|${k.icon}|${k.customIcon || ''}|${k.accent}|${k.kindLabel || ''}|${k.macroStepCount || 0}|${k.autoReturn ? 1 : 0}|[${kids}]`;
+    return `${k.id}|${k.actionType}|${k.colSpan || 1}|${k.title}|${k.sub || ''}|${k.icon}|${k.customIcon || ''}|${k.displayMode || 'icon'}|${k.iconText || ''}|${k.accent}|${k.kindLabel || ''}|${k.macroStepCount || 0}|${k.autoReturn ? 1 : 0}|[${kids}]`;
   }
 
   function buildStructureSignature(pcList, gridCfg) {
@@ -969,10 +1177,20 @@ export function mountDeckView(
       const isRunning = Boolean(pc.online && k.running);
       const isFocused = Boolean(pc.online && k.focused);
       const isIotActive = isDeckKeyIotActive(k);
-      btn.classList.toggle('is-app-open', isRunning);
-      btn.classList.toggle('is-app-focused', isFocused);
-      btn.classList.toggle('is-iot-active', isIotActive);
+      const notifyCount = pc.online ? Math.max(0, Math.floor(Number(k.notifyCount) || 0)) : 0;
+      setElClass(btn, 'is-app-open', isRunning);
+      setElClass(btn, 'is-app-focused', isFocused);
+      setElClass(btn, 'is-iot-active', isIotActive);
+      setElClass(btn, 'has-notification', notifyCount > 0);
+      const badgeEl = btn.querySelector('[data-deck-notify]');
+      if (badgeEl) {
+        const nextText = formatNotifyCount(notifyCount);
+        if (badgeEl.textContent !== nextText) {
+          badgeEl.textContent = nextText;
+        }
+      }
     });
+    syncBackButtonNotifyDot();
   }
 
   let lastStructSig = '';
@@ -1012,14 +1230,25 @@ export function mountDeckView(
       }
       if (dragState?.active) return;
 
+      const pc = getActivePc();
+      const { flashNowIds } = collectNotifyChanges(pc);
+
       const nextSig = buildStructureSignature(pcs, deckGrid);
       if (nextSig === lastStructSig && rootEl.querySelector('#deck-grid')) {
         patchLiveStatusClasses();
+        if (flashNowIds.length > 0) {
+          flashNowIds.forEach((id) => triggerKeyNotifyFlash(id));
+        }
         if (isPcModalOpen) renderPcModal();
         return;
       }
       lastStructSig = nextSig;
       render();
+      if (flashNowIds.length > 0) {
+        requestAnimationFrame(() => {
+          flashNowIds.forEach((id) => triggerKeyNotifyFlash(id));
+        });
+      }
     },
     applyGridLayout,
     updateIotContext(nextIotContext) {

@@ -30,7 +30,8 @@ export function createModuleCarousel({
   isBlocked = () => false,
   onChange = () => {},
 }) {
-  const total = slides.length;
+  let slideOrder = [...slides];
+  const total = slideOrder.length;
   let activeIndex = Math.max(0, Math.min(total - 1, initialIndex));
   let suppressClickUntil = 0;
   let lastWheelAt = 0;
@@ -49,8 +50,37 @@ export function createModuleCarousel({
     }
   }
 
+  function applyOrderToDom() {
+    if (navEl) {
+      slideOrder.forEach((modId, idx) => {
+        const btn = navEl.querySelector(`[data-module-id="${modId}"]`);
+        if (btn) {
+          btn.dataset.carouselGo = String(idx);
+          navEl.appendChild(btn);
+        }
+      });
+    }
+    if (trackEl) {
+      slideOrder.forEach((modId) => {
+        const slideEl = trackEl.querySelector(`[data-carousel-slide="${modId}"]`);
+        if (slideEl) {
+          trackEl.appendChild(slideEl);
+        }
+      });
+    }
+    if (dotsEl) {
+      slideOrder.forEach((modId, idx) => {
+        const dot = dotsEl.querySelector(`[data-module-id="${modId}"]`);
+        if (dot) {
+          dot.dataset.carouselDot = String(idx);
+          dotsEl.appendChild(dot);
+        }
+      });
+    }
+  }
+
   function syncIndicators() {
-    const activeId = slides[activeIndex];
+    const activeId = slideOrder[activeIndex];
     if (appShellEl) {
       appShellEl.dataset.activeModule = activeId;
     }
@@ -72,8 +102,8 @@ export function createModuleCarousel({
     }
 
     if (trackEl) {
-      trackEl.querySelectorAll('[data-carousel-slide]').forEach((slideEl, idx) => {
-        slideEl.classList.toggle('is-active', idx === activeIndex);
+      trackEl.querySelectorAll('[data-carousel-slide]').forEach((slideEl) => {
+        slideEl.classList.toggle('is-active', slideEl.dataset.carouselSlide === activeId);
       });
     }
   }
@@ -83,7 +113,7 @@ export function createModuleCarousel({
     if (typeof target === 'number') {
       nextIndex = Math.max(0, Math.min(total - 1, target));
     } else if (typeof target === 'string') {
-      const found = slides.indexOf(target);
+      const found = slideOrder.indexOf(target);
       if (found !== -1) nextIndex = found;
     }
 
@@ -95,11 +125,26 @@ export function createModuleCarousel({
     if (!silent && prevIndex !== activeIndex) {
       onChange({
         index: activeIndex,
-        id: slides[activeIndex],
+        id: slideOrder[activeIndex],
         prevIndex,
-        prevId: slides[prevIndex],
+        prevId: slideOrder[prevIndex],
       });
     }
+  }
+
+  function setOrder(nextOrder, { keepActive = true } = {}) {
+    if (!Array.isArray(nextOrder) || nextOrder.length !== total) return;
+    const currentId = slideOrder[activeIndex];
+    slideOrder = [...nextOrder];
+    applyOrderToDom();
+    if (keepActive && currentId) {
+      const nextIdx = slideOrder.indexOf(currentId);
+      if (nextIdx !== -1) activeIndex = nextIdx;
+    } else {
+      activeIndex = 0;
+    }
+    applyPosition(0, false);
+    syncIndicators();
   }
 
   function hasBlockingOverlay() {
@@ -346,15 +391,18 @@ export function createModuleCarousel({
     }
   });
 
-  // İlk durum senkronizasyonu (Her açılışta Sayfa 1: Akıllı Alanlar)
+  // İlk durum senkronizasyonu (Cihaza özgü sekme sırasını uygula)
+  applyOrderToDom();
   applyPosition(0, false);
   syncIndicators();
 
   return {
     goTo,
+    setOrder,
     next: () => goTo(activeIndex + 1),
     prev: () => goTo(activeIndex - 1),
     getActiveIndex: () => activeIndex,
-    getActiveId: () => slides[activeIndex],
+    getActiveId: () => slideOrder[activeIndex],
+    getOrder: () => [...slideOrder],
   };
 }

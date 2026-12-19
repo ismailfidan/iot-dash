@@ -432,7 +432,7 @@ document.getElementById('nav-scenes-icon').innerHTML = getIcon('sparkle');
 document.getElementById('nav-esp32-icon').innerHTML = getIcon('cpu');
 document.getElementById('nav-widgets-icon').innerHTML = getIcon('sliders');
 document.getElementById('nav-cameras-icon').innerHTML = getIcon('camera');
-document.getElementById('nav-deck-icon').innerHTML = getIcon('layers');
+document.getElementById('nav-deck-icon').innerHTML = getIcon('streamDeck');
 const navBackupIconEl = document.getElementById('nav-backup-icon');
 if (navBackupIconEl) navBackupIconEl.innerHTML = getIcon('hardDrive');
 
@@ -4376,6 +4376,117 @@ function getDeckTargetSummary(key, allKeys = []) {
   return key.target || 'Hedef tanımlanmadı';
 }
 
+function openDeckAgentInfoModal(pc, safePcFileId) {
+  document.getElementById('deck-agent-info-modal-backdrop')?.remove();
+
+  const appDir = `%APPDATA%\\TEKFIKIR-IOT`;
+  const scriptPath = `${appDir}\\tfr-deck-agent-${safePcFileId}.ps1`;
+  const logPath = `${appDir}\\agent-${safePcFileId}.log`;
+  const startupVbsPath = `%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\TEKFIKIR-Deck-${safePcFileId}.vbs`;
+  const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  const targetWsUrl = `${wsProto}://${window.location.host}/ws/agent`;
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'deck-agent-info-modal-backdrop';
+  backdrop.className = 'admin-modal-backdrop';
+  backdrop.innerHTML = `
+    <div class="admin-modal is-wide" role="dialog" aria-modal="true" aria-labelledby="deck-info-modal-title">
+      <div class="deck-info-modal-head">
+        <div class="deck-info-modal-title-wrap">
+          <div class="deck-info-modal-icon">${getIcon('info')}</div>
+          <div>
+            <div class="deck-info-modal-title" id="deck-info-modal-title">Windows PC Ajanı Nasıl Çalışır?</div>
+            <div class="deck-info-modal-sub">${escapeHtml(pc?.name || 'Bilgisayar')} • Arka plan çalışma yapısı, başlangıç dosyaları ve bakım rehberi</div>
+          </div>
+        </div>
+        <button type="button" class="deck-info-modal-close" data-close-info-modal aria-label="Kapat" title="Kapat">
+          ${getIcon('x')}
+        </button>
+      </div>
+
+      <div class="deck-info-sections">
+        <div class="deck-info-block">
+          <div class="deck-info-block-title">1. Arka Planda Çalışma &amp; Bağlantı</div>
+          <ul class="deck-info-list">
+            <li><strong>Tamamen Sessiz Arka Plan:</strong> Kurulum tamamlandığında ajan <code>wscript.exe</code> üzerinden gizli (<code>-WindowStyle Hidden</code>) PowerShell işlemi olarak çalışır. Görev çubuğunda veya ekranda pencere bırakmaz.</li>
+            <li><strong>Görev Yöneticisi:</strong> Task Manager içinde <strong>Windows PowerShell</strong> altında hafif bir arka plan işlemi olarak görünür. Ek yazılım, Node.js veya yönetici (UAC) izni gerektirmez.</li>
+            <li><strong>Giden WebSocket Bağlantısı:</strong> Ajan bilgisayardan doğrudan <code>${escapeHtml(targetWsUrl)}</code> adresine bağlanır. Modemden port açma veya güvenlik duvarı ayarı gerekmez; bağlantı koparsa otomatik yeniden bağlanır.</li>
+          </ul>
+        </div>
+
+        <div class="deck-info-block">
+          <div class="deck-info-block-title">2. Hedef PC'de Oluşturulan Dosyalar</div>
+          <div class="deck-info-files">
+            <div class="deck-info-file-item">
+              <div class="deck-info-file-top">
+                <span class="deck-info-file-name">Ana Ajan Betiği (.ps1)</span>
+                <button type="button" class="admin-icon-action" data-copy-info-text="${escapeHtml(appDir)}">Klasör Yolunu Kopyala</button>
+              </div>
+              <code class="deck-info-file-path">${escapeHtml(scriptPath)}</code>
+              <div class="deck-info-file-note">Bu PC'ye özel güvenlik token'ı ve sunucu adresi içine gömülüdür. Uygulamaları tarar ve Stream Deck komutlarını çalıştırır.</div>
+            </div>
+
+            <div class="deck-info-file-item">
+              <div class="deck-info-file-top">
+                <span class="deck-info-file-name">Windows Otomatik Başlangıç Dosyası (.vbs)</span>
+                <button type="button" class="admin-icon-action" data-copy-info-text="shell:startup">shell:startup Kopyala</button>
+              </div>
+              <code class="deck-info-file-path">${escapeHtml(startupVbsPath)}</code>
+              <div class="deck-info-file-note">Windows her açıldığında ajanı pencere göstermeden otomatik başlatan 2 satırlık VBS başlatıcıdır. <code>Win+R</code> → <code>shell:startup</code> yazarak bu klasörü görebilirsiniz.</div>
+            </div>
+
+            <div class="deck-info-file-item">
+              <div class="deck-info-file-top">
+                <span class="deck-info-file-name">Çalışma &amp; Hata Kayıtları (.log)</span>
+                <button type="button" class="admin-icon-action" data-copy-info-text="${escapeHtml(logPath)}">Log Yolunu Kopyala</button>
+              </div>
+              <code class="deck-info-file-path">${escapeHtml(logPath)}</code>
+              <div class="deck-info-file-note">Bağlantı ve komut kayıtları burada tutulur; dosya 256 KB'a ulaşınca otomatik <code>.old</code> olarak yedeklenip sıfırlanır (disk doldurmaz).</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="deck-info-block">
+          <div class="deck-info-block-title">3. Canlıya Geçiş, Güncelleme &amp; Kaldırma</div>
+          <ul class="deck-info-list">
+            <li><strong>Local vs Canlı Sunucu:</strong> Kurulum hangi adres üzerinden yapıldıysa ajan o sunucuya bağlanır. Canlıya geçtikten sonra canlı <code>/admin</code> panelinden kurulum komutunu veya <code>.cmd</code> dosyasını 1 kez çalıştırmanız yeterlidir.</li>
+            <li><strong>Tekrar Kurulum (Üzerine Yazma):</strong> Yeni kurulum komutu veya <code>.cmd</code> dosyası çalıştırıldığında varsa eski çalışan kopyayı otomatik kapatıp günceller; önce kaldırmanıza gerek yoktur.</li>
+            <li><strong>Token Yenileme:</strong> <em>Token Yenile</em> yapılırsa mevcut ajanın erişimi anında kesilir; yeni komut veya <code>.cmd</code> dosyasını hedef PC'de tekrar çalıştırmanız gerekir.</li>
+            <li><strong>Temiz Kaldırma:</strong> <em>Ajanı Durdur &amp; Başlangıçtan Kaldır</em> komutu arka plandaki işlemi kapatır, <code>.vbs</code> başlangıç kaydını ve <code>.ps1</code> dosyasını tamamen siler.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="deck-info-modal-foot">
+        <button type="button" class="admin-btn admin-btn-primary" data-close-info-modal>Anladım, Kapat</button>
+      </div>
+    </div>
+  `;
+
+  const closeModal = () => {
+    document.removeEventListener('keydown', onKeyDown);
+    backdrop.remove();
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') closeModal();
+  };
+
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop || e.target.closest('[data-close-info-modal]')) {
+      closeModal();
+      return;
+    }
+    const copyBtn = e.target.closest('[data-copy-info-text]');
+    if (copyBtn) {
+      copyTextToClipboard(copyBtn.dataset.copyInfoText, `"${copyBtn.dataset.copyInfoText}" panoya kopyalandı.`);
+    }
+  });
+
+  document.addEventListener('keydown', onKeyDown);
+  document.body.appendChild(backdrop);
+}
+
 function renderDeckView() {
   const deckPcs = Array.isArray(configState.deckPcs) ? configState.deckPcs : [];
   const rawDeckGrid = configState.settings?.deckGrid || {};
@@ -4420,9 +4531,21 @@ function renderDeckView() {
   const isPresetIconTitle = deckGrid.showIcon && deckGrid.showTitle && !deckGrid.showSub && !deckGrid.showBadge;
   const isPresetFull = deckGrid.showIcon && deckGrid.showTitle && deckGrid.showSub && deckGrid.showBadge;
   const isPresetTextOnly = !deckGrid.showIcon && deckGrid.showTitle;
+  const origin = window.location.origin;
   const safePcFileId = activePc ? activePc.id.replace(/[^a-zA-Z0-9_-]/g, '_') : 'pc';
-  const runCmd = `powershell -ExecutionPolicy Bypass -File .\\tfr-deck-agent-${safePcFileId}.ps1`;
-  const startupCmd = `powershell -ExecutionPolicy Bypass -File .\\tfr-deck-agent-${safePcFileId}.ps1 -InstallStartup`;
+  const downloadUrl = activePc?.agentToken
+    ? `${origin}/api/deck/agent-download/${encodeURIComponent(activePc.id)}?token=${encodeURIComponent(activePc.agentToken)}`
+    : '';
+  const tlsPrefix = window.location.protocol === 'https:' ? '[Net.ServicePointManager]::SecurityProtocol=3072; ' : '';
+  const quickInstallCmd = downloadUrl
+    ? `$f="$env:APPDATA\\TEKFIKIR-IOT\\tfr-deck-agent-${safePcFileId}.ps1"; md (Split-Path $f) -Force|Out-Null; ${tlsPrefix}iwr "${downloadUrl}" -UseBasicParsing -OutFile $f; powershell -NoProfile -ExecutionPolicy Bypass -File $f -InstallStartup`
+    : '';
+  const testOnceCmd = downloadUrl
+    ? `$f="$env:APPDATA\\TEKFIKIR-IOT\\tfr-deck-agent-${safePcFileId}.ps1"; md (Split-Path $f) -Force|Out-Null; ${tlsPrefix}iwr "${downloadUrl}" -UseBasicParsing -OutFile $f; powershell -NoProfile -ExecutionPolicy Bypass -File $f`
+    : '';
+  const uninstallCmd = activePc
+    ? `$id="${safePcFileId}"; $f="$env:APPDATA\\TEKFIKIR-IOT\\tfr-deck-agent-$id.ps1"; if(Test-Path $f){ powershell -NoProfile -ExecutionPolicy Bypass -File $f -UninstallStartup } else { Remove-Item "$([Environment]::GetFolderPath('Startup'))\\TEKFIKIR-Deck-$id.vbs" -Force -EA 0; Write-Host "[TFR-DECK] Kaldirildi." }`
+    : '';
 
   const q = deckKeySearchQuery.trim().toLowerCase();
   const byCatKeys =
@@ -4627,8 +4750,14 @@ function renderDeckView() {
                         <div class="deck-key-admin-card" style="--card-accent:${escapeHtml(accent)}">
                           <div class="deck-key-admin-main">
                             <span class="deck-key-admin-index">#${String(realIdx + 1).padStart(2, '0')}</span>
-                            <div class="admin-device-icon-box is-sm ${key.customIcon ? 'has-custom-img' : ''}" style="--space-accent:${escapeHtml(accent)}">
-                              ${key.customIcon ? `<img src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" />` : getIcon(key.icon || 'zap')}
+                            <div class="admin-device-icon-box is-sm ${key.customIcon && key.displayMode !== 'text' ? 'has-custom-img' : ''} ${key.displayMode === 'text' ? 'is-text-face' : ''}" style="--space-accent:${escapeHtml(accent)}">
+                              ${
+                                key.displayMode === 'text'
+                                  ? `<span class="admin-deck-text-mini">${escapeHtml((key.iconText || key.title || 'Aa').replace(/<\/?(?:b|i|u)>/gi, '').replace(/\*/g, '').split('\n')[0].slice(0, 8))}</span>`
+                                  : key.customIcon
+                                    ? `<img src="${escapeHtml(key.customIcon)}" alt="${escapeHtml(key.title)}" />`
+                                    : getIcon(key.icon || 'zap')
+                              }
                             </div>
                             <div class="deck-key-admin-info">
                               <div class="deck-key-admin-title-row">
@@ -4828,27 +4957,131 @@ function renderDeckView() {
   const agentTabHTML = !activePc
     ? `<section class="admin-card"><div class="admin-empty-state">Ajan kurulumu için önce bir bilgisayar ekleyin.</div></section>`
     : `
-      <section class="admin-card">
+      <section class="admin-card deck-agent-section">
         <div class="admin-card-head">
           <div>
-            <div class="admin-card-title">${escapeHtml(activePc.name)} — Windows PC Ajanı &amp; Bağlantı</div>
+            <div class="admin-card-title deck-agent-status-title">
+              <span class="deck-online-dot ${activePc.online ? 'is-online' : ''}"></span>
+              <span>${escapeHtml(activePc.name)} — Windows PC Ajanı</span>
+              <span class="deck-agent-status-pill ${activePc.online ? 'is-online' : ''}">
+                ${activePc.online ? `Çevrimiçi${activePc.hostname ? ` • ${escapeHtml(activePc.hostname)}` : ''}` : 'Bağlı Değil'}
+              </span>
+            </div>
             <div class="admin-card-sub">
-              Durum: <strong>${activePc.online ? `Çevrimiçi${activePc.hostname ? ` (${escapeHtml(activePc.hostname)})` : ''}` : 'Çevrimdışı'}</strong>
-              ${activePc.online ? ` • Keşfedilen Program: <strong>${activePc.discoveredAppsCount || 0}</strong>` : ' • Kablo veya port açma gerekmez; ajan giden WebSocket ile bağlanır'}
+              ${
+                activePc.online
+                  ? `Keşfedilen Program: <strong>${activePc.discoveredAppsCount || 0}</strong> • Bağlantı aktif, Stream Deck tuşları kullanıma hazır.`
+                  : 'Yeni bir bilgisayarı bağlamak için aşağıdaki 2 hızlı kurulum yönteminden birini kullanın. Port açma veya ek program gerekmez.'
+              }
             </div>
           </div>
           <div class="admin-row-actions">
-            <a href="/api/admin/deck/pcs/${encodeURIComponent(activePc.id)}/agent-script" class="admin-icon-action" download>.ps1 Ajanı İndir</a>
-            <button type="button" class="admin-icon-action" id="btn-copy-deck-run">Çalıştırma Komutu</button>
-            <button type="button" class="admin-icon-action" id="btn-copy-deck-startup">Başlangıca Kur</button>
+            <button type="button" class="admin-icon-action is-info" id="btn-deck-agent-info" title="Ajanın arka planda nasıl çalıştığı ve oluşturduğu dosyalar hakkında detaylı bilgi">
+              ${getIcon('info')}
+              <span>Nasıl Çalışır?</span>
+            </button>
+            <button type="button" class="admin-icon-action" id="btn-agent-check-status">Durumu Yenile</button>
             <button type="button" class="admin-icon-action" id="btn-rescan-deck-apps" ${activePc.online ? '' : 'disabled'}>Programları Tara</button>
-            <button type="button" class="admin-icon-action is-delete" id="btn-rotate-deck-token">Token Yenile</button>
+            <button type="button" class="admin-icon-action is-delete" id="btn-rotate-deck-token" title="Eski ajanın erişimini keser ve yeni güvenlik anahtarı üretir">Token Yenile</button>
           </div>
         </div>
 
-        <div class="deck-agent-box">
-          <div class="admin-card-sub" style="margin-top:0">İndirdiğiniz <strong>tfr-deck-agent-${escapeHtml(safePcFileId)}.ps1</strong> dosyasını hedef PC'de PowerShell ile çalıştırın (ek kurulum gerekmez; <code>-InstallStartup</code> ile her açılışta sessiz başlar):</div>
-          <code class="deck-agent-cmd">${escapeHtml(startupCmd)}</code>
+        <div class="deck-setup-grid">
+          <div class="deck-setup-card is-recommended">
+            <div class="deck-setup-card-top">
+              <span class="deck-setup-badge is-primary">ÖNERİLEN • DOSYA İNDİRME YOK</span>
+              <div class="deck-setup-title">Tek Satır Komutla Kur</div>
+              <div class="deck-setup-desc">Ajanı otomatik indirir, Windows açılışına sessiz ekler ve anında arka planda başlatır.</div>
+            </div>
+
+            <div class="deck-setup-steps">
+              <span><strong>1.</strong> Kopyala</span>
+              <span class="deck-setup-arrow">→</span>
+              <span><strong>2.</strong> Hedef PC'de <strong>PowerShell</strong> aç</span>
+              <span class="deck-setup-arrow">→</span>
+              <span><strong>3.</strong> Yapıştır &amp; Enter</span>
+            </div>
+
+            <code class="deck-agent-cmd" title="PowerShell penceresinde doğrudan çalışır (antivirüs dostu, iex kullanmaz)">${escapeHtml(quickInstallCmd)}</code>
+
+            <div class="deck-setup-actions">
+              <button type="button" class="admin-btn admin-btn-accent deck-setup-btn" id="btn-copy-deck-quick-install">
+                ${getIcon('terminal')}
+                <span>Tek Satır Kurulumu Kopyala</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="deck-setup-card">
+            <div class="deck-setup-card-top">
+              <span class="deck-setup-badge">KOMUT YAZMADAN • ÇİFT TIKLAMA</span>
+              <div class="deck-setup-title">Tek Tık Kurulum Dosyası (.cmd)</div>
+              <div class="deck-setup-desc">PowerShell açmadan veya komut yapıştırmadan sadece çift tıklayarak kurulumu tamamlar.</div>
+            </div>
+
+            <div class="deck-setup-steps">
+              <span><strong>1.</strong> Dosyayı indir</span>
+              <span class="deck-setup-arrow">→</span>
+              <span><strong>2.</strong> Hedef PC'de çift tıkla</span>
+              <span class="deck-setup-arrow">→</span>
+              <span><strong>3.</strong> Hazır!</span>
+            </div>
+
+            <div class="deck-setup-note">
+              Hedef bilgisayarın başındaysanız en pratik yöntemdir. Çalıştırıldığında eski kopyayı kapatır, güncel ajanı kurar ve başlangıca ekler.
+            </div>
+
+            <div class="deck-setup-actions">
+              <a href="/api/admin/deck/pcs/${encodeURIComponent(activePc.id)}/installer-cmd" class="admin-btn admin-btn-primary deck-setup-btn" download>
+                ${getIcon('upload')}
+                <span>Kurulum Dosyasını İndir (.cmd)</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="deck-cmd-guide">
+          <div class="deck-cmd-guide-head">
+            <div class="deck-cmd-guide-title">Diğer Komutlar &amp; Manuel Seçenekler</div>
+            <div class="deck-cmd-guide-sub">Her komutun ne zaman kullanılacağı aşağıda belirtilmiştir</div>
+          </div>
+
+          <div class="deck-cmd-list">
+            <div class="deck-cmd-row">
+              <div class="deck-cmd-info">
+                <div class="deck-cmd-label">
+                  <span>Canlı Test / Sorun Giderme</span>
+                  <span class="deck-cmd-tag">Tek Seferlik • Pencere Açık</span>
+                </div>
+                <div class="deck-cmd-desc">Başlangıca eklemeden pencere açık çalıştırır; bağlantı durumunu ve olası hataları canlı görmek için kullanın.</div>
+                <code class="deck-agent-cmd is-compact">${escapeHtml(testOnceCmd)}</code>
+              </div>
+              <button type="button" class="admin-icon-action deck-cmd-action" id="btn-copy-deck-test">Komutu Kopyala</button>
+            </div>
+
+            <div class="deck-cmd-row">
+              <div class="deck-cmd-info">
+                <div class="deck-cmd-label">
+                  <span>Ajanı Durdur &amp; Başlangıçtan Kaldır</span>
+                  <span class="deck-cmd-tag is-danger">Kaldırma</span>
+                </div>
+                <div class="deck-cmd-desc">Arka planda çalışan ajanı durdurur, Windows başlangıç kaydını ve kurulu ajan dosyasını bilgisayardan temizler.</div>
+                <code class="deck-agent-cmd is-compact">${escapeHtml(uninstallCmd)}</code>
+              </div>
+              <button type="button" class="admin-icon-action is-delete deck-cmd-action" id="btn-copy-deck-uninstall">Kaldırma Komutu</button>
+            </div>
+
+            <div class="deck-cmd-row">
+              <div class="deck-cmd-info">
+                <div class="deck-cmd-label">
+                  <span>Manuel PowerShell Betiği (.ps1)</span>
+                  <span class="deck-cmd-tag">İleri Düzey / İnceleme</span>
+                </div>
+                <div class="deck-cmd-desc">Ajanın tam kaynak kodunu doğrudan görmek veya çevrimdışı taşımak isterseniz ham <code>.ps1</code> dosyasını indirebilirsiniz.</div>
+              </div>
+              <a href="/api/admin/deck/pcs/${encodeURIComponent(activePc.id)}/agent-script" class="admin-icon-action deck-cmd-action" download>.ps1 İndir</a>
+            </div>
+          </div>
         </div>
       </section>
     `;
@@ -4856,7 +5089,7 @@ function renderDeckView() {
   mainEl.innerHTML = `
     <div class="admin-page-head">
       <div class="admin-page-title-group">
-        <div class="admin-page-icon" style="--space-accent:#a78bfa">${getIcon('layers')}</div>
+        <div class="admin-page-icon" style="--space-accent:#a78bfa">${getIcon('streamDeck')}</div>
         <div>
           <h2>Stream Deck Yönetimi</h2>
           <p>Hedef PC'leri, tuşları, görünüm düzenini ve Windows ajanını tek yerden yönetin</p>
@@ -4883,7 +5116,7 @@ function renderDeckView() {
 
     <div class="admin-tabs-bar deck-tabs-bar" role="tablist" aria-label="Stream Deck Sekmeleri">
       <button type="button" class="admin-tab-btn ${activeDeckTab === 'keys' ? 'active' : ''}" data-deck-tab="keys">
-        ${getIcon('layers')}
+        ${getIcon('streamDeck')}
         <span>Tuşlar</span>
         <span class="admin-tab-count">${keys.length}</span>
       </button>
@@ -5138,12 +5371,40 @@ function renderDeckView() {
   });
 
   if (activePc) {
-    document.getElementById('btn-copy-deck-run')?.addEventListener('click', () => {
-      copyTextToClipboard(runCmd, 'Çalıştırma komutu panoya kopyalandı.');
+    document.getElementById('btn-deck-agent-info')?.addEventListener('click', () => {
+      openDeckAgentInfoModal(activePc, safePcFileId);
     });
 
-    document.getElementById('btn-copy-deck-startup')?.addEventListener('click', () => {
-      copyTextToClipboard(startupCmd, 'Otomatik başlangıç kurulum komutu panoya kopyalandı.');
+    document.getElementById('btn-agent-check-status')?.addEventListener('click', async () => {
+      try {
+        configState = await apiRequest('/api/admin/config');
+        renderAll();
+        const refreshed = (configState.deckPcs || []).find((p) => p.id === activePc.id);
+        showToast(refreshed?.online ? `"${refreshed.name}" çevrimiçi ve bağlı!` : `"${activePc.name}" henüz bağlı değil.`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    document.getElementById('btn-copy-deck-quick-install')?.addEventListener('click', () => {
+      copyTextToClipboard(
+        quickInstallCmd,
+        'Tek satır kurulum komutu kopyalandı! Hedef PC\'de PowerShell açıp yapıştırın ve Enter\'a basın.'
+      );
+    });
+
+    document.getElementById('btn-copy-deck-test')?.addEventListener('click', () => {
+      copyTextToClipboard(
+        testOnceCmd,
+        'Canlı test komutu kopyalandı! Hedef PC\'de PowerShell penceresine yapıştırıp çalıştırabilirsiniz.'
+      );
+    });
+
+    document.getElementById('btn-copy-deck-uninstall')?.addEventListener('click', () => {
+      copyTextToClipboard(
+        uninstallCmd,
+        'Ajanı durdurma ve başlangıçtan kaldırma komutu panoya kopyalandı.'
+      );
     });
 
     document.getElementById('btn-rescan-deck-apps')?.addEventListener('click', async () => {
@@ -5162,7 +5423,7 @@ function renderDeckView() {
     });
 
     document.getElementById('btn-rotate-deck-token')?.addEventListener('click', async () => {
-      if (!confirm(`"${activePc.name}" için ajan güvenlik token'ı yenilensin mi? Eski .ps1 dosyası artık bağlanamaz, yeni .ps1 dosyasını indirmeniz gerekir.`)) {
+      if (!confirm(`"${activePc.name}" için ajan güvenlik token'ı yenilensin mi? Eski ajan bağlantısı kesilecek; yeni tek satır komutu veya .cmd dosyasını hedef PC'de tekrar çalıştırmanız gerekir.`)) {
         return;
       }
       try {
@@ -5171,7 +5432,7 @@ function renderDeckView() {
         });
         configState = res.snapshot;
         renderAll();
-        showToast('Ajan token yenilendi. Yeni .ps1 dosyasını indirip PC\'de çalıştırın.');
+        showToast('Token yenilendi. Güncel tek satır komutu veya .cmd dosyasını PC\'de çalıştırın.');
       } catch (err) {
         showToast(err.message);
       }
@@ -5460,9 +5721,16 @@ function renderDeckPcFormPage(pcId) {
       selectedDeckPcId = res.pc?.id || selectedDeckPcId;
       subView = null;
       activeView = 'deck';
+      if (!isEdit) {
+        activeDeckTab = 'agent';
+      }
       renderAll();
       const addedInfo = !isEdit && payload.initialKeys?.length ? ` (${payload.initialKeys.length} hazır tuş eklendi)` : '';
-      showToast(isEdit ? 'Bilgisayar güncellendi.' : `Yeni bilgisayar oluşturuldu${addedInfo}.`);
+      showToast(
+        isEdit
+          ? 'Bilgisayar güncellendi.'
+          : `Yeni bilgisayar oluşturuldu${addedInfo}. Aşağıdan tek tıkla kurabilirsiniz.`
+      );
     } catch (err) {
       showToast(err.message);
     }
@@ -5511,6 +5779,8 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
   const currentAccent = key?.accent || '#a78bfa';
   const currentIcon = key?.icon || 'zap';
   const currentCustomIcon = key?.customIcon || '';
+  const currentDisplayMode = key?.displayMode === 'text' ? 'text' : 'icon';
+  const currentIconText = key?.iconText || '';
   const currentActionType = key?.actionType || 'launch_app';
   const currentKind = key?.kind || 'app';
   const currentColSpan = Number(key?.colSpan) === 2 ? 2 : currentActionType === 'clock' ? 2 : 1;
@@ -5805,6 +6075,45 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
           </div>
 
           <div class="admin-field is-full">
+            <label>Buton Görünümü (İkon veya Kısa Yazı)</label>
+            <div class="segment-group" id="dk-display-mode-group">
+              <button type="button" class="segment-btn ${currentDisplayMode === 'icon' ? 'active' : ''}" data-dk-display-mode="icon">İkon / Özel Görsel</button>
+              <button type="button" class="segment-btn ${currentDisplayMode === 'text' ? 'active' : ''}" data-dk-display-mode="text">İkon Yerine Kısa Yazı</button>
+            </div>
+            <div class="admin-card-sub" style="margin-top:4px">Hızlı cevaplar veya klasörler için <strong>İkon Yerine Kısa Yazı</strong> seçerseniz, Stream Deck sadece-ikon modunda olsa bile butonun ortasında okunaklı metin görünür.</div>
+          </div>
+
+          <div class="admin-field is-full ${currentDisplayMode === 'text' ? '' : 'hidden'}" id="dk-text-face-wrap">
+            <label for="dk-icon-text">Buton Üzerinde Görünecek Kısa Yazı (İsteğe Bağlı)</label>
+            <div class="deck-text-face-editor">
+              <div class="deck-text-face-input-col">
+                <div class="deck-text-format-bar" id="dk-text-format-bar" role="toolbar" aria-label="Metin Biçimlendirme">
+                  <button type="button" class="deck-fmt-btn" data-fmt-open="&lt;b&gt;" data-fmt-close="&lt;/b&gt;" title="Kalın (Ctrl+B) — &lt;b&gt;...&lt;/b&gt;"><b>B</b></button>
+                  <button type="button" class="deck-fmt-btn" data-fmt-open="&lt;i&gt;" data-fmt-close="&lt;/i&gt;" title="İtalik (Ctrl+I) — &lt;i&gt;...&lt;/i&gt;"><i>I</i></button>
+                  <button type="button" class="deck-fmt-btn" data-fmt-open="&lt;u&gt;" data-fmt-close="&lt;/u&gt;" title="Altı Çizili (Ctrl+U) — &lt;u&gt;...&lt;/u&gt;"><u>U</u></button>
+                  <span class="deck-fmt-sep" aria-hidden="true"></span>
+                  <button type="button" class="deck-fmt-btn is-badge-btn" data-fmt-open="*" data-fmt-close="*" title="Üst Rozet (Badge) — *...*">*Rozet*</button>
+                </div>
+                <textarea
+                  id="dk-icon-text"
+                  name="iconText"
+                  rows="4"
+                  maxlength="180"
+                  class="admin-input deck-snippet-textarea"
+                  placeholder="Boş bırakırsanız Tuş Başlığı kullanılır.&#10;Örn: *100 ADET*&#10;Telefon Standı&#10;&lt;b&gt;HAKKINDA&lt;/b&gt;"
+                >${escapeHtml(currentIconText)}</textarea>
+                <div class="admin-card-sub" style="margin-top:4px">Alt satır için <strong>Enter</strong>, rozet için <code>*...*</code>, stil için <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;u&gt;</code> kullanın (en fazla 4 satır).</div>
+              </div>
+              <div class="deck-text-face-preview-wrap">
+                <div class="deck-text-face-preview" id="dk-text-face-preview" style="--preview-accent:${escapeHtml(currentAccent)}">
+                  <span id="dk-text-face-preview-text">${escapeHtml(currentIconText || key?.title || 'Önizleme').replace(/\n/g, '<br />')}</span>
+                </div>
+                <span class="deck-text-face-preview-cap">Canlı Buton Önizleme</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-field is-full ${currentDisplayMode === 'icon' ? '' : 'hidden'}" id="dk-custom-icon-field">
             <label>Özel Tuş Görseli (PNG / JPG / WebP — Panodan Yapıştır veya Yükle)</label>
             <div class="deck-custom-icon-box" id="dk-custom-icon-dropzone" tabindex="0">
               <div class="deck-custom-icon-left">
@@ -5827,7 +6136,7 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
             </div>
           </div>
 
-          <div class="admin-field is-full">
+          <div class="admin-field is-full ${currentDisplayMode === 'icon' ? '' : 'hidden'}" id="dk-std-icon-field">
             <label>Standart Tuş İkonu (Özel görsel yoksa kullanılır)</label>
             ${buildIconPickerHTML('icon', currentIcon)}
           </div>
@@ -5905,6 +6214,8 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
   let selectedWindowStyle = currentWindowStyle;
   let selectedColSpan = currentColSpan;
   let selectedCustomIcon = currentCustomIcon;
+  let selectedDisplayMode = currentDisplayMode;
+  let userTouchedDisplayMode = false;
   let selectedIotAction = currentIotAction;
   let macroSteps = initialMacroSteps.map((s) => ({ ...s }));
   let hotkeyMode = initialHotkeyMode;
@@ -6021,12 +6332,21 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
         </select>
       </div>`;
     }
+    if (step.type === 'text_snippet') {
+      return `<textarea
+        rows="3"
+        maxlength="1500"
+        class="admin-input deck-macro-snippet-textarea"
+        data-macro-field="target"
+        data-macro-idx="${idx}"
+        placeholder="Çok satırlı metin yazabilirsiniz (Enter ile alt satıra geçin — tek mesajda yapıştırılır)..."
+      >${escapeHtml(step.target || '')}</textarea>`;
+    }
     const placeholders = {
       launch_app: 'C:\\Program Files\\...\\app.exe',
       open_url: 'https://...',
       open_folder: 'C:\\xampp\\htdocs',
       hotkey: 'Ctrl+Shift+M',
-      text_snippet: 'Yapıştırılacak metin veya komut...',
     };
     return `<input type="text" class="admin-input" data-macro-field="target" data-macro-idx="${idx}" value="${escapeHtml(step.target || '')}" placeholder="${escapeHtml(placeholders[step.type] || '')}" />`;
   }
@@ -6040,7 +6360,7 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
     macroStepsListEl.innerHTML = macroSteps
       .map(
         (step, idx) => `
-      <div class="deck-macro-step-row" data-macro-row="${idx}">
+      <div class="deck-macro-step-row ${step.type === 'text_snippet' ? 'is-multiline-step' : ''}" data-macro-row="${idx}">
         <span class="deck-macro-step-num">${idx + 1}</span>
         <select class="admin-input deck-macro-type-select" data-macro-field="type" data-macro-idx="${idx}">
           ${DECK_MACRO_STEP_TYPES.map((t) => `<option value="${escapeHtml(t.id)}" ${t.id === step.type ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
@@ -6183,10 +6503,219 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
     });
   });
 
+  const displayModeGroup = document.getElementById('dk-display-mode-group');
+  const textFaceWrap = document.getElementById('dk-text-face-wrap');
+  const iconTextInput = document.getElementById('dk-icon-text');
+  const textFacePreviewEl = document.getElementById('dk-text-face-preview');
+  const textFacePreviewTextEl = document.getElementById('dk-text-face-preview-text');
+  const customIconFieldEl = document.getElementById('dk-custom-icon-field');
+  const stdIconFieldEl = document.getElementById('dk-std-icon-field');
+  const dkTitleInput = document.getElementById('dk-title');
+
+  function renderSafeAdminInlineHTML(text) {
+    const escaped = escapeHtml(String(text || ''));
+    const openStack = [];
+    const out = escaped.replace(/&lt;(\/?)(b|i|u)&gt;/gi, (_, slash, rawTag) => {
+      const tag = rawTag.toLowerCase();
+      if (!slash) {
+        openStack.push(tag);
+        return `<${tag}>`;
+      }
+      const idx = openStack.lastIndexOf(tag);
+      if (idx === -1) return '';
+      let closing = '';
+      while (openStack.length > idx) {
+        closing += `</${openStack.pop()}>`;
+      }
+      return closing;
+    });
+    let tail = '';
+    while (openStack.length > 0) {
+      tail += `</${openStack.pop()}>`;
+    }
+    return out + tail;
+  }
+
+  function formatAdminTextFacePreviewHTML(rawStr) {
+    const rawLines = String(rawStr || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+
+    const badges = [];
+    const bodyLines = [];
+    for (const line of rawLines) {
+      const cleaned = line
+        .replace(/\*([^*\n]+)\*/g, (_, inner) => {
+          const t = inner.trim();
+          if (t) badges.push(t);
+          return ' ';
+        })
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleaned) bodyLines.push(cleaned);
+    }
+
+    if (bodyLines.length === 0 && badges.length > 0) {
+      return `<span class="deck-text-body">${badges
+        .map((b) => `<span class="deck-text-badge">${renderSafeAdminInlineHTML(b)}</span>`)
+        .join('')}</span>`;
+    }
+
+    const topBadgesHTML =
+      badges.length > 0
+        ? `<span class="deck-text-top-badges">${badges
+            .map((b) => `<span class="deck-text-badge">${renderSafeAdminInlineHTML(b)}</span>`)
+            .join('')}</span>`
+        : '';
+    const bodyHTML = `<span class="deck-text-body"><span class="deck-text-lines">${bodyLines
+      .map((line) => renderSafeAdminInlineHTML(line))
+      .join('<br />')}</span></span>`;
+
+    return `${topBadgesHTML}${bodyHTML}`;
+  }
+
+  function applyIconTextFormat(openTag, closeTag) {
+    if (!iconTextInput) return;
+    const val = iconTextInput.value || '';
+    const start = iconTextInput.selectionStart ?? val.length;
+    const end = iconTextInput.selectionEnd ?? val.length;
+    const before = val.slice(0, start);
+    const selected = val.slice(start, end);
+    const after = val.slice(end);
+    const openLower = openTag.toLowerCase();
+    const closeLower = closeTag.toLowerCase();
+
+    let nextVal = val;
+    let nextStart = start;
+    let nextEnd = end;
+
+    if (selected.length > 0) {
+      // Seçili metin zaten bu etiketle sarılıysa etiketi kaldır (toggle)
+      if (
+        selected.length >= openTag.length + closeTag.length &&
+        selected.slice(0, openTag.length).toLowerCase() === openLower &&
+        selected.slice(-closeTag.length).toLowerCase() === closeLower
+      ) {
+        const inner = selected.slice(openTag.length, selected.length - closeTag.length);
+        nextVal = `${before}${inner}${after}`;
+        nextStart = start;
+        nextEnd = start + inner.length;
+      } else if (
+        before.slice(-openTag.length).toLowerCase() === openLower &&
+        after.slice(0, closeTag.length).toLowerCase() === closeLower
+      ) {
+        nextVal = `${before.slice(0, -openTag.length)}${selected}${after.slice(closeTag.length)}`;
+        nextStart = start - openTag.length;
+        nextEnd = nextStart + selected.length;
+      } else {
+        nextVal = `${before}${openTag}${selected}${closeTag}${after}`;
+        nextStart = start + openTag.length;
+        nextEnd = nextStart + selected.length;
+      }
+    } else {
+      nextVal = `${before}${openTag}${closeTag}${after}`;
+      nextStart = start + openTag.length;
+      nextEnd = nextStart;
+    }
+
+    const maxLen = Number(iconTextInput.maxLength) > 0 ? Number(iconTextInput.maxLength) : 180;
+    if (nextVal.length > maxLen) {
+      showToast(`En fazla ${maxLen} karakter yazılabilir.`);
+      return;
+    }
+
+    iconTextInput.value = nextVal;
+    iconTextInput.focus();
+    iconTextInput.setSelectionRange(nextStart, nextEnd);
+    syncTextFacePreview();
+  }
+
+  const textFormatBar = document.getElementById('dk-text-format-bar');
+  textFormatBar?.addEventListener('mousedown', (e) => {
+    if (e.target.closest('[data-fmt-open]')) {
+      e.preventDefault();
+    }
+  });
+  textFormatBar?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-fmt-open]');
+    if (!btn) return;
+    applyIconTextFormat(btn.dataset.fmtOpen || '', btn.dataset.fmtClose || '');
+  });
+
+  iconTextInput?.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    const k = String(e.key || '').toLowerCase();
+    if (k === 'b' || k === 'i' || k === 'u') {
+      e.preventDefault();
+      applyIconTextFormat(`<${k}>`, `</${k}>`);
+    }
+  });
+
+  function syncTextFacePreview() {
+    const raw = (iconTextInput?.value || '').trim() || (dkTitleInput?.value || '').trim() || 'Önizleme';
+    const lines = raw
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+    const displayStr = lines.join('\n') || 'Önizleme';
+    if (textFacePreviewTextEl) {
+      textFacePreviewTextEl.innerHTML = formatAdminTextFacePreviewHTML(displayStr);
+    }
+    if (textFacePreviewEl) {
+      const hex = form.querySelector('[data-color-native]')?.value || currentAccent;
+      textFacePreviewEl.style.setProperty('--preview-accent', hex);
+      const m = hex.trim().match(/^#([0-9a-fA-F]{6})$/);
+      if (m) {
+        const n = parseInt(m[1], 16);
+        textFacePreviewEl.style.setProperty(
+          '--preview-accent-rgb',
+          `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`
+        );
+      }
+      const len = displayStr.replace(/<\/?(?:b|i|u)>/gi, '').replace(/[\n*]/g, '').length;
+      textFacePreviewEl.dataset.lenTier = lines.length >= 4 || len > 26 ? 'long' : len <= 12 ? 'short' : 'medium';
+    }
+  }
+
+  function applyDisplayModeUI(mode) {
+    selectedDisplayMode = mode === 'text' ? 'text' : 'icon';
+    displayModeGroup?.querySelectorAll('[data-dk-display-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.dkDisplayMode === selectedDisplayMode);
+    });
+    textFaceWrap?.classList.toggle('hidden', selectedDisplayMode !== 'text');
+    customIconFieldEl?.classList.toggle('hidden', selectedDisplayMode !== 'icon');
+    stdIconFieldEl?.classList.toggle('hidden', selectedDisplayMode !== 'icon');
+    if (selectedDisplayMode === 'text') syncTextFacePreview();
+  }
+
+  displayModeGroup?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dk-display-mode]');
+    if (!btn) return;
+    userTouchedDisplayMode = true;
+    applyDisplayModeUI(btn.dataset.dkDisplayMode);
+  });
+
+  iconTextInput?.addEventListener('input', syncTextFacePreview);
+  dkTitleInput?.addEventListener('input', () => {
+    if (selectedDisplayMode === 'text') syncTextFacePreview();
+  });
+  form.querySelectorAll('[data-color-swatch]').forEach((sw) => {
+    sw.addEventListener('click', () => requestAnimationFrame(syncTextFacePreview));
+  });
+  form.querySelector('[data-color-native]')?.addEventListener('input', syncTextFacePreview);
+  syncTextFacePreview();
+
   syncActionFields(currentActionType);
   actionInput?.addEventListener('change', () => {
     const nextType = actionInput.value;
     syncActionFields(nextType);
+    if (!isEdit && !userTouchedDisplayMode && nextType === 'text_snippet') {
+      applyDisplayModeUI('text');
+    }
     if (nextType === 'clock' && selectedColSpan !== 2) {
       selectedColSpan = 2;
       document.querySelectorAll('#dk-colspan-group .segment-btn').forEach((b) => {
@@ -6694,6 +7223,8 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
       colSpan: selectedColSpan,
       windowStyle: selectedWindowStyle,
       customIcon: selectedCustomIcon,
+      displayMode: selectedDisplayMode,
+      iconText: (iconTextInput?.value || '').trim(),
       multiTargets,
       iotSpaceId,
       iotDeviceId,
