@@ -1075,16 +1075,36 @@ export function mountDeckView(
     const overlay = document.createElement('div');
     overlay.id = 'deck-confirm-overlay';
     overlay.className = 'deck-confirm-overlay';
+    const isIotOnly =
+      key.actionType === 'iot_device' ||
+      key.actionType === 'iot_space' ||
+      key.actionType === 'iot_scene';
+    const subText = isIotOnly
+      ? 'Akıllı Yaşam / IoT Aksiyonu'
+      : key.actionType === 'text_snippet'
+        ? `Hedef PC: ${pc.name} • Metin Yapıştır`
+        : key.actionType === 'macro'
+          ? `Hedef PC: ${pc.name} • Gelişmiş Makro`
+          : `Hedef PC: ${pc.name}`;
+    const msgHTML = isIotOnly
+      ? `<strong>${escapeHtml(key.title)}</strong> işlemini çalıştırmak istediğinizden emin misiniz?`
+      : key.actionType === 'text_snippet'
+        ? `<strong>${escapeHtml(key.title)}</strong> metnini <strong>${escapeHtml(pc.name)}</strong> ekranına yapıştırmak istediğinizden emin misiniz?`
+        : key.actionType === 'macro'
+          ? `<strong>${escapeHtml(key.title)}</strong> makrosunu çalıştırmak istediğinizden emin misiniz?`
+          : key.actionType === 'system_control'
+            ? `Bu sistem komutunu <strong>${escapeHtml(pc.name)}</strong> üzerinde çalıştırmak istediğinizden emin misiniz?`
+            : `<strong>${escapeHtml(key.title)}</strong> tuşunu <strong>${escapeHtml(pc.name)}</strong> üzerinde çalıştırmak istediğinizden emin misiniz?`;
     overlay.innerHTML = `
       <div class="deck-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="deck-confirm-title">
         <div class="deck-confirm-head">
           <span class="deck-confirm-icon" style="--key-accent:${escapeHtml(key.accent || '#ef4444')}">${getIcon(key.icon || 'power')}</span>
           <div>
             <div class="deck-confirm-title" id="deck-confirm-title">${escapeHtml(key.title)}</div>
-            <div class="deck-confirm-sub">Hedef PC: ${escapeHtml(pc.name)}</div>
+            <div class="deck-confirm-sub">${escapeHtml(subText)}</div>
           </div>
         </div>
-        <p class="deck-confirm-msg">Bu sistem komutunu <strong>${escapeHtml(pc.name)}</strong> üzerinde çalıştırmak istediğinizden emin misiniz?</p>
+        <p class="deck-confirm-msg">${msgHTML}</p>
         <div class="deck-confirm-actions">
           <button type="button" class="deck-confirm-btn is-cancel" data-confirm-cancel>İptal</button>
           <button type="button" class="deck-confirm-btn is-danger" data-confirm-ok>Evet, Çalıştır</button>
@@ -1157,7 +1177,7 @@ export function mountDeckView(
 
   function buildKeySignature(k) {
     const kids = Array.isArray(k.children) ? k.children.map(buildKeySignature).join(',') : '';
-    return `${k.id}|${k.actionType}|${k.colSpan || 1}|${k.title}|${k.sub || ''}|${k.icon}|${k.customIcon || ''}|${k.displayMode || 'icon'}|${k.iconText || ''}|${k.accent}|${k.kindLabel || ''}|${k.macroStepCount || 0}|${k.autoReturn ? 1 : 0}|[${kids}]`;
+    return `${k.id}|${k.actionType}|${k.colSpan || 1}|${k.confirmRequired ? 1 : 0}|${k.title}|${k.sub || ''}|${k.icon}|${k.customIcon || ''}|${k.displayMode || 'icon'}|${k.iconText || ''}|${k.accent}|${k.kindLabel || ''}|${k.macroStepCount || 0}|${k.autoReturn ? 1 : 0}|[${kids}]`;
   }
 
   function buildStructureSignature(pcList, gridCfg) {

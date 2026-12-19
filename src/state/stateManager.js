@@ -311,6 +311,18 @@ function normalizeDeckKey(raw, idx = 0, { allowFolder = true } = {}) {
           .slice(0, 48)
       : [];
   const macroSteps = actionType === 'macro' ? sanitizeDeckMacroSteps(raw.macroSteps) : [];
+  const isDestructiveDefault =
+    (actionType === 'system_control' && DESTRUCTIVE_SYSTEM_CONTROLS.includes(target)) ||
+    (actionType === 'macro' &&
+      macroSteps.some(
+        (st) => st.type === 'system_control' && DESTRUCTIVE_SYSTEM_CONTROLS.includes(st.target)
+      ));
+  const confirmRequired =
+    actionType === 'folder' || actionType === 'clock'
+      ? false
+      : typeof raw.confirmRequired === 'boolean'
+        ? raw.confirmRequired
+        : isDestructiveDefault;
 
   const base = {
     id,
@@ -326,6 +338,7 @@ function normalizeDeckKey(raw, idx = 0, { allowFolder = true } = {}) {
     iconText,
     multiTargets,
     colSpan,
+    confirmRequired,
     icon,
     accent,
   };
@@ -417,8 +430,12 @@ function serializeDeckKeyForClient(k, openSet, focusedId, notifyMap = {}) {
     icon: k.icon,
     accent: k.accent,
     confirmRequired:
-      (k.actionType === 'system_control' && DESTRUCTIVE_SYSTEM_CONTROLS.includes(k.target)) ||
-      hasDestructiveMacro,
+      k.actionType === 'folder' || k.actionType === 'clock'
+        ? false
+        : typeof k.confirmRequired === 'boolean'
+          ? k.confirmRequired
+          : (k.actionType === 'system_control' && DESTRUCTIVE_SYSTEM_CONTROLS.includes(k.target)) ||
+            hasDestructiveMacro,
     repeatable:
       k.actionType === 'media_key' && (k.target === 'vol_up' || k.target === 'vol_down'),
     running: openSet.has(k.id),

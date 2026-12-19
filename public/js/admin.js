@@ -4746,6 +4746,20 @@ function renderDeckView() {
                                 ? 'is-type-widget'
                                 : '';
                       const spanCols = Number(key.colSpan) === 2 ? 2 : 1;
+                      const isKeyConfirmed =
+                        key.actionType !== 'folder' &&
+                        key.actionType !== 'clock' &&
+                        (typeof key.confirmRequired === 'boolean'
+                          ? key.confirmRequired
+                          : (key.actionType === 'system_control' &&
+                              ['shutdown', 'restart', 'sign_out'].includes(key.target)) ||
+                            (key.actionType === 'macro' &&
+                              Array.isArray(key.macroSteps) &&
+                              key.macroSteps.some(
+                                (st) =>
+                                  st.type === 'system_control' &&
+                                  ['shutdown', 'restart', 'sign_out'].includes(st.target)
+                              )));
                       return `
                         <div class="deck-key-admin-card" style="--card-accent:${escapeHtml(accent)}">
                           <div class="deck-key-admin-main">
@@ -4764,6 +4778,7 @@ function renderDeckView() {
                                 <span class="deck-key-admin-name">${escapeHtml(key.title)}</span>
                                 <span class="deck-key-admin-pill ${pillTypeCls}">${escapeHtml(catLabel)}</span>
                                 ${spanCols === 2 ? '<span class="deck-key-admin-pill is-span">2 Sütun</span>' : ''}
+                                ${isKeyConfirmed ? '<span class="deck-key-admin-pill is-confirm">Onaylı</span>' : ''}
                               </div>
                               <span class="deck-key-admin-sub" title="${escapeHtml(targetSummary)}">${escapeHtml(targetSummary)}</span>
                             </div>
@@ -5790,6 +5805,18 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
     currentActionType === 'system_control' ? key?.target || 'lock_screen' : 'lock_screen';
   const currentSnippetText = currentActionType === 'text_snippet' ? String(key?.target || '') : '';
   const currentAutoReturn = Boolean(key?.autoReturn);
+  const DESTRUCTIVE_SYS_CTRLS = ['shutdown', 'restart', 'sign_out'];
+  const currentConfirmRequired =
+    currentActionType === 'folder' || currentActionType === 'clock'
+      ? false
+      : typeof key?.confirmRequired === 'boolean'
+        ? key.confirmRequired
+        : (currentActionType === 'system_control' && DESTRUCTIVE_SYS_CTRLS.includes(currentSystemControl)) ||
+          (currentActionType === 'macro' &&
+            Array.isArray(key?.macroSteps) &&
+            key.macroSteps.some(
+              (st) => st.type === 'system_control' && DESTRUCTIVE_SYS_CTRLS.includes(st.target)
+            ));
   const currentIotSceneId =
     currentActionType === 'iot_scene' ? key?.target || scenes[0]?.id || '' : scenes[0]?.id || '';
   const currentIotSpaceId =
@@ -6054,6 +6081,17 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
             }
           </div>
 
+          <div class="admin-field is-full ${currentActionType === 'folder' || currentActionType === 'clock' ? 'hidden' : ''}" id="dk-confirm-required-wrap">
+            <label>Güvenlik Onayı (İsteğe Bağlı)</label>
+            <label class="deck-check-tile ${currentConfirmRequired ? 'is-checked' : ''}" id="dk-confirm-required-tile">
+              <input type="checkbox" id="dk-confirm-required" ${currentConfirmRequired ? 'checked' : ''} />
+              <span class="deck-check-meta">
+                <span class="deck-check-title">Çalıştırmadan Önce Onay İste</span>
+                <span class="deck-check-sub">Aktifken Stream Deck'te bu tuşa basıldığında doğrudan çalışmaz; önce tek dokunuşluk "Evet, Çalıştır" onay penceresi açılır.</span>
+              </span>
+            </label>
+          </div>
+
           <div class="admin-field is-full">
             <label>Kart Genişliği (Izgara Sütun Alanı)</label>
             <div class="segment-group" id="dk-colspan-group">
@@ -6210,12 +6248,17 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
   const macroWrap = document.getElementById('dk-target-macro-wrap');
   const macroStepsListEl = document.getElementById('dk-macro-steps-list');
   const multiWrap = document.getElementById('dk-target-multi-wrap');
+  const confirmRequiredWrap = document.getElementById('dk-confirm-required-wrap');
+  const confirmRequiredTile = document.getElementById('dk-confirm-required-tile');
+  const confirmRequiredEl = document.getElementById('dk-confirm-required');
+  const sysCtrlInput = form.querySelector('input[name="systemControl"]');
 
   let selectedWindowStyle = currentWindowStyle;
   let selectedColSpan = currentColSpan;
   let selectedCustomIcon = currentCustomIcon;
   let selectedDisplayMode = currentDisplayMode;
   let userTouchedDisplayMode = false;
+  let userTouchedConfirm = false;
   let selectedIotAction = currentIotAction;
   let macroSteps = initialMacroSteps.map((s) => ({ ...s }));
   let hotkeyMode = initialHotkeyMode;
@@ -6223,6 +6266,22 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
 
   folderAutoReturnEl?.addEventListener('change', () => {
     folderAutoReturnTile?.classList.toggle('is-checked', Boolean(folderAutoReturnEl.checked));
+  });
+
+  function setConfirmRequiredUI(checked) {
+    if (confirmRequiredEl) confirmRequiredEl.checked = Boolean(checked);
+    confirmRequiredTile?.classList.toggle('is-checked', Boolean(checked));
+  }
+
+  confirmRequiredEl?.addEventListener('change', () => {
+    userTouchedConfirm = true;
+    confirmRequiredTile?.classList.toggle('is-checked', Boolean(confirmRequiredEl.checked));
+  });
+
+  sysCtrlInput?.addEventListener('change', () => {
+    if (!isEdit && !userTouchedConfirm && actionInput?.value === 'system_control') {
+      setConfirmRequiredUI(DESTRUCTIVE_SYS_CTRLS.includes(sysCtrlInput.value));
+    }
   });
 
   function populateIotDeviceOptions(spaceId, preferDeviceId = '') {
@@ -6479,6 +6538,7 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
     iotDeviceCol?.classList.toggle('hidden', type !== 'iot_device');
     macroWrap?.classList.toggle('hidden', type !== 'macro');
     multiWrap?.classList.toggle('hidden', type !== 'multi_launch');
+    confirmRequiredWrap?.classList.toggle('hidden', type === 'folder' || type === 'clock');
 
     if (type === 'launch_app') {
       if (textLabel) textLabel.textContent = 'Hedef Uygulama Yolu (.exe / .lnk)';
@@ -6715,6 +6775,11 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
     syncActionFields(nextType);
     if (!isEdit && !userTouchedDisplayMode && nextType === 'text_snippet') {
       applyDisplayModeUI('text');
+    }
+    if (!isEdit && !userTouchedConfirm) {
+      const shouldAutoConfirm =
+        nextType === 'system_control' && DESTRUCTIVE_SYS_CTRLS.includes(sysCtrlInput?.value || '');
+      setConfirmRequiredUI(shouldAutoConfirm);
     }
     if (nextType === 'clock' && selectedColSpan !== 2) {
       selectedColSpan = 2;
@@ -7221,6 +7286,10 @@ function renderDeckKeyFormPage(pcId, keyId, parentFolderId = null) {
       kind: form.querySelector('input[name="kind"]')?.value || 'app',
       target,
       colSpan: selectedColSpan,
+      confirmRequired:
+        actionType === 'folder' || actionType === 'clock'
+          ? false
+          : Boolean(confirmRequiredEl?.checked),
       windowStyle: selectedWindowStyle,
       customIcon: selectedCustomIcon,
       displayMode: selectedDisplayMode,

@@ -4440,6 +4440,12 @@
   color: #c7d2fe;
 }
 
+.deck-key-admin-pill.is-confirm {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: #fecaca;
+}
+
 .deck-key-admin-sub {
   font-size: 0.78rem;
   color: rgba(203, 213, 225, 0.74);

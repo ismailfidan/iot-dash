@@ -1024,6 +1024,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "play",
           "accent": "#22c55e"
         },
@@ -1041,6 +1042,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "volumeDown",
           "accent": "#14b8a6"
         },
@@ -1058,6 +1060,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "volumeUp",
           "accent": "#14b8a6"
         },
@@ -1075,6 +1078,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "volumeMute",
           "accent": "#fb7185"
         },
@@ -1092,6 +1096,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "folder",
           "accent": "#f59e0b"
         },
@@ -1109,6 +1114,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "lock",
           "accent": "#f97316"
         },
@@ -1126,6 +1132,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         }
@@ -1152,6 +1159,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1169,6 +1177,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1186,6 +1195,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "sun",
           "accent": "#a78bfa"
         },
@@ -1203,6 +1213,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1220,6 +1231,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1237,6 +1249,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1254,6 +1267,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1271,6 +1285,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1288,6 +1303,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "window",
           "accent": "#a78bfa",
           "autoReturn": false,
@@ -1306,6 +1322,7 @@
               "iconText": "*ANAHTARLIK*\n100 Adet\nTek Yön\nAnahtarlık",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "zap",
               "accent": "#a78bfa"
             },
@@ -1323,6 +1340,7 @@
               "iconText": "*100 ADET*\nTelefon Standı\nHAKKINDA",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "zap",
               "accent": "#09fb39"
             },
@@ -1340,6 +1358,7 @@
               "iconText": "*BİLGİ*\nAnahtarlık Siparişi\nHAKKINDA",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "zap",
               "accent": "#f97316"
             },
@@ -1357,6 +1376,7 @@
               "iconText": "",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "zap",
               "accent": "#a78bfa",
               "macroSteps": [
@@ -1420,6 +1440,7 @@
               "iconText": "",
               "multiTargets": [],
               "colSpan": 2,
+              "confirmRequired": false,
               "icon": "clock",
               "accent": "#38bdf8"
             }
@@ -1439,6 +1460,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "edit",
           "accent": "#f59e0b"
         },
@@ -1456,6 +1478,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "grid",
           "accent": "#60a5fa"
         },
@@ -1473,6 +1496,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1490,6 +1514,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1507,6 +1532,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1524,6 +1550,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1541,6 +1568,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#a78bfa"
         },
@@ -1558,6 +1586,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "activity",
           "accent": "#a78bfa"
         },
@@ -1575,6 +1604,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "playPause",
           "accent": "#22c55e"
         },
@@ -1592,6 +1622,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "skipBack",
           "accent": "#38bdf8"
         },
@@ -1609,6 +1640,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "skipForward",
           "accent": "#38bdf8"
         },
@@ -1626,6 +1658,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "volumeMute",
           "accent": "#fb7185"
         },
@@ -1643,6 +1676,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "volumeUp",
           "accent": "#14b8a6"
         },
@@ -1660,6 +1694,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "volumeDown",
           "accent": "#14b8a6"
         },
@@ -1677,6 +1712,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "wol",
           "accent": "#60a5fa"
         },
@@ -1694,6 +1730,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "monitor",
           "accent": "#6366f1"
         },
@@ -1711,6 +1748,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "home",
           "accent": "#f59e0b"
         },
@@ -1728,6 +1766,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "folder",
           "accent": "#38bdf8",
           "autoReturn": true,
@@ -1746,6 +1785,7 @@
               "iconText": "",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "sparkle",
               "accent": "#38bdf8"
             },
@@ -1763,6 +1803,7 @@
               "iconText": "",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "moon",
               "accent": "#a78bfa"
             },
@@ -1780,6 +1821,7 @@
               "iconText": "",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "lightbulb",
               "accent": "#f59e0b",
               "iotSpaceId": "mini-1",
@@ -1800,6 +1842,7 @@
               "iconText": "",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "fan",
               "accent": "#14b8a6",
               "iotSpaceId": "mini-2",
@@ -1820,6 +1863,7 @@
               "iconText": "",
               "multiTargets": [],
               "colSpan": 1,
+              "confirmRequired": false,
               "icon": "power",
               "accent": "#fb923c",
               "iotSpaceId": "mini-2",
@@ -1841,6 +1885,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "zap",
           "accent": "#22c55e",
           "macroSteps": [
@@ -1937,6 +1982,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "moon",
           "accent": "#f43f5e",
           "macroSteps": [
@@ -2022,6 +2068,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "edit",
           "accent": "#eab308"
         },
@@ -2039,6 +2086,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "lock",
           "accent": "#f97316"
         },
@@ -2056,6 +2104,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "moon",
           "accent": "#8b5cf6"
         },
@@ -2073,6 +2122,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "camera",
           "accent": "#38bdf8"
         },
@@ -2090,6 +2140,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": true,
           "icon": "refresh",
           "accent": "#f59e0b"
         },
@@ -2107,6 +2158,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": true,
           "icon": "power",
           "accent": "#ef4444"
         },
@@ -2124,6 +2176,7 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 2,
+          "confirmRequired": false,
           "icon": "clock",
           "accent": "#38bdf8"
         },
@@ -2141,11 +2194,12 @@
           "iconText": "",
           "multiTargets": [],
           "colSpan": 1,
+          "confirmRequired": false,
           "icon": "camera",
           "accent": "#06b6d4"
         }
       ]
     }
   ],
-  "updatedAt": 1797681016952
+  "updatedAt": 1797682438456
 }
